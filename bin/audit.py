@@ -144,6 +144,14 @@ try:
     (bad if tb >= 2 else warn if tb >= 1 else ok)('本月流量 %.2f TB（每月 3TB；超 1TB 问用户，超 2TB 停编译机）' % tb)
 except Exception: warn('流量读不到（vnstat）')
 
+# 4b 服务器上的方法克隆是否和仓库一致
+st = sh('git -C %s status --porcelain --untracked-files=no' % OPS)
+sh('git -C %s fetch -q origin main' % OPS)
+behind = sh('git -C %s rev-list --count HEAD..origin/main' % OPS)
+if st: bad('服务器 /root/ops 有未提交的改动（方法文件不要直接在服务器改，走仓库 PR）：%s' % st.replace(chr(10), ' ')[:120])
+elif behind not in ('', '0'): warn('服务器 /root/ops 落后仓库 %s 个提交（cron 每 30 分钟 pull，看 /var/log/ops-pull.log）' % behind)
+else: ok('服务器 /root/ops 与仓库一致')
+
 # 5 令牌
 if token_exp:
     exp = datetime.datetime.strptime(token_exp[:19], '%Y-%m-%d %H:%M:%S')
