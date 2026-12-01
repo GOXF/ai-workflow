@@ -15,7 +15,7 @@ pip install "fastmcp>=4.2,<5"
 claude mcp add aiw -- python3 <仓库>/bin/mcp-rules.py
 ```
 ## 远程接入
-服务器部署后由私密说明给出地址和令牌（环境变量 AIW_MCP_TOKEN 开启 Bearer 校验）。部署是改服务器，要用户同意。
+已部署（2026-12-01 北京）：地址 <规则服务地址> 见服务器 local.md，令牌 /root/keys/aiw-mcp-token.txt；服务随 /root/ops 每 30 分钟 pull 自动更新，不用重启。各工具怎么接见 onboarding.md「规则服务」。体检 audit.py 会在服务器本机调 fingerprint，和仓库指纹不一致或连不上就报 ✖。
 
 ## 自检
 - `python3 bin/mcp-rules.py --check`：列出各规则和指纹（与 `sha256sum 文件 | cut -c1-12` 一致），缺文件则失败。CI 会跑。

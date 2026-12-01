@@ -2,8 +2,9 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
-## 2026-12-01 北京 · 进行中
-- 规则服务 bin/mcp-rules.py：只读 MCP，Skills 扩展 + 普通工具 list_rules/get_rule/fingerprint，现读仓库文件；说明 docs/mcp-rules.md；CI 查规则文件齐全（#16，计划用户 2026-12-01 17:25 北京批准；服务器部署待同意）。
+## 2026-12-01 北京 · 规则服务
+- 规则服务 bin/mcp-rules.py：只读 MCP，Skills 扩展 + 普通工具 list_rules/get_rule/fingerprint，现读仓库文件；说明 docs/mcp-rules.md；CI 查规则文件齐全（#16，计划用户 2026-12-01 17:25 北京批准）。
+- 规则服务已部署到服务器（用户 18:02 北京同意）；onboarding 加接入说明，GLOBAL-RULES「副本核对」可用 MCP 指纹；audit.py 在线检查规则服务（#17）。
 
 ## 2026-12-01 北京 · 当天改进（PR #1–#12）
 - 体检：查服务器 /root/ops 克隆与仓库是否一致（#1）。
