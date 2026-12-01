@@ -43,3 +43,6 @@
 • 停用：systemctl disable --now goxf-ci（不影响其他服务）
 • 彻底删除：停用后 umount /data/ci，删 /etc/fstab 里 /data/ci.img 那行（安装前的备份 /etc/fstab.bak-20261130），删 /data/ci.img 和 /etc/systemd/system/goxf-ci.service，userdel ci
 • 令牌：读 /root/keys/github-pat.txt（需要 Administration、Actions 权限）；令牌换新后无需改这里。
+
+## 合并前查绿的例外
+修主线的 PR（目的就是让红的主线转绿）在标题或正文写「修主线」，merge-check 在它自身全绿时放行。
