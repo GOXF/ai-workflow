@@ -2,6 +2,9 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
+## 2026-12-01 北京 · 进行中
+- 计划：用 MCP 发布工作流规则（Skills over MCP + 普通工具），见 docs/plans/skills-over-mcp.md（待批）。
+
 ## 2026-12-01 北京 · 当天改进（PR #1–#12）
 - 体检：查服务器 /root/ops 克隆与仓库是否一致（#1）。
 - 项目列表 list-projects.py 一行一个、连续编号，原样贴给用户（#2）；本仓库登记为项目，加 AGENTS.md、handoff/state.md（#10）。
