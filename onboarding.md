@@ -14,7 +14,9 @@
   projects.md            项目清单（仓库、要哪些钥匙、用哪些机器）
   projects/<项目名>.md   项目私密说明和机器身份（可选）
   templates/             新项目骨架模板
-登录服务器先判断：自己那边有没有存好的公共 SSH 私钥（shared-ssh-ed25519）？第一次接入一般没有。① 没有或不确定：用服务商的 WebSSH <WebSSH 地址> ，主机 <服务器地址>，端口 22，用户 root，密码由用户经安全输入提供；能跑 SSH 的顺手读出 /root/keys/shared-ssh-ed25519 存进自己那边，以后走 ②。② 有且能跑 SSH 命令：直接 ssh -i <私钥> root@<服务器地址>（端口 22），登不上退回 ①。有私钥就必须走 ②，不要为了省事继续用 WebSSH（慢很多）；取到私钥后当场改走 ②。不用其他登录方式（项目私密说明里另有明确约定的除外）。
+规则冲突时：本文件里「某类工具专属」一节比通则具体，以它为准；还对不上就停下问用户，不要自己挑一条更保守的绕开流程。
+
+登录服务器先判断：自己那边有没有存好的公共 SSH 私钥（shared-ssh-ed25519）？第一次接入一般没有。① 没有或不确定：用服务商的 WebSSH <WebSSH 地址> ，主机 <服务器地址>，端口 22，用户 root，密码由用户经安全输入提供；能跑 SSH 的顺手读出 /root/keys/shared-ssh-ed25519 存进自己那边（读私钥会留痕的工具，改为自己生成一对、只把公钥追加到 authorized_keys，见下方工具专属一节），以后走 ②。② 有且能跑 SSH 命令：直接 ssh -i <私钥> root@<服务器地址>（端口 22），登不上退回 ①。有私钥就必须走 ②，不要为了省事继续用 WebSSH（慢很多）；取到私钥后当场改走 ②。不用其他登录方式（项目私密说明里另有明确约定的除外）。
 限制：同一 IP 30 秒内连接不超过 6 次；root 密码输错 5 次封 1 天。登录服务器只读，改动要用户同意。
 
 二、通用步骤
@@ -22,7 +24,7 @@
 0b. 选项目：运行 python3 /root/ops/bin/list-projects.py，把输出原样贴给用户选（一个项目一行、保留编号，不要并成一段），等用户选定再往下做。开场白里已填项目名的不用问，跑一遍脚本核对：在已登记里就直接往下做；在未登记里按「选未登记仓库」做；都没有就问用户是不是新建。选未登记仓库：仓库已存在，按 STANDARD.md 第三节跳过建仓库，只补缺的 AGENTS.md、handoff/state.md；选新建项目：按 STANDARD.md 第三节完整搭建。这两种都要在第 3 步之前经用户同意在 projects.md 加一行。不能跑命令的工具（C 档）：请用户在 WebSSH 运行这条命令，把输出贴给你。
 1. 读 GLOBAL-RULES.md，存成你那边的长期指令（原文照存，不改写）；同时记下指纹（sha256sum /root/ops/GLOBAL-RULES.md | cut -c1-12），以后每个新对话开工对一次，变了就整份覆盖（见规则开头「副本核对」）。
 2. 按 skills.md 装通用技能（已装的跳过）。
-3. 查 projects.md 这个项目要哪些钥匙、哪些机器。一次登录服务器，按需读出 /root/keys/ 里对应的钥匙，存进你自己的密钥存储；钥匙值不进聊天、记忆、文件、仓库，读完清屏。
+3. 查 projects.md 这个项目要哪些钥匙、哪些机器。一次登录服务器，按需读出 /root/keys/ 里对应的钥匙，存进你自己的密钥存储（工具自带的保险库，或你自己机器/沙箱里只有你能读的私有文件，权限 600、不在任何仓库目录里；SSH 私钥只能用后者，这不算违反「钥匙不进文件」）；钥匙值不进聊天、记忆、共享文件、仓库、任务记录，读完清屏。
 4. 选一种你支持的本地机器通道（本地版工具 / MCP 桥 / SSH / GitHub 中转），实测一次能用。
 5. clone 仓库，读 AGENTS.md（和 projects/<项目名>.md，如有），原样存为项目规则；项目规则里只另加一行「遵守通用规则」，不复制通用规则全文。
 6. 读 handoff/state.md、PR 列表和各 PR「进度与交接」，以 GitHub 实际状态为准。项目规则副本记下 AGENTS.md 的最后提交号（git log -1 --format=%h -- AGENTS.md），以后开工 git pull 后比对，变了整份覆盖副本。体检里本项目的 ✖ 项写进汇报。
@@ -42,7 +44,7 @@ GitHub 返回 401（令牌失效）：不要重试旧值，先重新读服务器
 • 读钥匙：浏览器开服务商的 WebSSH <WebSSH 地址> 连 <服务器地址>:22（root），root 密码由安全表单问用户；读出钥匙后用 capture_secret 存成 api_key，再 clear 并安全退出。令牌换过（GitHub 401）时用 update_secret 改原来的 github-pat，不要再 capture 一个新的。终端隐藏输入不接受保险库填充时，用控制台的「自定义命令」框发送。
 • GitHub：connect_service，服务名 github-pat，hosts github.com、api.github.com，scheme basic，value_prefix x-access-token:{key}，env GH_TOKEN，identity_url https://api.github.com/user；shell 命令带 credentials [{"provider":"github-pat"}]；git 设 credential.helper '!f(){ echo username=x-access-token; echo password=$GH_TOKEN; };f'。沙箱是 arm64，gh 装 linux_arm64 版到 /workspace/work/bin（~/.local 会被清空）。
 • 机器通道（MCP 桥）：mcp_servers add，transport streamable_http，url https://<桥域名>/mcp/{key}，scheme url，secret_id=钥匙 id，host_suffixes=[<桥域名>]；注册后下一轮才能用 mcpcall，应有 16 个工具。注意：存进密钥存储的只是 keyless-url 里「/mcp/」后面那一段钥匙（40 位），不是整条链接，否则连桥报 Bad Gateway（2026-11-30 北京补）
-• 公共 SSH 私钥：首次经 WebSSH 读出 /root/keys/shared-ssh-ed25519，存成沙箱文件 /workspace/.ssh/shared-ssh-ed25519（权限 600；保险库只能注入网址请求，不能用于 SSH），之后 ssh -i /workspace/.ssh/shared-ssh-ed25519 -o UserKnownHostsFile=/workspace/.ssh/known_hosts root@<服务器地址>。沙箱没有 ssh 客户端也没有 root（apt 装不了）：pip install --target /workspace/work/pylib paramiko，用脚本 /workspace/work/bin/srv '<命令>' [超时秒] 跑命令（约 2–4 秒一条，WebSSH 要几分钟；默认 120 秒超时，退出码 124 即超时；用 RejectPolicy 校验 /workspace/.ssh/known_hosts，服务器 ed25519 指纹 见 local.md）；srv 不转发标准输入，传文件用 base64 拼进命令（脚本 srvput 本地文件 服务器路径）；多条命令合成一次跑；之后一律走 SSH，WebSSH 只在 SSH 登不上时用。（2026-11-30 北京补）
+• SSH 钥匙（2026-12-01 改，取代「用浏览器读公共私钥」）：不要用浏览器读私钥（会留在任务记录里）。在沙箱自己生成一对：python3 -c 用 cryptography 生成 ed25519，私钥写 /workspace/.ssh/hark-<账号>（600，不出沙箱），打印公钥（公钥可以公开）；再用 WebSSH 跑一次 echo '<公钥> hark-<账号>' >> /root/.ssh/authorized_keys（这是接入流程允许的唯一服务器改动，做完在 local.md「已授权公钥」记一行）。之后 ssh -i /workspace/.ssh/hark-<账号> -o UserKnownHostsFile=/workspace/.ssh/known_hosts root@<服务器地址>。沙箱没有 ssh 客户端也没有 root（apt 装不了）：pip install --target /workspace/work/pylib paramiko，用脚本 /workspace/work/bin/srv '<命令>' [超时秒] 跑命令（约 2–4 秒一条，WebSSH 要几分钟；默认 120 秒超时，退出码 124 即超时；用 RejectPolicy 校验 /workspace/.ssh/known_hosts，服务器 ed25519 指纹 见 local.md）；srv 不转发标准输入，传文件用 base64 拼进命令（脚本 srvput 本地文件 服务器路径）；多条命令合成一次跑；之后一律走 SSH，WebSSH 只在 SSH 登不上时用。（2026-11-30 北京补）
 • 项目规则：存为 Hark 项目规则（项目 skill）。
 
 【其他工具】（模板，第一次接入时补全）
