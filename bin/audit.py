@@ -163,6 +163,33 @@ for f in glob.glob(OPS + '/locks/*.txt'):
     if time.time() - os.path.getmtime(f) > 86400:
         warn('占位过期超 24 小时：%s（%s）——问负责人还做不做，不做就 claim.py --release' % (os.path.basename(f), open(f).read().strip()))
 
+# 4d 规则服务（MCP，可选；没部署就跳过）
+MCP_KEY = '/root/keys/aiw-mcp-token.txt'
+def mcp_post(body, sid=None):
+    h = {'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream',
+         'Authorization': 'Bearer ' + open(MCP_KEY).read().strip()}
+    if sid: h['mcp-session-id'] = sid
+    req = urllib.request.Request('http://127.0.0.1:8765/mcp', json.dumps(body).encode(), h)
+    with urllib.request.urlopen(req, timeout=10) as r:
+        txt = r.read().decode()
+        data = [l[5:] for l in txt.splitlines() if l.startswith('data:')]
+        return r.headers.get('mcp-session-id') or sid, json.loads(data[-1] if data else txt or 'null')
+if os.path.exists(MCP_KEY):
+    try:
+        sid, _ = mcp_post({'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {
+            'protocolVersion': '2025-06-18', 'capabilities': {}, 'clientInfo': {'name': 'audit', 'version': '1'}}})
+        mcp_post({'jsonrpc': '2.0', 'method': 'notifications/initialized'}, sid)
+        _, r = mcp_post({'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call',
+                         'params': {'name': 'fingerprint', 'arguments': {}}}, sid)
+        res = r['result']
+        online = res.get('structuredContent') or json.loads(res['content'][0]['text'])
+        online = online.get('result', online)
+        want = fp(OPS + '/GLOBAL-RULES.md')
+        (ok if online.get('global-rules') == want else bad)(
+            '规则服务 global-rules 指纹 %s（仓库 %s）' % (online.get('global-rules'), want))
+    except Exception as e:
+        bad('规则服务读不到：%s（systemctl status aiw-mcp；回滚见私密说明）' % str(e)[:80])
+
 # 5 令牌
 if token_exp:
     exp = datetime.datetime.strptime(token_exp[:19], '%Y-%m-%d %H:%M:%S')

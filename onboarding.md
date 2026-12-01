@@ -34,6 +34,7 @@ GitHub 返回 401（令牌失效）：不要重试旧值，先重新读服务器
 只有三种情况才需要用户登录 GitHub 网页：令牌到期换新、改账号设置、工具用不了令牌。
 不通时：说明卡在哪、问用户怎么接，不换别的办法改代码或改机器。
 要动生产机（机器B）前先探活：经桥跑一条 echo，或看桥地址能否打开。2026-11-28 起它不再定时关机，但仍可能被人关掉，不在就停下告诉用户，不等、不反复重试。
+规则服务（MCP，可选，2026-12-01 加）：服务器上有只读 MCP 服务发布本仓库规则，地址 <规则服务地址>（见 local.md），Bearer 令牌 /root/keys/aiw-mcp-token.txt（按第 3 步存进你的密钥存储）。能接 MCP 的工具接上后：开工用工具 fingerprint 对指纹（代替 sha256sum），get_rule(name) 取全文；支持 Skills 扩展的（Claude、Claude Code 等）会自动看到规则。接不上不影响，照旧 SSH 读。说明见 docs/mcp-rules.md。
 遇到文档没写到的意外，按通用规则「教训回流」记进 /root/ops/LESSONS.md（服务器上的私有收件箱，不进仓库；直接追加即可，不会挡住同步）。
 
 三、各工具小节
@@ -45,12 +46,14 @@ GitHub 返回 401（令牌失效）：不要重试旧值，先重新读服务器
 • GitHub：connect_service，服务名 github-pat，hosts github.com、api.github.com，scheme basic，value_prefix x-access-token:{key}，env GH_TOKEN，identity_url https://api.github.com/user；shell 命令带 credentials [{"provider":"github-pat"}]；git 设 credential.helper '!f(){ echo username=x-access-token; echo password=$GH_TOKEN; };f'。沙箱是 arm64，gh 装 linux_arm64 版到 /workspace/work/bin（~/.local 会被清空）。
 • 机器通道（MCP 桥）：mcp_servers add，transport streamable_http，url https://<桥域名>/mcp/{key}，scheme url，secret_id=钥匙 id，host_suffixes=[<桥域名>]；注册后下一轮才能用 mcpcall，应有 16 个工具。注意：存进密钥存储的只是 keyless-url 里「/mcp/」后面那一段钥匙（40 位），不是整条链接，否则连桥报 Bad Gateway（2026-11-30 北京补）
 • 公共 SSH 私钥（用户 2026-12-01 定：所有 AI 共用 shared-ssh-ed25519 这一把，不各自生成）：首次经 WebSSH 取回，存成沙箱文件 /workspace/.ssh/shared-ssh-ed25519（600，不出沙箱、不进仓库，这就是你自己的密钥存储）。取回不要看图抄字（画布识别会把 l/I/1、O/0 抄错）：在 WebSSH 跑 base64 -w0 /root/keys/shared-ssh-ed25519; echo; sha256sum /root/keys/shared-ssh-ed25519 | cut -c1-16，用控制台的复制功能取文本；沙箱里 base64 -d 还原、chmod 600，再算 sha256 前 16 位，和服务器那 16 位一致才用，不一致重取一次，还不一致就问用户。私钥会经过一次浏览器任务记录，这是共用一把钥匙的已知代价，用户已接受；不要再写进聊天、记忆或任何文件。之后 ssh -i /workspace/.ssh/shared-ssh-ed25519 -o UserKnownHostsFile=/workspace/.ssh/known_hosts root@<服务器地址>。沙箱没有 ssh 客户端也没有 root（apt 装不了）：pip install --target /workspace/work/pylib paramiko，用脚本 /workspace/work/bin/srv '<命令>' [超时秒] 跑命令（约 2–4 秒一条，WebSSH 要几分钟；默认 120 秒超时，退出码 124 即超时；用 RejectPolicy 校验 /workspace/.ssh/known_hosts，服务器 ed25519 指纹 见 local.md）；srv 不转发标准输入，传文件用 base64 拼进命令（脚本 srvput 本地文件 服务器路径）；多条命令合成一次跑；之后一律走 SSH，WebSSH 只在 SSH 登不上时用。（2026-11-30 北京补）
+• 规则服务：沙箱能 SSH，直接在服务器跑 python3 /root/ops/bin/mcp-rules.py --check 看指纹即可；要用 mcpcall 时 mcp_servers add，transport streamable_http，url <规则服务地址>，scheme bearer，secret_id=令牌在保险库的 id（令牌按「读钥匙」那条存进保险库，不经聊天）。
 • 项目规则：存为 Hark 项目规则（项目 skill）。
 
 【其他工具】（模板，第一次接入时补全）
 • 通用规则存在哪：
 • 技能怎么装：
 • 钥匙存在哪：
+• 规则服务怎么接（Claude Code：claude mcp add --transport http aiw <规则服务地址> --header "Authorization: Bearer <令牌>"）：
 • 支持哪些本地通道：
 • 项目规则存在哪（只认特定文件名的，在仓库建该文件，只写一行「读 AGENTS.md」）：
 • 能力档：
