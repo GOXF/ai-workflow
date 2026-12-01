@@ -10,7 +10,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - name: 隐私检查
         run: python3 bin/privacy-check.py .
       - name: 脚本语法检查
         run: python3 -m py_compile bin/*.py
+      - name: 修改记录检查
+        if: github.event_name == 'pull_request'
+        run: python3 bin/changelog-check.py origin/${{ github.base_ref }}
