@@ -9,3 +9,4 @@ CHANGELOG-private.md
 *.key
 *.pem
 *.zip
+__pycache__/
