@@ -3,7 +3,7 @@
 只读。检查规则副本指纹、文档一致性、钥匙登记、各仓库状态、编译机、流量、令牌到期、教训本。
 输出每行以「✔ / ⚠ / ✖」开头；--brief 只出指纹、问题和警告（省 token，接手时用）。
 """
-import json, os, re, subprocess, sys, hashlib, datetime, urllib.request, urllib.error, glob
+import time, json, os, re, subprocess, sys, hashlib, datetime, urllib.request, urllib.error, glob
 
 OPS = '/root/ops'
 BRIEF = '--brief' in sys.argv
@@ -151,6 +151,11 @@ behind = sh('git -C %s rev-list --count HEAD..origin/main' % OPS)
 if st: bad('服务器 /root/ops 有未提交的改动（方法文件不要直接在服务器改，走仓库 PR）：%s' % st.replace(chr(10), ' ')[:120])
 elif behind not in ('', '0'): warn('服务器 /root/ops 落后仓库 %s 个提交（cron 每 30 分钟 pull，看 /var/log/ops-pull.log）' % behind)
 else: ok('服务器 /root/ops 与仓库一致')
+
+# 4c 过期占位（claim.py）
+for f in glob.glob(OPS + '/locks/*.txt'):
+    if time.time() - os.path.getmtime(f) > 86400:
+        warn('占位过期超 24 小时：%s（%s）——问负责人还做不做，不做就 claim.py --release' % (os.path.basename(f), open(f).read().strip()))
 
 # 5 令牌
 if token_exp:
