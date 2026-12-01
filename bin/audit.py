@@ -66,6 +66,11 @@ lessons = OPS + '/LESSONS.md'
 if os.path.exists(lessons):
     n = sum(1 for l in open(lessons) if l.startswith('- [ ]'))
     (warn if n else ok)('教训本待处理 %d 条' % n)
+    extra = [l for l in open(lessons) if l.strip() and not l.startswith('- [') and not l.startswith('#') and '规则见仓库' not in l]
+    if extra: warn('LESSONS.md 里有 %d 行不是条目（规则只能写在仓库 lessons/README.md）' % len(extra))
+for f in glob.glob(OPS + '/projects/*.md'):
+    rl = [l for l in open(f) if l.startswith('由负责本项目的 AI 处理')]
+    if rl: warn('%s 夹了规则文字（应改成「规则见仓库 WORKFLOW.md」）' % os.path.basename(f))
 
 # 3 仓库
 STALE = 7
@@ -128,7 +133,8 @@ for c in rows:
     st = gh('/repos/%s/commits?path=%s&sha=%s&per_page=1' % (repo, handoff, br)) or []
     mg = gh('/repos/%s/pulls?state=closed&base=%s&sort=updated&direction=desc&per_page=5' % (repo, br)) or []
     merged = [p['merged_at'] for p in mg if p.get('merged_at')]
-    if st and merged and merged[0] > st[0]['commit']['committer']['date']:
+    def ts(x): return datetime.datetime.strptime(x[:19], '%Y-%m-%dT%H:%M:%S')
+    if st and merged and (ts(merged[0]) - ts(st[0]['commit']['committer']['date'])).total_seconds() > 300:
         warn('%s 合并后没更新交接 %s（最后合并 %s）' % (name, handoff, merged[0][:10]))
 
 # 4 服务器
