@@ -16,7 +16,7 @@ flowchart LR
   G -- CI --> C{编译}
   C -- 公开库 --> GH[GitHub 自带机器]
   C -- 私有库 --> S
-  AI -. 出错就记 .-> L[LESSONS.md 教训本]
+  AI -. 出错就记 .-> L[服务器 LESSONS.md 收件箱]
   L -. 每周体检汇总 .-> U
 ```
 
@@ -32,12 +32,13 @@ flowchart LR
 | [STANDARD.md](STANDARD.md) | 完整规范：四层分工、新项目怎么搭、维护 | 新建项目、改体系时 |
 | [CI.md](CI.md) | 编译分工、服务器编译机、流量 | 写 CI 时 |
 | [skills.md](skills.md) | 通用技能清单与何时用 | 写代码前 |
-| [LESSONS.md](LESSONS.md) | 教训本：出错就记一行 | 随时记，每周汇总 |
+| 服务器 LESSONS.md（不在仓库） | 教训收件箱：出错就在服务器追加一行 | 随时记，每周汇总 |
+| [lessons/archive.md](lessons/archive.md) | 处理过的教训归档 | 想知道规则为什么这么定时 |
 | [docs/server-role.md](docs/server-role.md) | 「服务器」是角色：云服务器还是本地电脑、内网穿透 | 选机器时 |
 | [docs/memory.md](docs/memory.md) | 记忆系统：什么记在哪，各类 AI、bot 怎么读写 | 接手、交接时 |
 | [docs/diagrams.md](docs/diagrams.md) | 全部流程图 | 想看全貌时 |
 | [references/](references/README.md) | 参考过的项目和借鉴了什么 | 想找更好的做法时 |
-| [templates/](templates/) | 新项目骨架、开场白模板 | 新建项目时 |
+| [templates/](templates/) | 新项目骨架、开场白模板、回复模板（reply.md） | 新建项目时；给用户回复时 |
 | [bin/](bin/) | 体检 audit.py、合并前查绿 merge-check.py、项目列表 list-projects.py | 接手、合并、每周 |
 
 ## 公开与私密怎么分
@@ -50,7 +51,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  A[任何 AI 干活] -->|被纠正 / 修三次 / 意外| B[LESSONS.md 记一行]
+  A[任何 AI 干活] -->|被纠正 / 修三次 / 意外| B[服务器 LESSONS.md 记一行]
   A -->|接手时| C[audit.py 体检]
   W[每周一 9:00 定时] --> C
   W --> B2[读教训本 + 参考项目新动态]
