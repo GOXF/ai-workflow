@@ -1,0 +1,11 @@
+# 服务器上的私密文件，绝不进仓库
+local.md
+projects.md
+projects/
+machines.md
+HANDOFF.md
+CHANGELOG-private.md
+*.bak*
+*.key
+*.pem
+*.zip

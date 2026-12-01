@@ -1,0 +1,54 @@
+# 参考过的项目
+
+记下看过的项目、借鉴了什么、没借鉴什么和原因。每周体检会看这些项目近期有没有值得借鉴的新东西。
+新增参考：在表里加一行，写清「看的版本/日期」和结论；借鉴落地后在 CHANGELOG 里写出处。
+
+## 工作流与规则管理
+
+| 项目 | 是什么 | 看的时间 | 借鉴了 | 没借鉴 / 原因 |
+|---|---|---|---|---|
+| [Tencent/teamai-cli](https://github.com/Tencent/teamai-cli) | 用一个 git 仓库做团队 AI 规则、技能、MCP 的唯一主本，一句话接入、自动同步，并转成 20 多种工具各自的格式 | 2026-11-30 | 规则主本放 git 仓库、有历史能回退（本仓库就是这么来的）；副本自动同步的思路（→ 指纹核对） | 它只管规则和技能，不管钥匙、服务器、本地机器、交接；要能跑命令的 AI 才装得上。以后用命令行 AI 工具时可考虑用它自动装技能 |
+| [MageByte-Zero/spec-superflow](https://github.com/MageByte-Zero/spec-superflow) | 一个改动从定范围到验证完成的流程技能 | 2026-11-30 | 三条进通用规则：小改动直接做、大改动先一页计划批一次；说「完成」必须附验证凭据；同一问题修三次停下问 | 不整体安装：和草稿 PR + state.md 的进度记录重叠，会多出一套记进度的地方 |
+
+## 记忆与上下文
+
+| 资料 | 看的时间 | 借鉴了 | 没借鉴 / 原因 |
+|---|---|---|---|
+| 公众号文章《Agent 记忆到底怎么做？一文讲透 8 种 Memory 策略，从窗口到 Memory OS》（https://mp.weixin.qq.com/s/KHXvhFMVdyyy3sV2VciYyw） | 2026-12-01 | 记忆=管理上下文的四问（记、忘、找回、压缩）；分层 + 摘要 + 按需换入；对照表见 docs/memory.md 第七节 | 向量库、知识图谱：我们规模小，用文件 + grep + 表格更准更省；文中提到的 MemGPT/Letta 留作以后参考 |
+
+## 编码与界面技能（skills.md 清单的来源）
+
+| 项目 | 用途 | 状态 |
+|---|---|---|
+| [multica-ai/andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) | 减少常见编码失误 | 常开 |
+| [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | 精简开发 | 常开 |
+| [ayghri/i-have-adhd](https://github.com/ayghri/i-have-adhd) | 注意力友好输出 | 常开 |
+| [mattpocock/skills](https://github.com/mattpocock/skills) | 编码按需 | 不整体装，需要时取对应文件 |
+| [anthropics/skills](https://github.com/anthropics/skills)（frontend-design、webapp-testing） | 界面设计、网页测试 | 常开 |
+| [mouse-lin/finesse-brief](https://github.com/mouse-lin/finesse-brief) | 工作台类产品先定义规格 | 按需 |
+| [mouse-lin/finesse-term](https://github.com/mouse-lin/finesse-term) | 大白话 ↔ 界面术语 | 按需 |
+| [oil-oil/oil-ui](https://github.com/oil-oil/oil-ui) | 风格并排比较、按截图打磨 | 备用（不用其付费更新和生图） |
+| [mouse-lin/finesse-skill](https://github.com/mouse-lin/finesse-skill)（finesse-ui） | 高完成度界面、动效、重设计 | 备用 |
+
+## 设计与界面
+
+| 项目 | 看的时间 | 借鉴了 | 没借鉴 / 原因 |
+|---|---|---|---|
+| [google-labs-code/stitch-skills](https://github.com/google-labs-code/stitch-skills)（经公众号文章 https://mp.weixin.qq.com/s/3l4xRcerFSvxpxtFc7rIoA 了解） | 2026-12-01 | ① 技能目录标准：SKILL.md + scripts/（自动校验）+ resources/（检查表）+ examples/（样例），用进 templates/skills；② 没有设计文档的老项目，先从代码反向整理出 DESIGN.md 再改界面 | 不安装：要 Google Stitch 账号和 MCP 凭证，官方标注为实验项目；设计 Token 双向同步要整个团队在用 Stitch 才划算。以后真用 Stitch 画稿再评估 |
+| ui-ux-pro-max-skill（NextLevelBuilder，文中对比项） | 2026-12-01 | 记录备查：不绑定设计工具，内置 UI 规则与无障碍检查 | 与已装的 frontend-design、oil-ui、finesse-ui 重叠，暂不装 |
+
+## 项目相关
+
+| 项目 | 关系 |
+|---|---|
+| [qybaihe/botark](https://github.com/qybaihe/botark) | BotArk 上游；GOXF/botark 是自用 fork，main 保持上游镜像 |
+| [darren00111/ai-customer-service-workbench](https://github.com/darren00111/ai-customer-service-workbench)（提交 cbaa66f） | 飞鸽客服项目借鉴思路：试聊与改正、库存价格发货进商品资料、漏答卡片（见该项目 PR #21 docs/borrowed-ideas.md）。该仓库未采用开源许可：只借思路，不抄代码 |
+
+## GitHub 官方机制（规则依据）
+
+| 机制 | 用在哪 |
+|---|---|
+| Actions 计费：公开库标准机器免费；私有库 Windows ×2、macOS ×10 | CI.md 编译分工 |
+| 托管机器限制：单任务 6 小时、Linux 空余磁盘约 14GB、缓存 10GB | CI.md「做不了的情况」 |
+| 分支保护：私有库需付费版，公开库免费 | merge-check.py 的由来 |
+| Node 20 action 弃用 | audit.py 检查旧版 action |

@@ -1,0 +1,16 @@
+name: check
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: 隐私检查
+        run: python3 bin/privacy-check.py .
+      - name: 脚本语法检查
+        run: python3 -m py_compile bin/*.py

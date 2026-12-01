@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""体检：python3 /root/ops/bin/audit.py [--brief] [--prs]
+只读。检查规则副本指纹、文档一致性、钥匙登记、各仓库状态、编译机、流量、令牌到期、教训本。
+输出每行以「✔ / ⚠ / ✖」开头；--brief 只出指纹、问题和警告（省 token，接手时用）。
+"""
+import json, os, re, subprocess, sys, hashlib, datetime, urllib.request, urllib.error, glob
+
+OPS = '/root/ops'
+BRIEF = '--brief' in sys.argv
+PRS = '--prs' in sys.argv   # 每个开着的 PR 一行：负责人 · 下一步 · 天数
+TZ = datetime.timezone(datetime.timedelta(hours=8))
+NOW = datetime.datetime.now(TZ)
+out = []
+
+def ok(m):
+    if not BRIEF: out.append('✔ ' + m)
+def warn(m): out.append('⚠ ' + m)
+def bad(m): out.append('✖ ' + m)
+
+def fp(path):
+    try: return hashlib.sha256(open(path, 'rb').read()).hexdigest()[:12]
+    except OSError: return '缺失'
+
+TOKEN = open('/root/keys/github-pat.txt').read().strip()
+token_exp = None
+
+def gh(path):
+    global token_exp
+    req = urllib.request.Request('https://api.github.com' + path, headers={
+        'Authorization': 'token ' + TOKEN, 'Accept': 'application/vnd.github+json', 'User-Agent': 'goxf-audit'})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            token_exp = r.headers.get('github-authentication-token-expiration') or token_exp
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        if e.code == 401: raise SystemExit('✖ GitHub 401：服务器令牌失效，按 onboarding「GitHub 返回 401」处理')
+        return None
+
+def days_ago(iso):
+    t = datetime.datetime.fromisoformat(iso.replace('Z', '+00:00'))
+    return (NOW - t).days
+
+# 1 指纹
+out.append('指纹 GLOBAL-RULES %s · onboarding %s · WORKFLOW %s（和你存的副本比，不同就整份重读覆盖）' % (
+    fp(OPS + '/GLOBAL-RULES.md'), fp(OPS + '/onboarding.md'), fp(OPS + '/WORKFLOW.md')))
+
+# 2 文档一致性
+rows = []
+for line in open(OPS + '/projects.md'):
+    c = [x.strip() for x in line.strip().strip('|').split('|')]
+    if len(c) >= 6 and c[1].startswith('GOXF/'):
+        rows.append(c)
+for c in rows:
+    name = c[0]
+    if not os.path.exists('%s/projects/%s.md' % (OPS, name)):
+        warn('项目 %s 没有私密说明 projects/%s.md' % (name, name))
+    else: ok('项目 %s 私密说明在' % name)
+mach = open(OPS + '/machines.md').read()
+if '待登记' in mach: warn('machines.md 还有「待登记」项')
+alltext = ''.join(open(f).read() for f in glob.glob(OPS + '/*.md') + glob.glob(OPS + '/projects/*.md'))
+for f in sorted(os.listdir('/root/keys')):
+    if '.bak' in f or f.endswith('.pub') or f == 'README.txt': continue
+    stem = f.rsplit('.', 1)[0] if f.endswith('.txt') else f
+    if stem not in alltext: warn('钥匙 /root/keys/%s 没在任何文档登记用途' % f)
+lessons = OPS + '/LESSONS.md'
+if os.path.exists(lessons):
+    n = sum(1 for l in open(lessons) if l.startswith('- [ ]'))
+    (warn if n else ok)('教训本待处理 %d 条' % n)
+
+# 3 仓库
+STALE = 7
+NODE20 = ['actions/checkout@v4', 'actions/setup-node@v4', 'pnpm/action-setup@v4', 'actions/cache@v4',
+          'actions/upload-artifact@v4', 'actions/download-artifact@v4', 'actions/setup-python@v5']
+for c in rows:
+    name, repo = c[0], c[1].split('（')[0].strip()
+    info = gh('/repos/' + repo)
+    if not info: bad('%s 仓库读不到' % repo); continue
+    private = info['private']
+    m = re.search(r'工作分支\s*([\w./-]+)', ' '.join(c))
+    br = m.group(1) if m else info['default_branch']
+    handoff = 'docs/handoff' if 'docs/handoff' in ' '.join(c) else 'handoff/state.md'
+    for f in ('AGENTS.md', handoff):
+        if gh('/repos/%s/contents/%s?ref=%s' % (repo, f, br)) is None: bad('%s@%s 缺 %s' % (name, br, f))
+    runs = gh('/repos/%s/actions/runs?branch=%s&per_page=5' % (repo, br)) or {}
+    done = [r for r in runs.get('workflow_runs', []) if r['status'] == 'completed']
+    if done:
+        r = done[0]
+        if r['conclusion'] != 'success':
+            bad('%s 主线 %s 最近一次编译 %s（%s）：主线红着，先修绿再合别的' % (name, br, r['conclusion'], r['name']))
+        else: ok('%s 主线绿' % name)
+    wfs = gh('/repos/%s/contents/.github/workflows?ref=%s' % (repo, br)) or []
+    if not wfs: bad('%s 没有 CI 流程' % name)
+    for w in wfs:
+        txt = subprocess.run(['curl', '-s', w['download_url'], '-H', 'Authorization: token ' + TOKEN],
+                             capture_output=True, text=True).stdout
+        if not private and 'self-hosted' in txt and 'workflow_dispatch' not in txt:
+            bad('%s 公开库 %s 用了服务器编译机（外人 PR 会在服务器跑代码）' % (name, w['name']))
+        if private and re.search(r'runs-on:\s*macos', txt): warn('%s 私有库 %s 用 macOS（10 倍扣额度）' % (name, w['name']))
+        if private and re.search(r'runs-on:\s*windows', txt): warn('%s 私有库 %s 用 Windows（2 倍扣额度，能交叉编译就换）' % (name, w['name']))
+        old = [a for a in NODE20 if a in txt]
+        if old: warn('%s %s 还在用旧版 action：%s（Node 20 已弃用）' % (name, w['name'], ', '.join(old)))
+    prs = gh('/repos/%s/pulls?state=open&per_page=50' % repo) or []
+    if PRS:
+        for p_ in prs:
+            body = p_.get('body') or ''
+            who = re.search(r'负责[:：]\s*([^\n·|]+)', body)
+            nxt = re.search(r'下一步[:：]\s*([^\n]+)', body)
+            out.append('  %s #%d %s%s · %s · 负责 %s · 下一步 %s · %d 天前动过' % (
+                name, p_['number'], '[草稿] ' if p_['draft'] else '', p_['title'][:30],
+                p_['head']['ref'][:28], who.group(1).strip()[:20] if who else '未写',
+                nxt.group(1).strip()[:40] if nxt else '未写', days_ago(p_['updated_at'])))
+    nowho = ['#%d' % p_['number'] for p_ in prs if not re.search(r'负责[:：]', p_.get('body') or '')]
+    if nowho: warn('%s 有 %d 个开着的 PR 没写「负责：」：%s（不知道谁在做，容易撞车或没人跟）' % (name, len(nowho), ' '.join(nowho)))
+    stale = ['#%d' % p['number'] for p in prs if days_ago(p['updated_at']) > STALE]
+    if stale: warn('%s 有 %d 个 PR 超过 %d 天没动：%s' % (name, len(stale), STALE, ' '.join(stale)))
+    # 两个开着的 PR 改了同一批文件（多个 AI 同时干活时撞车）
+    files = {}
+    for pr in prs[:20]:
+        fl = gh('/repos/%s/pulls/%d/files?per_page=100' % (repo, pr['number'])) or []
+        files[pr['number']] = {f['filename'] for f in fl if not f['filename'].startswith('handoff/')}
+    nums = sorted(files); pairs = []
+    for i, a in enumerate(nums):
+        for b in nums[i + 1:]:
+            both = files[a] & files[b]
+            if both: pairs.append('#%d↔#%d(%d)' % (a, b, len(both)))
+    if pairs:
+        warn('%s 有 %d 对开着的 PR 改了同样的文件（括号里是文件数）：%s。先说好合并顺序，后合的负责解决冲突' % (name, len(pairs), ' '.join(pairs)))
+    st = gh('/repos/%s/commits?path=%s&sha=%s&per_page=1' % (repo, handoff, br)) or []
+    mg = gh('/repos/%s/pulls?state=closed&base=%s&sort=updated&direction=desc&per_page=5' % (repo, br)) or []
+    merged = [p['merged_at'] for p in mg if p.get('merged_at')]
+    if st and merged and merged[0] > st[0]['commit']['committer']['date']:
+        warn('%s 合并后没更新交接 %s（最后合并 %s）' % (name, handoff, merged[0][:10]))
+
+# 4 服务器
+def sh(cmd): return subprocess.run(cmd, shell=True, capture_output=True, text=True).stdout.strip()
+(ok if sh('systemctl is-active goxf-ci') == 'active' else bad)('编译机 goxf-ci ' + sh('systemctl is-active goxf-ci'))
+for line in sh("df --output=pcent,target / /data /data/ci 2>/dev/null | tail -n +2").splitlines():
+    p, t = line.split(); v = int(p.rstrip('%'))
+    (bad if v >= 90 else warn if v >= 80 else ok)('磁盘 %s 已用 %s' % (t, p))
+try:
+    j = json.loads(sh('vnstat --json m 2>/dev/null'))
+    m = j['interfaces'][0]['traffic']['month'][-1]
+    tb = (m['rx'] + m['tx']) / 1024 ** 4
+    (bad if tb >= 2 else warn if tb >= 1 else ok)('本月流量 %.2f TB（每月 3TB；超 1TB 问用户，超 2TB 停编译机）' % tb)
+except Exception: warn('流量读不到（vnstat）')
+
+# 5 令牌
+if token_exp:
+    exp = datetime.datetime.strptime(token_exp[:19], '%Y-%m-%d %H:%M:%S')
+    d = (exp.date() - NOW.date()).days
+    (bad if d <= 7 else warn if d <= 21 else ok)('GitHub 令牌 %d 天后到期（%s）' % (d, token_exp[:10]))
+
+print('体检 %s 北京' % NOW.strftime('%Y-%m-%d %H:%M'))
+print('\n'.join(out))
+probs = sum(1 for l in out if l.startswith('✖')); warns = sum(1 for l in out if l.startswith('⚠'))
+print('合计：问题 %d，警告 %d' % (probs, warns))

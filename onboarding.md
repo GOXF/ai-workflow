@@ -1,0 +1,54 @@
+接入步骤（onboarding.md）
+占位符：文中尖括号里的 <服务器地址>、<WebSSH 地址> 等真实值写在服务器 /root/ops/local.md（私密，不进仓库）。
+任何 AI 工具第一次接手任何项目都按这里做。通用部分人人一样；各工具的具体操作写在第三部分自己的小节里，没有小节的工具先按通用部分做，做完把自己的操作补成一节。
+
+一、服务器上有什么
+/root/keys/          钥匙主本（权限 600）
+  github-pat.txt         GitHub 令牌（所有仓库 + 可建仓库，会到期；有它就不用登录 GitHub 网页）
+  shared-ssh-ed25519     公共 SSH 私钥（所有 AI 工具共用一把，公钥已在 /root/.ssh/authorized_keys，注释 shared-all-tools；.pub 是公钥）
+  <机器名>.<通道>.txt    本地机器通道钥匙（长效，绑机器不绑身份）
+/root/ops/
+  GLOBAL-RULES.md        通用规则
+  skills.md              通用技能清单
+  machines.md            本地机器登记（名字、系统、通道、开关机时间，不写身份）
+  projects.md            项目清单（仓库、要哪些钥匙、用哪些机器）
+  projects/<项目名>.md   项目私密说明和机器身份（可选）
+  templates/             新项目骨架模板
+登录服务器先判断：自己那边有没有存好的公共 SSH 私钥（shared-ssh-ed25519）？第一次接入一般没有。① 没有或不确定：用服务商的 WebSSH <WebSSH 地址> ，主机 <服务器地址>，端口 22，用户 root，密码由用户经安全输入提供；能跑 SSH 的顺手读出 /root/keys/shared-ssh-ed25519 存进自己那边，以后走 ②。② 有且能跑 SSH 命令：直接 ssh -i <私钥> root@<服务器地址>（端口 22），登不上退回 ①。有私钥就必须走 ②，不要为了省事继续用 WebSSH（慢很多）；取到私钥后当场改走 ②。不用其他登录方式（项目私密说明里另有明确约定的除外）。
+限制：同一 IP 30 秒内连接不超过 6 次；root 密码输错 5 次封 1 天。登录服务器只读，改动要用户同意。
+
+二、通用步骤
+0. 先跑 python3 /root/ops/bin/audit.py --brief（几百字：规则指纹、各项目问题、到期项）。回头接手、已有副本的：指纹都没变就不用重读 README/onboarding/WORKFLOW，直接跳到第 5 步；变了的只重读变了的那份。第一次接手的：读 /root/ops/README.md（体系入口）再往下。
+0b. 选项目：运行 python3 /root/ops/bin/list-projects.py，把输出编号列给用户选（已登记项目 / GOXF 上未登记的自建仓库 / 新建项目），等用户选定再往下做。开场白里已填项目名的不用问，跑一遍脚本核对：在已登记里就直接往下做；在未登记里按「选未登记仓库」做；都没有就问用户是不是新建。选未登记仓库：仓库已存在，按 STANDARD.md 第三节跳过建仓库，只补缺的 AGENTS.md、handoff/state.md；选新建项目：按 STANDARD.md 第三节完整搭建。这两种都要在第 3 步之前经用户同意在 projects.md 加一行。不能跑命令的工具（C 档）：请用户在 WebSSH 运行这条命令，把输出贴给你。
+1. 读 GLOBAL-RULES.md，存成你那边的长期指令（原文照存，不改写）；同时记下指纹（sha256sum /root/ops/GLOBAL-RULES.md | cut -c1-12），以后每个新对话开工对一次，变了就整份覆盖（见规则开头「副本核对」）。
+2. 按 skills.md 装通用技能（已装的跳过）。
+3. 查 projects.md 这个项目要哪些钥匙、哪些机器。一次登录服务器，按需读出 /root/keys/ 里对应的钥匙，存进你自己的密钥存储；钥匙值不进聊天、记忆、文件、仓库，读完清屏。
+4. 选一种你支持的本地机器通道（本地版工具 / MCP 桥 / SSH / GitHub 中转），实测一次能用。
+5. clone 仓库，读 AGENTS.md（和 projects/<项目名>.md，如有），原样存为项目规则；项目规则里只另加一行「遵守通用规则」，不复制通用规则全文。
+6. 读 handoff/state.md、PR 列表和各 PR「进度与交接」，以 GitHub 实际状态为准。项目规则副本记下 AGENTS.md 的最后提交号（git log -1 --format=%h -- AGENTS.md），以后开工 git pull 后比对，变了整份覆盖副本。体检里本项目的 ✖ 项写进汇报。
+7. 汇报：你的能力档（A 能跑命令+git / B 只能改仓库 / C 只能对话）、哪几步通了、当前状态、未结事项，然后等需求。
+推代码：云电脑用上面取到的令牌临时登录；本地机器用它自己的登录或同一把令牌（见 machines.md）。不管从哪推，只推自己的分支、走 PR。
+GitHub 返回 401（令牌失效）：不要重试旧值，先重新读服务器 /root/keys/github-pat.txt，覆盖你自己保存的那份（同名替换，不要另存一份新的，否则引用旧值的地方还在用旧的），再试；新值也 401 才告诉用户换令牌。
+只有三种情况才需要用户登录 GitHub 网页：令牌到期换新、改账号设置、工具用不了令牌。
+不通时：说明卡在哪、问用户怎么接，不换别的办法改代码或改机器。
+要动生产机（机器B）前先探活：经桥跑一条 echo，或看桥地址能否打开。它每天约 21:00 关机、约 06:00 开机，不在就停下告诉用户，不等、不反复重试。
+遇到文档没写到的意外，按通用规则「教训回流」记进 /root/ops/LESSONS.md。
+
+三、各工具小节
+
+【Hark】（2026-11-29 实测）
+• 通用规则：存成自定义技能 global-rules（原文照存）；记忆里记一笔「已按通用规则设置，指纹 <12 位>」。规则变了用 skill edit 或整份重建同名 global-rules，不新建第二个。
+• 技能：从来源克隆，导入成自定义技能，头部注明来源、提交、许可；主文件约 10KB 以内原文存进技能，更大的只存来源、提交、许可、路径和用法，原文放 /workspace/skills-src/<名>/。
+• 读钥匙：浏览器开服务商的 WebSSH <WebSSH 地址> 连 <服务器地址>:22（root），root 密码由安全表单问用户；读出钥匙后用 capture_secret 存成 api_key，再 clear 并安全退出。令牌换过（GitHub 401）时用 update_secret 改原来的 github-pat，不要再 capture 一个新的。终端隐藏输入不接受保险库填充时，用控制台的「自定义命令」框发送。
+• GitHub：connect_service，服务名 github-pat，hosts github.com、api.github.com，scheme basic，value_prefix x-access-token:{key}，env GH_TOKEN，identity_url https://api.github.com/user；shell 命令带 credentials [{"provider":"github-pat"}]；git 设 credential.helper '!f(){ echo username=x-access-token; echo password=$GH_TOKEN; };f'。沙箱是 arm64，gh 装 linux_arm64 版到 /workspace/work/bin（~/.local 会被清空）。
+• 机器通道（MCP 桥）：mcp_servers add，transport streamable_http，url https://<桥域名>/mcp/{key}，scheme url，secret_id=钥匙 id，host_suffixes=[<桥域名>]；注册后下一轮才能用 mcpcall，应有 16 个工具。注意：存进密钥存储的只是 keyless-url 里「/mcp/」后面那一段钥匙（40 位），不是整条链接，否则连桥报 Bad Gateway（2026-11-30 北京补）
+• 公共 SSH 私钥：首次经 WebSSH 读出 /root/keys/shared-ssh-ed25519，存成沙箱文件 /workspace/.ssh/shared-ssh-ed25519（权限 600；保险库只能注入网址请求，不能用于 SSH），之后 ssh -i /workspace/.ssh/shared-ssh-ed25519 -o UserKnownHostsFile=/workspace/.ssh/known_hosts root@<服务器地址>。沙箱没有 ssh 客户端也没有 root（apt 装不了）：pip install --target /workspace/work/pylib paramiko，用脚本 /workspace/work/bin/srv '<命令>' [超时秒] 跑命令（约 2–4 秒一条，WebSSH 要几分钟；默认 120 秒超时，退出码 124 即超时；用 RejectPolicy 校验 /workspace/.ssh/known_hosts，服务器 ed25519 指纹 见 local.md）；srv 不转发标准输入，传文件用 base64 拼进命令（脚本 srvput 本地文件 服务器路径）；多条命令合成一次跑；之后一律走 SSH，WebSSH 只在 SSH 登不上时用。（2026-11-30 北京补）
+• 项目规则：存为 Hark 项目规则（项目 skill）。
+
+【其他工具】（模板，第一次接入时补全）
+• 通用规则存在哪：
+• 技能怎么装：
+• 钥匙存在哪：
+• 支持哪些本地通道：
+• 项目规则存在哪（只认特定文件名的，在仓库建该文件，只写一行「读 AGENTS.md」）：
+• 能力档：
