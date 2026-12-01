@@ -19,3 +19,5 @@ jobs:
       - name: 修改记录检查
         if: github.event_name == 'pull_request'
         run: python3 bin/changelog-check.py origin/${{ github.base_ref }}
+      - name: 规则服务文件齐全
+        run: python3 bin/mcp-rules.py --check

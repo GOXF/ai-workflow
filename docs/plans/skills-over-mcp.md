@@ -1,6 +1,6 @@
 # 计划：用 MCP 发布工作流规则（Skills over MCP）
 
-状态：草稿，等用户批（2026-12-01 北京）
+状态：用户 2026-12-01 17:25 北京批准；任务 1–3 已完成，4 起待用户同意部署
 
 ## 要解决的问题
 各 AI 手里存的是规则副本：要比指纹、过期要重读覆盖、只能聊天的工具要用户贴，Hark 项目规则还装不下大文件。教训收件箱里多条都是「副本旧了」。
@@ -32,9 +32,9 @@ GLOBAL-RULES、onboarding、WORKFLOW、STANDARD、skills.md、lessons/README、t
 - 部署要改服务器（加服务、反向代理），先备份、留回滚（停服务即可）。
 
 ## 任务清单
-1. bin/mcp-rules/server.py：无依赖或只依赖官方 Python MCP SDK，单文件 ≤400 行，支持 stdio 与 streamable HTTP。
-2. 技能清单由脚本从仓库文件生成，摘要现场计算。
-3. 本地 stdio 实测（MCP Inspector + Claude Code）。
+1. [x] bin/mcp-rules.py：依赖 fastmcp>=4.2（官方 Python SDK 的 Skills 支持尚未发布），单文件约 140 行，支持 stdio 与 HTTP。
+2. [x] 技能清单由脚本从仓库文件生成，摘要现场计算。
+3. [x] 本地实测：MCP Inspector --verify 7 个技能全部 verified；stdio、HTTP（无令牌 401、有令牌通过）均通；改文件不重启即更新。Claude Code 真机未测（沙箱没有），留给接入时。
 4. 经用户同意后部署到服务器（systemd + 反向代理 + 路径钥匙），记 CHANGELOG-private。
 5. onboarding.md 各工具小节加「接 MCP 规则服务」，GLOBAL-RULES「副本核对」加一句：能连 MCP 的以 MCP 为准。
 6. audit.py 加在线检查；CHANGELOG、state 更新。
