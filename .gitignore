@@ -10,3 +10,4 @@ CHANGELOG-private.md
 *.pem
 *.zip
 __pycache__/
+LESSONS.md
