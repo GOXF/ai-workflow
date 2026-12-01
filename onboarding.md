@@ -16,7 +16,7 @@
   templates/             新项目骨架模板
 规则冲突时：本文件里「某类工具专属」一节比通则具体，以它为准；还对不上就停下问用户，不要自己挑一条更保守的绕开流程。
 
-登录服务器先判断：自己那边有没有存好的公共 SSH 私钥（shared-ssh-ed25519）？第一次接入一般没有。① 没有或不确定：用服务商的 WebSSH <WebSSH 地址> ，主机 <服务器地址>，端口 22，用户 root，密码由用户经安全输入提供；能跑 SSH 的顺手读出 /root/keys/shared-ssh-ed25519 存进自己那边（读私钥会留痕的工具，改为自己生成一对、只把公钥追加到 authorized_keys，见下方工具专属一节），以后走 ②。② 有且能跑 SSH 命令：直接 ssh -i <私钥> root@<服务器地址>（端口 22），登不上退回 ①。有私钥就必须走 ②，不要为了省事继续用 WebSSH（慢很多）；取到私钥后当场改走 ②。不用其他登录方式（项目私密说明里另有明确约定的除外）。
+登录服务器先判断：自己那边有没有存好的公共 SSH 私钥（shared-ssh-ed25519）？第一次接入一般没有。① 没有或不确定：用服务商的 WebSSH <WebSSH 地址> ，主机 <服务器地址>，端口 22，用户 root，密码由用户经安全输入提供；能跑 SSH 的顺手读出 /root/keys/shared-ssh-ed25519 存进自己那边（所有 AI 共用这一把，不要自己另生成；怎么安全取回见下方工具专属一节），以后走 ②。② 有且能跑 SSH 命令：直接 ssh -i <私钥> root@<服务器地址>（端口 22），登不上退回 ①。有私钥就必须走 ②，不要为了省事继续用 WebSSH（慢很多）；取到私钥后当场改走 ②。不用其他登录方式（项目私密说明里另有明确约定的除外）。
 限制：同一 IP 30 秒内连接不超过 6 次；root 密码输错 5 次封 1 天。登录服务器只读，改动要用户同意。
 
 二、通用步骤
@@ -44,7 +44,7 @@ GitHub 返回 401（令牌失效）：不要重试旧值，先重新读服务器
 • 读钥匙：浏览器开服务商的 WebSSH <WebSSH 地址> 连 <服务器地址>:22（root），root 密码由安全表单问用户；读出钥匙后用 capture_secret 存成 api_key，再 clear 并安全退出。令牌换过（GitHub 401）时用 update_secret 改原来的 github-pat，不要再 capture 一个新的。终端隐藏输入不接受保险库填充时，用控制台的「自定义命令」框发送。
 • GitHub：connect_service，服务名 github-pat，hosts github.com、api.github.com，scheme basic，value_prefix x-access-token:{key}，env GH_TOKEN，identity_url https://api.github.com/user；shell 命令带 credentials [{"provider":"github-pat"}]；git 设 credential.helper '!f(){ echo username=x-access-token; echo password=$GH_TOKEN; };f'。沙箱是 arm64，gh 装 linux_arm64 版到 /workspace/work/bin（~/.local 会被清空）。
 • 机器通道（MCP 桥）：mcp_servers add，transport streamable_http，url https://<桥域名>/mcp/{key}，scheme url，secret_id=钥匙 id，host_suffixes=[<桥域名>]；注册后下一轮才能用 mcpcall，应有 16 个工具。注意：存进密钥存储的只是 keyless-url 里「/mcp/」后面那一段钥匙（40 位），不是整条链接，否则连桥报 Bad Gateway（2026-11-30 北京补）
-• SSH 钥匙（2026-12-01 改，取代「用浏览器读公共私钥」）：不要用浏览器读私钥（会留在任务记录里）。在沙箱自己生成一对：python3 -c 用 cryptography 生成 ed25519，私钥写 /workspace/.ssh/hark-<账号>（600，不出沙箱），打印公钥（公钥可以公开）；再用 WebSSH 跑一次 echo '<公钥> hark-<账号>' >> /root/.ssh/authorized_keys（这是接入流程允许的唯一服务器改动，做完在 local.md「已授权公钥」记一行）。之后 ssh -i /workspace/.ssh/hark-<账号> -o UserKnownHostsFile=/workspace/.ssh/known_hosts root@<服务器地址>。沙箱没有 ssh 客户端也没有 root（apt 装不了）：pip install --target /workspace/work/pylib paramiko，用脚本 /workspace/work/bin/srv '<命令>' [超时秒] 跑命令（约 2–4 秒一条，WebSSH 要几分钟；默认 120 秒超时，退出码 124 即超时；用 RejectPolicy 校验 /workspace/.ssh/known_hosts，服务器 ed25519 指纹 见 local.md）；srv 不转发标准输入，传文件用 base64 拼进命令（脚本 srvput 本地文件 服务器路径）；多条命令合成一次跑；之后一律走 SSH，WebSSH 只在 SSH 登不上时用。（2026-11-30 北京补）
+• 公共 SSH 私钥（用户 2026-12-01 定：所有 AI 共用 shared-ssh-ed25519 这一把，不各自生成）：首次经 WebSSH 取回，存成沙箱文件 /workspace/.ssh/shared-ssh-ed25519（600，不出沙箱、不进仓库，这就是你自己的密钥存储）。取回不要看图抄字（画布识别会把 l/I/1、O/0 抄错）：在 WebSSH 跑 base64 -w0 /root/keys/shared-ssh-ed25519; echo; sha256sum /root/keys/shared-ssh-ed25519 | cut -c1-16，用控制台的复制功能取文本；沙箱里 base64 -d 还原、chmod 600，再算 sha256 前 16 位，和服务器那 16 位一致才用，不一致重取一次，还不一致就问用户。私钥会经过一次浏览器任务记录，这是共用一把钥匙的已知代价，用户已接受；不要再写进聊天、记忆或任何文件。之后 ssh -i /workspace/.ssh/shared-ssh-ed25519 -o UserKnownHostsFile=/workspace/.ssh/known_hosts root@<服务器地址>。沙箱没有 ssh 客户端也没有 root（apt 装不了）：pip install --target /workspace/work/pylib paramiko，用脚本 /workspace/work/bin/srv '<命令>' [超时秒] 跑命令（约 2–4 秒一条，WebSSH 要几分钟；默认 120 秒超时，退出码 124 即超时；用 RejectPolicy 校验 /workspace/.ssh/known_hosts，服务器 ed25519 指纹 见 local.md）；srv 不转发标准输入，传文件用 base64 拼进命令（脚本 srvput 本地文件 服务器路径）；多条命令合成一次跑；之后一律走 SSH，WebSSH 只在 SSH 登不上时用。（2026-11-30 北京补）
 • 项目规则：存为 Hark 项目规则（项目 skill）。
 
 【其他工具】（模板，第一次接入时补全）
