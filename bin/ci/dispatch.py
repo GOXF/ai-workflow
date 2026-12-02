@@ -7,7 +7,9 @@
 {"dev_runners": {"<仓库>": {"label": "<标签>", "reassign": true}}}。reassign 只在项目确认任务在 Linux 也能跑后才写 true
 （例如 Windows 专属步骤都有 if: runner.os == 'Windows'）；写成字符串 "<标签>" 等于只看在线、不改派。
 提醒写 /root/ops/ALERTS.md（不弹窗，每天汇总时带给用户）。"""
-import json, os, shutil, subprocess, threading, time, urllib.request, urllib.error, tarfile
+import json, os, shutil, subprocess, sys, threading, time, urllib.request, urllib.error, tarfile, calendar
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import overflow
 
 BASE = "/data/ci"
 DIST = f"{BASE}/runner-dist"
@@ -22,11 +24,12 @@ STATUS = f"{BASE}/status.json"   # 给 ci 用户读的排队状态（不含令�
 CONFIG = f"{BASE}/config.json"
 ALERTS = "/root/ops/ALERTS.md"
 OFFLINE_AFTER = 600   # 开发机离线超过这么多秒才改派
-def load_dev_runners():
+def load_config():
     try:
-        with open(CONFIG) as f: return json.load(f).get("dev_runners", {})
+        with open(CONFIG) as f: return json.load(f)
     except FileNotFoundError: return {}
-DEV_RUNNERS = load_dev_runners()   # 仓库 -> 它自有常驻编译机（开发机）
+CFG = load_config()
+DEV_RUNNERS = CFG.get("dev_runners", {})   # 仓库 -> 它自有常驻编译机（开发机）
 def dev_label(repo):
     v = DEV_RUNNERS.get(repo); return v.get("label") if isinstance(v, dict) else v
 def dev_reassign(repo):
@@ -105,6 +108,7 @@ def private_repos():
     return _repos
 
 watch = DevWatch()
+JOBINFO = {}   # job_id -> {"age", "event", "run", "pr"}：给溢出层用
 
 def waiting_jobs(repo):
     """返回 [(排队时间, 仓库, job_id, 是否轻任务)]。一个 run 的第一个任务开跑后 run 就是 in_progress，所以两种都看。"""
@@ -114,7 +118,12 @@ def waiting_jobs(repo):
             for j in api("GET", f"/repos/{OWNER}/{repo}/actions/runs/{run['id']}/jobs?filter=latest")["jobs"]:
                 if j["status"] == "queued":
                     kind = classify(repo, j, watch)
-                    if kind is not None: out.append((j.get("created_at") or "", repo, j["id"], kind))
+                    if kind is not None:
+                        out.append((j.get("created_at") or "", repo, j["id"], kind))
+                        c = j.get("created_at")
+                        JOBINFO[j["id"]] = {"age": time.time() - calendar.timegm(time.strptime(c, "%Y-%m-%dT%H:%M:%SZ")) if c else 0,
+                                            "event": run["event"], "run": run["id"],
+                                            "pr": (run.get("pull_requests") or [{}])[0].get("number")}
     return out
 
 _ver_at = 0
@@ -203,6 +212,7 @@ def write_status(alljobs, devs):
     os.chmod(tmp, 0o644)
     os.replace(tmp, STATUS)
 
+ov_busy = set()       # 正在做溢出检查的仓库
 running = {}          # job_id -> 是否轻任务
 lock = threading.Lock()
 
@@ -215,7 +225,28 @@ def worker(repo, job_id, light):
         with lock:
             running.pop(job_id, None)
 
+def overflow_step(ov, alljobs):
+    """服务器这一轮没接走的任务，按仓库交给溢出层判断；再看公开中的仓库能不能转回。"""
+    with lock: started = set(running)
+    left = {}
+    for _, repo, jid, _ in alljobs:
+        if jid not in started and jid in JOBINFO: left.setdefault(repo, []).append(JOBINFO[jid])
+    def one(repo, w):   # 转公开前要克隆全部历史检查，可能几分钟，放后台不挡派任务
+        try: ov.consider(repo, w)
+        except Exception as e: log("溢出出错", repo, repr(e))
+        finally:
+            with lock: ov_busy.discard(repo)
+    for repo, w in left.items():
+        with lock:
+            if repo in ov_busy: continue
+            ov_busy.add(repo)
+        threading.Thread(target=one, args=(repo, w), daemon=True).start()
+    try: ov.tick()
+    except Exception as e: log("溢出转回出错", repr(e))
+    JOBINFO.clear()
+
 def main():
+    ov = overflow.Overflow(api, OWNER, alert, CFG, f"{BASE}/overflow", TOKEN_FILE)
     # 启动时没有任务在跑：清掉上次被中断（重启、被杀）留下的任务目录
     shutil.rmtree(JOBS, ignore_errors=True)
     os.makedirs(JOBS, exist_ok=True)
@@ -230,7 +261,7 @@ def main():
             devs = dev_runner_state()
             watch.update(devs)
             alljobs = []
-            for repo in private_repos():
+            for repo in [r for r in private_repos() if r not in ov.public()]:   # 临时公开的仓库不派自建编译机
                 alljobs += waiting_jobs(repo)
             alljobs.sort()
             heavy_waiting_repos = {r for _, r, _, l in alljobs if is_heavy(l)}
@@ -246,6 +277,7 @@ def main():
                         continue
                     running[jid] = light
                 threading.Thread(target=worker, args=(repo, jid, light), daemon=True).start()
+            overflow_step(ov, alljobs)
             try:
                 write_status(alljobs, devs)
             except Exception as e:
