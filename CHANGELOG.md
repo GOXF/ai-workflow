@@ -5,6 +5,9 @@
 ## 2026-12-02 北京 · 副本核对加时机
 - GLOBAL-RULES 副本核对：除新对话开工外，每次开 PR 前、合并前也查一次指纹（用户 13:29 北京要），长对话不再一直用旧版。
 
+## 2026-12-02 北京 · 调度程序溢出层（任务 3）
+- bin/ci/overflow.py：私有库 PR 任务排队超 15 分钟、仓库登记了 overflow 时，自动检查后临时转公开交 GitHub，跑完或满 1 小时转回并核对；状态落盘，调度重启也会转回。tests/test_overflow.py 离线测试，CI 跑。
+
 ## 2026-12-02 北京 · 调度程序计划（草稿）
 - docs/plans/scheduler.md：改派、离线提醒、溢出转公开的一页计划（用户 2026-12-02 13:15 北京「开工吧」批）。
 - 任务 1、2：调度程序收进 bin/ci/dispatch.py（仓库与开发机对应放服务器私密配置）；开发机离线超 10 分钟改派服务器（项目登记 reassign 才改，windows 任务只提醒），提醒写 /root/ops/ALERTS.md；tests/test_dispatch.py 离线测试，CI 跑。
