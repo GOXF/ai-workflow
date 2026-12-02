@@ -181,8 +181,8 @@ else: ok('服务器 /root/ops 与仓库一致')
 
 # 4c 过期占位（claim.py）
 for f in glob.glob(OPS + '/locks/*.txt'):
-    if time.time() - os.path.getmtime(f) > 86400:
-        warn('占位过期超 24 小时：%s（%s）——问负责人还做不做，不做就 claim.py --release' % (os.path.basename(f), open(f).read().strip()))
+    if time.time() - os.path.getmtime(f) > 3600:
+        warn('占位超 1 小时没续：%s（%s）——问负责人还做不做，不做就 claim.py --release' % (os.path.basename(f), open(f).read().strip()))
 
 # 4d 规则服务（MCP，可选；没部署就跳过）
 MCP_KEY = '/root/keys/aiw-mcp-token.txt'
