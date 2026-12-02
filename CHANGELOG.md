@@ -2,6 +2,9 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
+## 2026-12-02 北京 · 体检提速
+- audit.py：指纹最先打印；--fp 只出指纹；GitHub 检查总限 80 秒（AUDIT_DEADLINE 可改），到点整仓库跳过并给一条警告；命令 20 秒限时。起因：多个 AI 报 --brief 经 SSH 120 秒内没出结果（LESSONS 4 条）。onboarding 第 0 步注明耗时和 --fp。
+
 ## 2026-12-02 北京 · 溢出层实测修正
 - overflow.py：转公开前的检查改用 pulls 列表查 PR；issue 读不到（令牌无 Issues 权限，实测 403）时，仓库开着 issue 就不转并提醒，关着就照常查。
 - overflow.py：「外部 PR 要审批」只对公开仓库有效（私有时实测 422），改到转公开后马上设，设不上就立刻转回私有。
