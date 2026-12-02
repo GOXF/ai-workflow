@@ -2,6 +2,9 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
+## 2026-12-02 北京 · 私有仓库多机分工（待实施）
+- WORKFLOW 编译一条改为：要花钱的不走 GitHub；私有库服务器与开发机并行分工、两边都满才临时转公开交 GitHub 溢出、打包合并；CI.md 加「私有仓库多机分工」，流程图同步（用户 2026-12-02 12:07–12:11 北京定）。调度程序与 merge-check 的改动另开 PR。
+
 ## 2026-12-01 北京 · 规则服务
 - 规则服务 bin/mcp-rules.py：只读 MCP，Skills 扩展 + 普通工具 list_rules/get_rule/fingerprint，现读仓库文件；说明 docs/mcp-rules.md；CI 查规则文件齐全（#16，计划用户 2026-12-01 17:25 北京批准）。
 - 规则服务已部署到服务器（用户 18:02 北京同意）；onboarding 加接入说明，GLOBAL-RULES「副本核对」可用 MCP 指纹；audit.py 在线检查规则服务（#17）。

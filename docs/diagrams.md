@@ -70,7 +70,10 @@ flowchart TD
   GH --> LIM{超 6 小时 / 磁盘不够 / 要 GPU<br/>/ 缓存超 10GB / 要连服务器?}
   LIM -->|磁盘不够| CLEAN[先删预装软件腾 20GB+]
   LIM -->|其他| ASK[问用户：拆小 / 付费大机器 / 开发机 / 服务器]
-  V -->|私有| OS{必须 Windows / Mac?}
+  V -->|私有| SPLIT[门槛拆并行：最重的给开发机<br/>其余 light 任务给服务器]
+  SPLIT --> FULL{两边都满还有任务排队?}
+  FULL -->|是| OVF[临时转公开交 GitHub 跑<br/>跑完转回私有]
+  FULL -->|否| OS{必须 Windows / Mac?}
   OS -->|否| SRV[服务器编译机<br/>不占额度]
   OS -->|Windows exe| XW[能 cargo-xwin 交叉编译 → 服务器]
   OS -->|必须真机| PAY[GitHub Windows ×2 / Mac ×10 扣额度<br/>只在发版或手动触发时跑]
