@@ -43,6 +43,8 @@ def days_ago(iso):
 # 1 指纹
 out.append('指纹 GLOBAL-RULES %s · onboarding %s · WORKFLOW %s（和你存的副本比，不同就整份重读覆盖）' % (
     fp(OPS + '/GLOBAL-RULES.md'), fp(OPS + '/onboarding.md'), fp(OPS + '/WORKFLOW.md')))
+out.append('GitHub 令牌主本 github-pat.txt 修改于 %s 北京（比你存令牌的时间新就先按 onboarding 换掉你的副本）' % datetime.datetime.fromtimestamp(
+    os.path.getmtime('/root/keys/github-pat.txt'), TZ).strftime('%Y-%m-%d %H:%M'))
 
 # 2 文档一致性
 rows = []
