@@ -2,7 +2,7 @@
 """合并前查绿：python3 /root/ops/bin/merge-check.py GOXF/<仓库> <PR号> [--train <打包分支>]
 私有库免费版没有分支保护，靠这一步拦住「红了照样合」。
 通过（退出码 0）才合；不通过列出原因（退出码 1）。用户原话同意带着红合并时，把原话写进 PR 再合。
-本 PR 就是修主线的：标题或正文写「修主线」，自身全绿即放行（主线红降为提醒）；修主线的 PR 不进打包。
+本 PR 就是修主线的：标题写「修主线」或正文单独一行以「修主线」开头，自身全绿即放行（主线红降为提醒）；修主线的 PR 不进打包。
 --train：几个 PR 合到打包分支（如 train/2026-12-02）跑一次门槛，绿了按顺序合。放行条件（见 CI.md「打包合并」）：
   打包分支最新提交的 CI 全绿；本 PR 的头提交包含在打包里；打包开跑时的主线是绿的；
   那之后主线进的每个提交都属于本批（对应 PR 的头提交也在打包里）。本 PR 自己不用再跑 CI。
@@ -52,7 +52,8 @@ def check(gh, repo, num, train=None):
     if pr['state'] != 'open': why.append('PR 不是打开状态')
     if pr['draft']: why.append('还是草稿')
     if pr.get('mergeable') is False: why.append('有冲突')
-    fixmain = '修主线' in (pr['title'] + (pr.get('body') or ''))
+    # 只认标题，或正文里单独一行以「修主线」开头（正文顺带提到这个词不算）
+    fixmain = '修主线' in pr['title'] or any(l.strip().startswith('修主线') for l in (pr.get('body') or '').splitlines())
     if train:
         if fixmain: why.append('修主线的 PR 单独合，不进打包')
         else: why += check_train(gh, repo, pr, train)
@@ -66,7 +67,7 @@ def check(gh, repo, num, train=None):
         if fixmain and runs and not why:
             print('⚠ 主线 %s 是红的（%s），但本 PR 标了「修主线」且自身全绿，放行；合并后看主线是否转绿' % (base, done[0]['name']))
         else:
-            why.append('目标分支 %s 本身是红的（%s）：先修绿主线；如果本 PR 就是修主线的，在标题或正文写「修主线」' % (base, done[0]['name']))
+            why.append('目标分支 %s 本身是红的（%s）：先修绿主线；如果本 PR 就是修主线的，在标题写「修主线」' % (base, done[0]['name']))
     return why, '%d 个流程全绿%s' % (len(runs), '' if mainred else '，%s 主线绿' % base)
 
 

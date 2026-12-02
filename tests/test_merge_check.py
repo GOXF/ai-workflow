@@ -46,4 +46,11 @@ assert any('单独合' in w for w in mc.check(fake(prs, {}, set(), [], {}), 'r',
 # 不打包：老行为——主线红拦普通 PR，放行修主线
 gh = fake(prs, {'H1': G, 'H3': G, 'main': R}, set(), [], {})
 assert mc.check(gh, 'r', '1')[0] and mc.check(gh, 'r', '3')[0] == []
-print('merge-check 测试：8 组通过')
+# 正文只是顺带提到「修主线」不算
+p4 = pr('H4'); p4['body'] = '说明：修主线的 PR 不进打包'; prs['4'] = p4
+gh = fake(prs, {'H4': G, 'main': R}, set(), [], {})
+assert mc.check(gh, 'r', '4')[0]
+p5 = pr('H5'); p5['body'] = 'x\n修主线：lint 错\n'; prs['5'] = p5
+gh = fake(prs, {'H5': G, 'main': R}, set(), [], {})
+assert mc.check(gh, 'r', '5')[0] == []
+print('merge-check 测试：10 组通过')
