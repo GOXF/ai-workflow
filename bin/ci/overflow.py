@@ -53,8 +53,15 @@ def precheck(api, owner, repo, forbid, workdir, token_file):
     why += scan(added, forbid, 'git 历史')
     # 2 PR、issue 正文和评论
     text = []
-    for it in pages(api, '/repos/%s/issues?state=all' % full):
+    for it in pages(api, '/repos/%s/pulls?state=all' % full):
         text += [it.get('title') or '', it.get('body') or '']
+    try:   # issue 要令牌有 Issues 读权限；读不到又开着 issue，就当没查过，不转
+        for it in pages(api, '/repos/%s/issues?state=all' % full):
+            text += [it.get('title') or '', it.get('body') or '']
+    except Exception as e:
+        if getattr(e, 'code', None) != 403: raise
+        if api('GET', '/repos/%s' % full).get('has_issues'):
+            why.append('读不到 issue（令牌没有 Issues 读权限），仓库又开着 issue，没法查')
     for path in ('/repos/%s/issues/comments' % full, '/repos/%s/pulls/comments' % full):
         text += [c.get('body') or '' for c in pages(api, path)]
     why += scan('\n'.join(text), forbid, 'PR/issue 正文或评论')
