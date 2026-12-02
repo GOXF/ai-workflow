@@ -2,6 +2,12 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
+## 2026-12-02 北京 · 三个门槛定稿
+- 用户 15:41 北京原话：「2b 认领占位过期……改为1小时。其余的按照推荐来」；额度指「每个AI账号他们自身的token额度」。
+- GLOBAL-RULES、WORKFLOW：交接留的额度 3% → 10%（GLOBAL-RULES 指纹会变，各 AI 下次核对时整份重读）。
+- claim.py、audit.py：占位 24 小时 → 1 小时过期；claim.py 加 --renew 续期。
+- lessons/README.md：升格门槛写明含 2 次。
+
 ## 2026-12-02 北京 · 调度实测方法
 - docs/ci-sandbox.md：改调度后临时建测试仓库实测、测完删除的步骤（用户 15:18 北京要）；CI.md 溢出层下加一行指向。测试仓库 GOXF/ci-sandbox 已删。
 

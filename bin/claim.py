@@ -4,9 +4,10 @@
   claim.py <仓库|-> "<关键词 空格分隔>" --who <工具/账号> --eta <北京时间>   查 + 占位
   claim.py --list                    看所有占位
   claim.py --release <占位文件名>     做完或已开草稿 PR 后释放
+  claim.py --renew <占位文件名>       还在做，续 1 小时
 查重范围：仓库开着的 PR 标题/正文/分支名，和服务器 /root/ops/locks/ 里的占位。
 退出码：0 已占位；1 有人在做（打印是谁）；2 用法错误。
-占位超过 24 小时算过期，体检会报，可以接手但要先在 PR 或占位里留言。"""
+占位超过 1 小时没续算过期，体检会报，可以接手但要先在 PR 或占位里留言。"""
 import json, os, re, sys, time, urllib.request
 OPS = os.environ.get('OPS', '/root/ops')
 LOCKS = OPS + '/locks'
@@ -20,8 +21,10 @@ if a[0] == '--list':
     for f in sorted(os.listdir(LOCKS)):
         p = os.path.join(LOCKS, f)
         h = (time.time() - os.path.getmtime(p)) / 3600
-        print('%s · %s%s' % (f, open(p).read().strip(), ' · 已过期' if h > 24 else ''))
+        print('%s · %s%s' % (f, open(p).read().strip(), ' · 已过期' if h > 1 else ''))
     sys.exit(0)
+if a[0] == '--renew':
+    os.utime(os.path.join(LOCKS, os.path.basename(a[1]))); print('已续期', a[1]); sys.exit(0)
 if a[0] == '--release':
     os.remove(os.path.join(LOCKS, os.path.basename(a[1]))); print('已释放', a[1]); sys.exit(0)
 if len(a) < 2 or not opt('--who'):
