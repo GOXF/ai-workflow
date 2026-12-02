@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""体检：python3 /root/ops/bin/audit.py [--brief] [--prs]
+"""体检：python3 /root/ops/bin/audit.py [--brief] [--prs] [--fp]
 只读。检查规则副本指纹、文档一致性、钥匙登记、各仓库状态、编译机、流量、令牌到期、教训本。
-输出每行以「✔ / ⚠ / ✖」开头；--brief 只出指纹、问题和警告（省 token，接手时用）。
+输出每行以「✔ / ⚠ / ✖」开头；--brief 只出指纹、问题和警告（省 token，接手时用）；--fp 只出指纹（1 秒内）。
+指纹先打印；GitHub 检查总共限 DEADLINE 秒（默认 80，环境变量 AUDIT_DEADLINE 可改），到点跳过剩下的并给一条警告，整体约 100 秒内结束。
 """
 import time, json, os, re, subprocess, sys, hashlib, datetime, urllib.request, urllib.error, glob
 
 OPS = '/root/ops'
 BRIEF = '--brief' in sys.argv
-PRS = '--prs' in sys.argv   # 每个开着的 PR 一行：负责人 · 下一步 · 天数
+PRS = '--prs' in sys.argv
+DEADLINE = time.time() + int(os.environ.get('AUDIT_DEADLINE', '80'))
+skipped = []   # 每个开着的 PR 一行：负责人 · 下一步 · 天数
 TZ = datetime.timezone(datetime.timedelta(hours=8))
 NOW = datetime.datetime.now(TZ)
 out = []
@@ -26,15 +29,19 @@ token_exp = None
 
 def gh(path):
     global token_exp
+    if time.time() > DEADLINE:   # 网络慢时不拖住接手的 AI
+        raise Skip
     req = urllib.request.Request('https://api.github.com' + path, headers={
         'Authorization': 'token ' + TOKEN, 'Accept': 'application/vnd.github+json', 'User-Agent': 'goxf-audit'})
     try:
-        with urllib.request.urlopen(req, timeout=20) as r:
+        with urllib.request.urlopen(req, timeout=10) as r:
             token_exp = r.headers.get('github-authentication-token-expiration') or token_exp
             return json.load(r)
     except urllib.error.HTTPError as e:
         if e.code == 401: raise SystemExit('✖ GitHub 401：服务器令牌失效，按 onboarding「GitHub 返回 401」处理')
         return None
+    except (urllib.error.URLError, TimeoutError, OSError):
+        raise Skip
 
 def days_ago(iso):
     t = datetime.datetime.fromisoformat(iso.replace('Z', '+00:00'))
@@ -45,6 +52,9 @@ out.append('指纹 GLOBAL-RULES %s · onboarding %s · WORKFLOW %s（和你存�
     fp(OPS + '/GLOBAL-RULES.md'), fp(OPS + '/onboarding.md'), fp(OPS + '/WORKFLOW.md')))
 out.append('GitHub 令牌主本 github-pat.txt 修改于 %s 北京（比你存令牌的时间新就先按 onboarding 换掉你的副本）' % datetime.datetime.fromtimestamp(
     os.path.getmtime('/root/keys/github-pat.txt'), TZ).strftime('%Y-%m-%d %H:%M'))
+print('体检 %s 北京' % NOW.strftime('%Y-%m-%d %H:%M'))   # 指纹先出，后面的慢检查超时也不影响对指纹
+print('\n'.join(out), flush=True); out.clear()
+if '--fp' in sys.argv: raise SystemExit(0)
 
 # 2 文档一致性
 rows = []
@@ -78,10 +88,11 @@ for f in glob.glob(OPS + '/projects/*.md'):
 STALE = 7
 NODE20 = ['actions/checkout@v4', 'actions/setup-node@v4', 'pnpm/action-setup@v4', 'actions/cache@v4',
           'actions/upload-artifact@v4', 'actions/download-artifact@v4', 'actions/setup-python@v5']
-for c in rows:
+class Skip(Exception): pass
+def check_repo(c):
     name, repo = c[0], c[1].split('（')[0].strip()
     info = gh('/repos/' + repo)
-    if not info: bad('%s 仓库读不到' % repo); continue
+    if not info: bad('%s 仓库读不到' % repo); return
     private = info['private']
     m = re.search(r'工作分支\s*([\w./-]+)', ' '.join(c))
     br = m.group(1) if m else info['default_branch']
@@ -139,8 +150,16 @@ for c in rows:
     if st and merged and (ts(merged[0]) - ts(st[0]['commit']['committer']['date'])).total_seconds() > 300:
         warn('%s 合并后没更新交接 %s（最后合并 %s）' % (name, handoff, merged[0][:10]))
 
+for c in rows:
+    n0 = len(out)
+    try: check_repo(c)
+    except Skip:
+        del out[n0:]; skipped.append(c[0])   # 这个仓库查到一半时间到：整个仓库算跳过，不报半截结果
+
 # 4 服务器
-def sh(cmd): return subprocess.run(cmd, shell=True, capture_output=True, text=True).stdout.strip()
+def sh(cmd):
+    try: return subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=20).stdout.strip()
+    except subprocess.TimeoutExpired: return ''
 (ok if sh('systemctl is-active goxf-ci') == 'active' else bad)('编译机 goxf-ci ' + sh('systemctl is-active goxf-ci'))
 for line in sh("df --output=pcent,target / /data /data/ci 2>/dev/null | tail -n +2").splitlines():
     p, t = line.split(); v = int(p.rstrip('%'))
@@ -198,7 +217,7 @@ if token_exp:
     d = (exp.date() - NOW.date()).days
     (bad if d <= 7 else warn if d <= 21 else ok)('GitHub 令牌 %d 天后到期（%s）' % (d, token_exp[:10]))
 
-print('体检 %s 北京' % NOW.strftime('%Y-%m-%d %H:%M'))
+if skipped: warn('GitHub 慢或超时，跳过 %d 个仓库的检查（%s）；要全量就设 AUDIT_DEADLINE=300 再跑' % (len(skipped), '、'.join(skipped)[:80]))
 print('\n'.join(out))
 probs = sum(1 for l in out if l.startswith('✖')); warns = sum(1 for l in out if l.startswith('⚠'))
 print('合计：问题 %d，警告 %d' % (probs, warns))
