@@ -52,6 +52,7 @@ GitHub 返回 401（令牌失效）：不要重试旧值，先重新读服务器
 • 项目规则：存为 Hark 项目规则（项目 skill）。AGENTS.md 太长存不下时（例如 20KB 以上），原文放项目工作区副本，项目规则里只写指向和 AGENTS.md 的提交号。
 • 不看图抄字：WebSSH 只用来取公共私钥（按上面 base64 + 指纹核对）；known_hosts 用 paramiko 取回主机公钥、和 local.md 的指纹比对一致再写入；规则文件等 SSH 通了用 cat 取，取完马上对指纹。
 • 改 PR 正文：gh pr edit 会因 GitHub Projects 经典版停用报错，改用 gh api -X PATCH repos/<仓库>/pulls/<号> -F body=@<文件>。
+• SSH 拒连（2026-12-02 加，4 次）：同一分钟内连开多个连接，服务器防爆破会拒连 20–40 秒。多条命令用 && 合成一次连接；被拒等 30 秒重试一次（srv 已自带），还不行才用 WebSSH。不要去改服务器 sshd 限速。
 • 沙箱重置后 srv、srvput 没了：从本仓库 bin/hark/ 复制回 /workspace/work/bin/（用法和首次设置见 bin/hark/README.md）。
 • Hark 平台不能访问 muse.ai：涉及 Muse 的真机测试由用户在自己的 BotArk 里做，Hark 只给步骤、核对结果，一开始就这么说，不前后反复。
 

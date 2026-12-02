@@ -6,7 +6,7 @@
 不做：替各项目仓库修 bug。体检查到项目问题，写进服务器 projects/<项目>.md「待办（体检转来）」，由该项目的 AI 处理。
 
 ## 门槛
-仓库 CI 全绿；合并前跑 bin/merge-check.py。改了 bin/ 下脚本，在服务器上实跑一次，结果写进 PR。
+仓库 CI 全绿；合并只用 bin/merge.py（内含 merge-check）。改了 bin/ 下脚本，在服务器上实跑一次，结果写进 PR。
 
 ## 发版
 合并即生效，服务器 cron 每 30 分钟 git pull。改 GLOBAL-RULES.md / onboarding.md / WORKFLOW.md 会改指纹，汇报里写新指纹。

@@ -2,6 +2,12 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
+## 2026-12-02 北京 · 教训升格：SSH 拒连、合并只用 merge.py
+- 用户 16:08 北京批「可以」（两项按推荐 A，已修条目勾掉归档）。
+- bin/merge.py：先跑 merge-check 再 squash 合并、删分支；多个 PR 按顺序，一个不过就停；--allow-red 需正文有「用户同意带红合并：」原话。GLOBAL-RULES、WORKFLOW、AGENTS 改为合并只用 merge.py（GLOBAL-RULES 指纹会变）。
+- bin/hark/srv：22 端口拒连等 30 秒重试一次；onboarding 写明合并命令、别改 sshd 限速。
+- lessons/archive.md：归档 4 类（audit 超时、issue 403、SSH 拒连、漏跑 merge-check）。
+
 ## 2026-12-02 北京 · 三个门槛定稿
 - 用户 15:41 北京原话：「2b 认领占位过期……改为1小时。其余的按照推荐来」；额度指「每个AI账号他们自身的token额度」。
 - GLOBAL-RULES、WORKFLOW：交接留的额度 3% → 10%（GLOBAL-RULES 指纹会变，各 AI 下次核对时整份重读）。
