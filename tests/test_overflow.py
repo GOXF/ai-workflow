@@ -53,3 +53,14 @@ o.subprocess = type('S', (), {'run': staticmethod(lambda *a, **k: type('R', (), 
 d = tempfile.mkdtemp(); os.makedirs(d + '/app.git')
 assert any('Issues' in w for w in o.precheck(GH2(True), 'O', 'app', [], d, '/dev/null'))
 assert o.precheck(GH2(False), 'O', 'app', [], d, '/dev/null') == []
+
+# 外部 PR 审批：转公开之后才设；设不上就马上转回
+gh = GH(); ov = mk(gh); clock[0] += 10**6
+ov.consider('app', W(1000)); i = [c[:2] for c in gh.calls]
+assert i.index(('PATCH', '/repos/O/app')) < i.index(('PUT', '/repos/O/app/actions/permissions/fork-pr-contributor-approval'))
+class Bad(GH):
+    def __call__(s, m, p, body=None):
+        if m == 'PUT': s.calls.append((m, p, body)); raise RuntimeError('422')
+        return GH.__call__(s, m, p, body)
+gh = Bad(); ov = mk(gh); ov.consider('app', W(1000))
+assert gh.private and not ov.public() and '马上转回' in alerts[-1] and not any(c[1].endswith('/pulls/7') for c in gh.calls)

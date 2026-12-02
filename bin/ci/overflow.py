@@ -72,10 +72,13 @@ def precheck(api, owner, repo, forbid, workdir, token_file):
     for r in pages(api, '/repos/%s/actions/runs?status=completed' % full, 'workflow_runs'):
         try: api('DELETE', '/repos/%s/actions/runs/%d/logs' % (full, r['id']))
         except Exception: pass   # 已删过或日志已过期
-    # 4 外部协作者的 PR 要审批才跑
+    return []
+
+
+def lock_forks(api, full):
+    """外部协作者的 PR 要审批才跑。这项设置只对公开仓库有效（私有时实测 422），所以转公开后马上设。"""
     api('PUT', '/repos/%s/actions/permissions/fork-pr-contributor-approval' % full,
         {'approval_policy': 'all_external_contributors'})
-    return []
 
 
 class Overflow:
@@ -111,6 +114,11 @@ class Overflow:
             self.cool[repo] = self.now(); self.save(); return
         self.state[repo] = {'since': self.now(), 'runs': []}; self.save()   # 先记再转：转到一半重启也会转回
         self.api('PATCH', '/repos/%s' % full, {'visibility': 'public'})
+        try: lock_forks(self.api, full)
+        except Exception as e:   # 设不上就马上转回，不在没审批的状态下公开
+            self.api('PATCH', '/repos/%s' % full, {'visibility': 'private'})
+            del self.state[repo]; self.cool[repo] = self.now(); self.save()
+            self.alert('%s 转公开后设不上「外部 PR 要审批」（%r），已马上转回私有，没溢出' % (repo, e)); return
         for run, pr in sorted(prs):
             try: self.api('POST', '/repos/%s/actions/runs/%d/cancel' % (full, run))
             except Exception: pass
