@@ -7,7 +7,13 @@ KH = '/workspace/.ssh/known_hosts'
 k = paramiko.Ed25519Key.from_private_key_file('/workspace/.ssh/shared-ssh-ed25519')
 c = paramiko.SSHClient(); c.load_host_keys(KH); c.set_missing_host_key_policy(paramiko.RejectPolicy())
 HOST = open('/workspace/.ssh/srv-host').read().strip()  # 服务器地址见 local.md，首次接入写进这个文件
-c.connect(HOST, 22, 'root', pkey=k, timeout=15, look_for_keys=False, allow_agent=False)
+import time
+for i in (1, 2):  # 同一分钟内连开多个连接，服务器会拒连 20–40 秒（防爆破限速）：等 30 秒重试一次
+    try:
+        c.connect(HOST, 22, 'root', pkey=k, timeout=15, look_for_keys=False, allow_agent=False); break
+    except (ConnectionRefusedError, paramiko.ssh_exception.NoValidConnectionsError) as ex:
+        if i == 2: raise
+        sys.stderr.write('srv: 22 端口拒连，30 秒后重试一次\n'); time.sleep(30)
 cmd = sys.argv[1] if len(sys.argv) > 1 else sys.stdin.read()
 to = float(sys.argv[2]) if len(sys.argv) > 2 else 120
 _, o, e = c.exec_command(cmd, timeout=to)
