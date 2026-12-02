@@ -38,3 +38,18 @@ ov3.consider('app', W(2000)); assert gh2.private and '前提不满足' in alerts
 # scan
 assert o.scan('token ghp_' + 'a' * 30, [], 'x') and o.scan('host my.secret.example', ['my.secret.example'], 'x') and not o.scan('hello', [], 'x')
 print('overflow 测试：通过')
+
+# precheck：issue 读不到（403）时，开着 issue 就不转，关着就照常查
+import urllib.error
+class GH2:
+    def __init__(s, has): s.has = has
+    def __call__(s, m, p, body=None):
+        if '/issues?' in p: raise urllib.error.HTTPError(p, 403, 'Forbidden', None, None)
+        if p == '/repos/O/app': return {'has_issues': s.has}
+        if 'artifacts' in p: return {'artifacts': []}
+        if 'actions/runs' in p: return {'workflow_runs': []}
+        return []
+o.subprocess = type('S', (), {'run': staticmethod(lambda *a, **k: type('R', (), {'stdout': b''})())})
+d = tempfile.mkdtemp(); os.makedirs(d + '/app.git')
+assert any('Issues' in w for w in o.precheck(GH2(True), 'O', 'app', [], d, '/dev/null'))
+assert o.precheck(GH2(False), 'O', 'app', [], d, '/dev/null') == []

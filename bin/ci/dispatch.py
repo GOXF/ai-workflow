@@ -64,7 +64,7 @@ class DevWatch:
                 first = repo not in self.since
                 if first: self.since[repo] = self.now()
                 elif self.since[repo] is not None and self.now() - self.since[repo] >= OFFLINE_AFTER:
-                    alert(f"{repo} 开发机编译机离线超过 {OFFLINE_AFTER // 60} 分钟，Linux 任务改派服务器")
+                    alert(f"{repo} 开发机编译机离线超过 {OFFLINE_AFTER // 60} 分钟，" + ("Linux 任务改派服务器" if dev_reassign(repo) else "没登记改派，任务继续等"))
                     self.since[repo] = None   # None = 已确认离线
     def offline(self, repo): return repo in self.since and self.since[repo] is None
 
