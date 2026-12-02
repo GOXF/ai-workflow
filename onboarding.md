@@ -28,7 +28,8 @@
 4. 选一种你支持的本地机器通道（本地版工具 / MCP 桥 / SSH / GitHub 中转），实测一次能用。
 5. clone 仓库，读 AGENTS.md（和 projects/<项目名>.md，如有），原样存为项目规则；项目规则里只另加一行「遵守通用规则」，不复制通用规则全文。
 6. 读 handoff/state.md、PR 列表和各 PR「进度与交接」，再看服务器 projects/<项目名>.md 的「待办（体检转来）」（没打 [x] 的归你），以 GitHub 实际状态为准。项目规则副本记下 AGENTS.md 的最后提交号（git log -1 --format=%h -- AGENTS.md），以后开工 git pull 后比对，变了整份覆盖副本。体检里本项目的 ✖ 项写进汇报。
-7. 汇报（用 templates/reply.md 的「接入汇报」格式）：你的能力档（A 能跑命令+git / B 只能改仓库 / C 只能对话）、哪几步通了、当前状态、未结事项，然后等需求。
+7. 汇报（用 templates/reply.md 的「接入汇报」格式）：你的能力档（A 能跑命令+git / B 只能改仓库 / C 只能对话）、哪几步通了、当前状态、未结事项，然后等需求。汇报交出去之前，用户提的新需求只收下排队，不开工。
+接入途中每走一大步（取钥匙、存规则、存项目规则）前对一次指纹，变了就停下重读变了的那份，再往下做（接入期间规则可能在改）。
 推代码：云电脑用上面取到的令牌临时登录；本地机器用它自己的登录或同一把令牌（见 machines.md）。不管从哪推，只推自己的分支、走 PR。提交作者一律用 GitHub 匿名邮箱（git config user.name GOXF；user.email 131693427+GOXF@users.noreply.github.com），不用个人邮箱（用户 2026-12-01 定）。
 GitHub 返回 401（令牌失效）：不要重试旧值，先重新读服务器 /root/keys/github-pat.txt，覆盖你自己保存的那份（同名替换，不要另存一份新的，否则引用旧值的地方还在用旧的），再试；新值也 401 才告诉用户换令牌。
 只有三种情况才需要用户登录 GitHub 网页：令牌到期换新、改账号设置、工具用不了令牌。
@@ -42,12 +43,17 @@ GitHub 返回 401（令牌失效）：不要重试旧值，先重新读服务器
 【Hark】（2026-11-29 实测）
 • 通用规则：存成自定义技能 global-rules（原文照存）；记忆里记一笔「已按通用规则设置，指纹 <12 位>」。规则变了用 skill edit 或整份重建同名 global-rules，不新建第二个。
 • 技能：从来源克隆，导入成自定义技能，头部注明来源、提交、许可；主文件约 10KB 以内原文存进技能，更大的只存来源、提交、许可、路径和用法，原文放 /workspace/skills-src/<名>/。
+• GitHub 401：任何时候先 SSH 重读 /root/keys/github-pat.txt，不向用户要令牌。已有 github-pat 连接器的，用 update_secret 覆盖原来那个 id（令牌值会经过一次上下文，和公共私钥一样是已知代价），不 capture 新的、不新建连接器（同一主机只能绑一个，github.com 和 api.github.com 两个都要留着）。audit --brief 会输出 github-pat.txt 的修改日期，比你存的时间新就先换。
 • 读钥匙：浏览器开服务商的 WebSSH <WebSSH 地址> 连 <服务器地址>:22（root），root 密码由安全表单问用户；读出钥匙后用 capture_secret 存成 api_key，再 clear 并安全退出。令牌换过（GitHub 401）时用 update_secret 改原来的 github-pat，不要再 capture 一个新的。终端隐藏输入不接受保险库填充时，用控制台的「自定义命令」框发送。
 • GitHub：connect_service，服务名 github-pat，hosts github.com、api.github.com，scheme basic，value_prefix x-access-token:{key}，env GH_TOKEN，identity_url https://api.github.com/user；shell 命令带 credentials [{"provider":"github-pat"}]；git 设 credential.helper '!f(){ echo username=x-access-token; echo password=$GH_TOKEN; };f'。沙箱是 arm64，gh 装 linux_arm64 版到 /workspace/work/bin（~/.local 会被清空）。
 • 机器通道（MCP 桥）：mcp_servers add，transport streamable_http，url https://<桥域名>/mcp/{key}，scheme url，secret_id=钥匙 id，host_suffixes=[<桥域名>]；注册后下一轮才能用 mcpcall，应有 16 个工具。注意：存进密钥存储的只是 keyless-url 里「/mcp/」后面那一段钥匙（40 位），不是整条链接，否则连桥报 Bad Gateway（2026-11-30 北京补）
 • 公共 SSH 私钥（用户 2026-12-01 定：所有 AI 共用 shared-ssh-ed25519 这一把，不各自生成）：首次经 WebSSH 取回，存成沙箱文件 /workspace/.ssh/shared-ssh-ed25519（600，不出沙箱、不进仓库，这就是你自己的密钥存储）。取回不要看图抄字（画布识别会把 l/I/1、O/0 抄错）：在 WebSSH 跑 base64 -w0 /root/keys/shared-ssh-ed25519; echo; sha256sum /root/keys/shared-ssh-ed25519 | cut -c1-16，用控制台的复制功能取文本；沙箱里 base64 -d 还原、chmod 600，再算 sha256 前 16 位，和服务器那 16 位一致才用，不一致重取一次，还不一致就问用户。私钥会经过一次浏览器任务记录，这是共用一把钥匙的已知代价，用户已接受；不要再写进聊天、记忆或任何文件。之后 ssh -i /workspace/.ssh/shared-ssh-ed25519 -o UserKnownHostsFile=/workspace/.ssh/known_hosts root@<服务器地址>。沙箱没有 ssh 客户端也没有 root（apt 装不了）：pip install --target /workspace/work/pylib paramiko，用脚本 /workspace/work/bin/srv '<命令>' [超时秒] 跑命令（约 2–4 秒一条，WebSSH 要几分钟；默认 120 秒超时，退出码 124 即超时；用 RejectPolicy 校验 /workspace/.ssh/known_hosts，服务器 ed25519 指纹 见 local.md）；srv 不转发标准输入，传文件用 base64 拼进命令（脚本 srvput 本地文件 服务器路径）；多条命令合成一次跑；之后一律走 SSH，WebSSH 只在 SSH 登不上时用。（2026-11-30 北京补）
 • 规则服务：沙箱能 SSH，直接在服务器跑 python3 /root/ops/bin/mcp-rules.py --check 看指纹即可；要用 mcpcall 时 mcp_servers add，transport streamable_http，url <规则服务地址>，scheme bearer，secret_id=令牌在保险库的 id（令牌按「读钥匙」那条存进保险库，不经聊天）。
-• 项目规则：存为 Hark 项目规则（项目 skill）。
+• 项目规则：存为 Hark 项目规则（项目 skill）。AGENTS.md 太长存不下时（例如 20KB 以上），原文放项目工作区副本，项目规则里只写指向和 AGENTS.md 的提交号。
+• 不看图抄字：WebSSH 只用来取公共私钥（按上面 base64 + 指纹核对）；known_hosts 用 paramiko 取回主机公钥、和 local.md 的指纹比对一致再写入；规则文件等 SSH 通了用 cat 取，取完马上对指纹。
+• 改 PR 正文：gh pr edit 会因 GitHub Projects 经典版停用报错，改用 gh api -X PATCH repos/<仓库>/pulls/<号> -F body=@<文件>。
+• 沙箱重置后 srv、srvput 没了：从本仓库 bin/hark/ 复制回 /workspace/work/bin/（用法和首次设置见 bin/hark/README.md）。
+• Hark 平台不能访问 muse.ai：涉及 Muse 的真机测试由用户在自己的 BotArk 里做，Hark 只给步骤、核对结果，一开始就这么说，不前后反复。
 
 【其他工具】（模板，第一次接入时补全）
 • 通用规则存在哪：

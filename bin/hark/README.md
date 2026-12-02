@@ -1,0 +1,4 @@
+Hark 沙箱用的两个小脚本（沙箱没有 ssh 客户端）。沙箱重置后从这里复制回 /workspace/work/bin/ 即可。
+- srv '<命令>' [超时秒]：paramiko + 公共私钥跑命令，校验 /workspace/.ssh/known_hosts，超时退出码 124。
+- srvput 本地文件 服务器路径：base64 拼进命令传文件。
+- 首次用：pip install --target /workspace/work/pylib paramiko；服务器地址（见 local.md）写进 /workspace/.ssh/srv-host（权限 600）。
