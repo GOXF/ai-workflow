@@ -18,6 +18,8 @@ jobs:
         run: python3 -m py_compile bin/*.py
       - name: merge-check 离线测试
         run: python3 tests/test_merge_check.py
+      - name: 调度程序离线测试
+        run: python3 tests/test_dispatch.py
       - name: 修改记录检查
         if: github.event_name == 'pull_request'
         run: python3 bin/changelog-check.py origin/${{ github.base_ref }}

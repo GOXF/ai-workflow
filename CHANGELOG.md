@@ -3,7 +3,8 @@
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
 ## 2026-12-02 北京 · 调度程序计划（草稿）
-- docs/plans/scheduler.md：改派、离线提醒、溢出转公开的一页计划，等用户批。
+- docs/plans/scheduler.md：改派、离线提醒、溢出转公开的一页计划（用户 2026-12-02 13:15 北京「开工吧」批）。
+- 任务 1、2：调度程序收进 bin/ci/dispatch.py（仓库与开发机对应放服务器私密配置）；开发机离线超 10 分钟改派服务器（项目登记 reassign 才改，windows 任务只提醒），提醒写 /root/ops/ALERTS.md；tests/test_dispatch.py 离线测试，CI 跑。
 
 ## 2026-12-02 北京 · 教训归档
 - lessons/archive.md 归档 2026-12-01 汇总处理过的条目（去掉账号、IP）。
