@@ -109,6 +109,7 @@ def private_repos():
 
 watch = DevWatch()
 JOBINFO = {}   # job_id -> {"age", "event", "run", "pr"}：给溢出层用
+DEV_QUEUED = []   # [(仓库, job_id)]：排给开发机、服务器不接的任务
 
 def waiting_jobs(repo):
     """返回 [(排队时间, 仓库, job_id, 是否轻任务)]。一个 run 的第一个任务开跑后 run 就是 in_progress，所以两种都看。"""
@@ -118,8 +119,10 @@ def waiting_jobs(repo):
             for j in api("GET", f"/repos/{OWNER}/{repo}/actions/runs/{run['id']}/jobs?filter=latest")["jobs"]:
                 if j["status"] == "queued":
                     kind = classify(repo, j, watch)
-                    if kind is not None:
-                        out.append((j.get("created_at") or "", repo, j["id"], kind))
+                    mine = dev_label(repo) in j["labels"]   # 排给开发机、服务器这轮不接的：开发机忙或离线，也给溢出层看
+                    if kind is not None or mine:
+                        if kind is not None: out.append((j.get("created_at") or "", repo, j["id"], kind))
+                        else: DEV_QUEUED.append((repo, j["id"]))
                         c = j.get("created_at")
                         JOBINFO[j["id"]] = {"age": time.time() - calendar.timegm(time.strptime(c, "%Y-%m-%dT%H:%M:%SZ")) if c else 0,
                                             "event": run["event"], "run": run["id"],
@@ -229,7 +232,7 @@ def overflow_step(ov, alljobs):
     """服务器这一轮没接走的任务，按仓库交给溢出层判断；再看公开中的仓库能不能转回。"""
     with lock: started = set(running)
     left = {}
-    for _, repo, jid, _ in alljobs:
+    for repo, jid in [(r, j) for _, r, j, _ in alljobs] + DEV_QUEUED:
         if jid not in started and jid in JOBINFO: left.setdefault(repo, []).append(JOBINFO[jid])
     def one(repo, w):   # 转公开前要克隆全部历史检查，可能几分钟，放后台不挡派任务
         try: ov.consider(repo, w)
@@ -243,7 +246,7 @@ def overflow_step(ov, alljobs):
         threading.Thread(target=one, args=(repo, w), daemon=True).start()
     try: ov.tick()
     except Exception as e: log("溢出转回出错", repr(e))
-    JOBINFO.clear()
+    JOBINFO.clear(); DEV_QUEUED.clear()
 
 def main():
     ov = overflow.Overflow(api, OWNER, alert, CFG, f"{BASE}/overflow", TOKEN_FILE)

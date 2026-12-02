@@ -77,6 +77,7 @@ class Overflow:
         self.api, self.owner, self.alert, self.now, self.check = api, owner, alert, now, check
         self.repos = set(cfg.get('overflow', [])); self.forbid = cfg.get('forbid', [])
         self.workdir, self.token_file = workdir, token_file
+        self.wait = cfg.get('overflow_wait', WAIT)   # 只给测试仓库调短
         os.makedirs(workdir, exist_ok=True)
         self.file = '%s/state.json' % workdir   # 调度程序重启后接着管，免得仓库一直公开
         try:
@@ -94,12 +95,12 @@ class Overflow:
         """waiting：本仓库排队中、服务器这一轮没接的任务 [{"age": 秒, "event", "run", "pr"}]。"""
         if repo not in self.repos or repo in self.state: return
         if self.now() - self.cool.get(repo, 0) < COOLDOWN: return
-        prs = {(w['run'], w['pr']) for w in waiting if w['age'] >= WAIT and w['event'] == 'pull_request' and w['pr']}
+        prs = {(w['run'], w['pr']) for w in waiting if w['age'] >= self.wait and w['event'] == 'pull_request' and w['pr']}
         if not prs: return
         full = '%s/%s' % (self.owner, repo)
         why = self.check(self.api, self.owner, repo, self.forbid, self.workdir, self.token_file)
         if why:
-            self.alert('%s 排队超 %d 分钟，想转公开交 GitHub，但前提不满足，没转：%s' % (repo, WAIT // 60, '；'.join(why)[:300]))
+            self.alert('%s 排队超 %d 分钟，想转公开交 GitHub，但前提不满足，没转：%s' % (repo, self.wait // 60, '；'.join(why)[:300]))
             self.cool[repo] = self.now(); self.save(); return
         self.state[repo] = {'since': self.now(), 'runs': []}; self.save()   # 先记再转：转到一半重启也会转回
         self.api('PATCH', '/repos/%s' % full, {'visibility': 'public'})
@@ -108,7 +109,7 @@ class Overflow:
             except Exception: pass
             self.api('PATCH', '/repos/%s/pulls/%d' % (full, pr), {'state': 'closed'})
             self.api('PATCH', '/repos/%s/pulls/%d' % (full, pr), {'state': 'open'})
-        self.alert('%s 已临时转公开，%d 个 PR 交 GitHub 自带机器跑（排队超 %d 分钟）' % (repo, len(prs), WAIT // 60))
+        self.alert('%s 已临时转公开，%d 个 PR 交 GitHub 自带机器跑（排队超 %d 分钟）' % (repo, len(prs), self.wait // 60))
 
     def tick(self):
         """公开中的仓库：转公开之后起的运行都结束了，或公开满 1 小时，就转回私有并核对。"""
