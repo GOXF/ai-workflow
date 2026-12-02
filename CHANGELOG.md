@@ -2,6 +2,9 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
+## 2026-12-02 北京 · 交接更新
+- handoff/state.md 更新到 #27。
+
 ## 2026-12-02 北京 · 体检提速
 - audit.py：指纹最先打印；--fp 只出指纹；GitHub 检查总限 80 秒（AUDIT_DEADLINE 可改），到点整仓库跳过并给一条警告；命令 20 秒限时。起因：多个 AI 报 --brief 经 SSH 120 秒内没出结果（LESSONS 4 条）。onboarding 第 0 步注明耗时和 --fp。
 
