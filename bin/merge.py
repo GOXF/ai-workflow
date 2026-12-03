@@ -3,7 +3,7 @@
 按顺序：先跑 merge-check.py，通过才 squash 合并并删分支；任何一个不过就停，后面的不合。
 --allow-red：用户原话同意带着红合并时用；PR 正文必须有一行以「用户同意带红合并：」开头，写原话。
 （2026-12-02 加：两次有人合并前漏跑 merge-check，规则有了但没执行，所以把检查和合并绑成一步。）"""
-import json, os, subprocess, sys, urllib.request
+import json, os, subprocess, sys, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -38,6 +38,10 @@ def main():
         api('PUT', '/repos/%s/pulls/%s/merge' % (repo, n), {'merge_method': 'squash', 'sha': pr['head']['sha']})
         print('✔ 已合并 %s#%s' % (repo, n))
         if pr['head']['repo'] and pr['head']['repo']['full_name'] == repo:
+            # 先把叠在这个分支上的 PR 改到它合入的分支，再删分支，否则 GitHub 会自动关掉它们（2026-12-03 加）
+            for s in api('GET', '/repos/%s/pulls?state=open&base=%s&per_page=100' % (repo, urllib.parse.quote(pr['head']['ref']))):
+                api('PATCH', '/repos/%s/pulls/%s' % (repo, s['number']), {'base': pr['base']['ref']})
+                print('  #%s 的 base 已改到 %s' % (s['number'], pr['base']['ref']))
             try:
                 api('DELETE', '/repos/%s/git/refs/heads/%s' % (repo, pr['head']['ref']))
             except Exception as e:
