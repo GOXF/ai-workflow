@@ -14,7 +14,7 @@
 ## 红线
 - 私密值（IP 以外的账号、钥匙、令牌、真实数据）不进本仓库，用占位符；私密值放服务器 local.md、projects/*、machines.md。
 - 改服务器私密文件先备份到 /root/ops-bak/，记 CHANGELOG-private.md。
-- 不在服务器 /root/ops 直接改仓库文件；LESSONS.md 是服务器私有收件箱，处理后去隐私经 PR 搬进 lessons/archive.md。
+- 不在服务器 /root/ops 直接改仓库文件；LESSONS.md 是服务器私有收件箱，处理后去隐私经 PR 搬进 lessons/archive.md，原文整行搬进服务器 LESSONS-done.md（私有，只追加）。
 - 提交作者用 GitHub 匿名邮箱。
 
 ## 参考项目
