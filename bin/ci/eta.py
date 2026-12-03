@@ -4,7 +4,7 @@
   只看最近 6 小时推送过的仓库（省接口次数）→ 列 PR 触发的运行 → 每个 PR 只留一条评论（带标记 goxf-eta），内容变了才改写。
 预计时间 = 这次开始排队的时间 + 同一流程最近 5 次成功运行的用时中位数（含排队；重跑按重跑开始算）。push 触发、没有 PR 的运行不写。
 令牌读 /root/keys/github-pat.txt（只在内存里用）；状态存 /data/ci/eta-state.json。
-用法：eta.py（常驻）；eta.py --once（跑一轮就退出，测试用）。"""
+用法：eta.py（常驻）；eta.py --once（跑一轮就退出，测试用；测试时加环境变量 ETA_ONLY=<仓库> 只碰测试仓库）。"""
 import calendar, json, os, statistics, sys, time, urllib.error, urllib.request
 
 OWNER = "GOXF"
@@ -96,6 +96,8 @@ def recent_repos(now):
         rs = api("GET", "/user/repos?affiliation=owner&sort=pushed&per_page=50")
         _repos = [r["name"] for r in rs if r["owner"]["login"] == OWNER and not r["archived"]
                   and r.get("pushed_at") and now - ts(r["pushed_at"]) < RECENT]
+        only = os.environ.get("ETA_ONLY")   # 测试时只看这几个仓库（逗号分隔）
+        if only: _repos = [r for r in _repos if r in only.split(",")]
         _repos_at = now
     return _repos
 

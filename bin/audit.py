@@ -161,6 +161,7 @@ def sh(cmd):
     try: return subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=20).stdout.strip()
     except subprocess.TimeoutExpired: return ''
 (ok if sh('systemctl is-active goxf-ci') == 'active' else bad)('编译机 goxf-ci ' + sh('systemctl is-active goxf-ci'))
+(ok if sh('systemctl is-active goxf-eta') == 'active' else warn)('开编报时 goxf-eta ' + sh('systemctl is-active goxf-eta'))
 for line in sh("df --output=pcent,target / /data /data/ci 2>/dev/null | tail -n +2").splitlines():
     p, t = line.split(); v = int(p.rstrip('%'))
     (bad if v >= 90 else warn if v >= 80 else ok)('磁盘 %s 已用 %s' % (t, p))
