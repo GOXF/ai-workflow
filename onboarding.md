@@ -41,6 +41,7 @@ GitHub 返回 401（令牌失效）：不要重试旧值，先重新读服务器
 三、各工具小节
 
 【Hark】（2026-11-29 实测）
+• 沙箱截图（chromium 缺 libatk、libXcomposite、libXdamage、libatspi，没中文字体出方块；沙箱无 root、重置会清 /tmp）：apt-get -o Dir::State::Lists=/tmp/apt/lists -o Dir::Cache=/tmp/apt/cache download 这几个包和 fonts-wqy-microhei，dpkg-deb -x 解到 /workspace/work/pwlibs/root，LD_LIBRARY_PATH 指过去，字体拷到 ~/.fonts（2026-12-03 加）。
 • 通用规则：存成自定义技能 global-rules（原文照存）；记忆里记一笔「已按通用规则设置，指纹 <12 位>」。规则变了用 skill edit 或整份重建同名 global-rules，不新建第二个。
 • 技能：从来源克隆，导入成自定义技能，头部注明来源、提交、许可；主文件约 10KB 以内原文存进技能，更大的只存来源、提交、许可、路径和用法，原文放 /workspace/skills-src/<名>/。
 • GitHub 401：任何时候先 SSH 重读 /root/keys/github-pat.txt，不向用户要令牌。已有 github-pat 连接器的，用 update_secret 覆盖原来那个 id（令牌值会经过一次上下文，和公共私钥一样是已知代价），不 capture 新的、不新建连接器（同一主机只能绑一个，github.com 和 api.github.com 两个都要留着）。audit --brief 会输出 github-pat.txt 的修改日期，比你存的时间新就先换。
