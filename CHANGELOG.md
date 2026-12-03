@@ -2,6 +2,12 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
+## 2026-12-03 北京 · 参考项目要写清、教训收件箱清空
+- 用户 14:01 北京：「改好就都处理一下」「以后我增加给你的项目参考也要适当的写清楚」。
+- AGENTS.md 加「参考项目」：用户给的参考同一个 PR 记进 references/README.md（链接、版本或日期、借鉴落在哪、没借鉴原因）；references/README.md 头部同步。
+- onboarding【Hark】：沙箱截图缺库、缺中文字体的免 root 装法（指纹会变）。
+- lessons/archive.md 归档 3 条；项目自身问题已转 douyin-console 待办。
+
 ## 2026-12-03 北京 · 提交前自查、merge.py 保叠放 PR
 - 用户 2026-12-03 13:52 北京回「好」批 2026-12-02 教训汇总 A、B、C。
 - GLOBAL-RULES 五：提交前看 git diff --cached --stat，超出预期就停（大文件进 main、钩子整文件重排，同类 2 次；指纹会变）。
