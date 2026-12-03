@@ -2,6 +2,11 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
+## 2026-12-03 北京 · 提交前自查、merge.py 保叠放 PR
+- 用户 2026-12-03 13:52 北京回「好」批 2026-12-02 教训汇总 A、B、C。
+- GLOBAL-RULES 五：提交前看 git diff --cached --stat，超出预期就停（大文件进 main、钩子整文件重排，同类 2 次；指纹会变）。
+- merge.py：删分支前先把以它为 base 的开着的 PR 改到合入分支（叠放 PR 被自动关闭）。
+
 ## 2026-12-02 北京 · 教训升格：SSH 拒连、合并只用 merge.py
 - 用户 16:08 北京批「可以」（两项按推荐 A，已修条目勾掉归档）。
 - bin/merge.py：先跑 merge-check 再 squash 合并、删分支；多个 PR 按顺序，一个不过就停；--allow-red 需正文有「用户同意带红合并：」原话。GLOBAL-RULES、WORKFLOW、AGENTS 改为合并只用 merge.py（GLOBAL-RULES 指纹会变）。
