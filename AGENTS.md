@@ -16,6 +16,7 @@
 - 改服务器私密文件先备份到 /root/ops-bak/，记 CHANGELOG-private.md。
 - 不在服务器 /root/ops 直接改仓库文件；LESSONS.md 是服务器私有收件箱，处理后去隐私经 PR 搬进 lessons/archive.md，原文整行搬进服务器 LESSONS-done.md（私有，只追加）。
 - 提交作者用 GitHub 匿名邮箱。
+- 新规则推翻或改变已有规则时（2026-12-03 加，借鉴 Hindsight 的冲突检测）：直接改掉旧的那条，不让新旧并存；在改后的规则里写「（<日期> 改，取代原来的<一句话旧说法>）」，CHANGELOG 写出旧说法和用户原话。每周一体检通读 GLOBAL-RULES、WORKFLOW、AGENTS、CI.md、onboarding、lessons/README，找互相矛盾或重复的规则报给用户。
 
 ## 参考项目
 用户给的参考项目或文章（2026-12-03 用户要求「以后我增加给你的项目参考也要适当的写清楚」）：同一个 PR 在 references/README.md 对应表里加一行，写链接（仓库带提交号或看的日期）、是什么、借鉴了什么并落在哪个文件、没借鉴什么和原因；借鉴落地时 CHANGELOG 写出处。只看了没用上的也记一行。

@@ -15,7 +15,7 @@
 | 资料 | 看的时间 | 借鉴了 | 没借鉴 / 原因 |
 |---|---|---|---|
 | 公众号文章《Agent 记忆到底怎么做？一文讲透 8 种 Memory 策略，从窗口到 Memory OS》（https://mp.weixin.qq.com/s/KHXvhFMVdyyy3sV2VciYyw） | 2026-12-01 | 记忆=管理上下文的四问（记、忘、找回、压缩）；分层 + 摘要 + 按需换入；对照表见 docs/memory.md 第七节 | 向量库、知识图谱：我们规模小，用文件 + grep + 表格更准更省；文中提到的 MemGPT/Letta 留作以后参考 |
-| [vectorize-io/hindsight](https://github.com/vectorize-io/hindsight)（MIT，v1.3.1，2026-12-02 发布） | 2026-12-03 | 思路：事实→观察（带证据和变化史）→常问答案的分层沉淀、冲突检测、按预算召回；用户 2026-12-03 16:07 北京说「借鉴思维」，落地见后续 PR | 不装：要 Postgres+pgvector、至少 4GB 内存（会和编译机抢服务器）、每次提炼都调付费 LLM；自动提炼的记忆不经 PR，没法审、难追前因后果 |
+| [vectorize-io/hindsight](https://github.com/vectorize-io/hindsight)（MIT，v1.3.1，2026-12-02 发布） | 2026-12-03 | 思路：事实→观察（带证据和变化史）→常问答案的分层沉淀、冲突检测、按预算召回；用户 2026-12-03 16:07 北京说「借鉴思维」，落地 #37：教训分「纠正/踩坑」（GLOBAL-RULES 二、lessons/README）、升格写依据和反例（lessons/README）、取代旧规则与体检查矛盾（AGENTS.md 红线） | 不装：要 Postgres+pgvector、至少 4GB 内存（会和编译机抢服务器）、每次提炼都调付费 LLM；自动提炼的记忆不经 PR，没法审、难追前因后果 |
 
 ## 编码与界面技能（skills.md 清单的来源）
 
