@@ -11,4 +11,5 @@ CHANGELOG-private.md
 *.zip
 __pycache__/
 LESSONS.md
+LESSONS-done.md
 locks/

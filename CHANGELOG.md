@@ -2,6 +2,9 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
+## 2026-12-03 北京 · 教训原文留底
+- 用户 14:12 北京「要加」：处理过的教训原文整行搬进服务器私有 LESSONS-done.md（带处理日期和去向，只追加），再从收件箱删；lessons/README.md、AGENTS.md 写明，.gitignore 加 LESSONS-done.md。以前删掉的原文从服务器备份补回。
+
 ## 2026-12-03 北京 · 参考项目要写清、教训收件箱清空
 - 用户 14:01 北京：「改好就都处理一下」「以后我增加给你的项目参考也要适当的写清楚」。
 - AGENTS.md 加「参考项目」：用户给的参考同一个 PR 记进 references/README.md（链接、版本或日期、借鉴落在哪、没借鉴原因）；references/README.md 头部同步。
