@@ -38,6 +38,13 @@
 • 提醒线：本月超过 1TB 就停下来问用户（先看是哪天、哪个任务涨的）；超过 2TB 停用编译机 systemctl disable --now goxf-ci，私有库临时改回 GitHub 或开发机。
 • 省流量：保留 /data/ci/cache 别随手清；草稿发布只留最近 3 个；不在编译机里下载大模型、镜像这类大文件。
 
+开编即报时（2026-12-03 北京 用户要）
+• 服务器常驻服务 goxf-eta（代码 bin/ci/eta.py，和调度 goxf-ci 分开，出错不影响派任务）每分钟看最近 6 小时推送过的 GOXF 仓库（公开、私有都看），PR 触发的运行一开始，就在该 PR 下写一条评论「预计 xx:xx（北京）编完」，编完改成结果（通过/失败、几点编完、用时、原预计）。
+• 每个 PR 只留一条（带标记 goxf-eta），每个流程一行，只写 PR 最新提交的运行；push 触发、没有 PR 的运行不写。
+• 预计 = 这次开始排队的时间 + 同一流程最近 5 次成功运行用时的中位数（含排队）；没有历史就写「算不出预计」；超时写「已超出 N 分钟」。
+• 状态：systemctl status goxf-eta；日志 journalctl -u goxf-eta -n 50；状态文件 /data/ci/eta-state.json。停用 systemctl disable --now goxf-eta（不影响编译）。
+• 改它后的实测：服务器跑 ETA_ONLY=ai-workflow ETA_STATE=/tmp/eta-test.json python3 eta.py --once，只碰本仓库自己的 PR，不往项目 PR 写测试评论。
+
 运维
 • 状态：systemctl status goxf-ci；日志：journalctl -u goxf-ci -n 50
 • 查编译机进程别用完整 ps aux（会带出 Runner 的一次性注册凭据）：用 pgrep -a -f Runner | cut -c1-120（GLOBAL-RULES「安全」同此；各项目讲「CI 排队怎么查」的地方直接指向这里）

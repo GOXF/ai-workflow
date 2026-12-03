@@ -22,6 +22,8 @@ jobs:
         run: python3 tests/test_dispatch.py
       - name: 溢出层离线测试
         run: python3 tests/test_overflow.py
+      - name: 开编报时离线测试
+        run: python3 tests/test_eta.py
       - name: 修改记录检查
         if: github.event_name == 'pull_request'
         run: python3 bin/changelog-check.py origin/${{ github.base_ref }}

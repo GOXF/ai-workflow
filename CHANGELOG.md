@@ -2,6 +2,11 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
+## 2026-12-03 北京 · 开编即报时
+- 用户 16:03 北京：「每次开始编译，工作流自动在 PR 下写一句「预计 xx:xx（北京）编完」，编完改成结果，同时把「开编即报时」写进规则」。
+- 新增 bin/ci/eta.py（服务器服务 goxf-eta）+ tests/test_eta.py（check 里跑）；CI.md 加「开编即报时」；GLOBAL-RULES 五加「开编即报时」；audit 查 goxf-eta。
+- references 记 Hindsight（只借思路，不装）。
+
 ## 2026-12-03 北京 · 教训原文留底
 - 用户 14:12 北京「要加」：处理过的教训原文整行搬进服务器私有 LESSONS-done.md（带处理日期和去向，只追加），再从收件箱删；lessons/README.md、AGENTS.md 写明，.gitignore 加 LESSONS-done.md。以前删掉的原文从服务器备份补回。
 
