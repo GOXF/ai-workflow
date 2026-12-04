@@ -165,15 +165,37 @@ def tidy():
         shutil.rmtree(CACHE, ignore_errors=True)
         os.makedirs(CACHE); subprocess.run(["chown", "ci:ci", CACHE])
 
+def jitconfig(repo, name, labels):
+    """注册一次性编译机。409 = 同名编译机还在（上次注册的残留，2026-12-03 教训）：删掉同名的离线残留再试一次。"""
+    body = {"name": name, "runner_group_id": 1, "labels": labels, "work_folder": "_work"}
+    path = f"/repos/{OWNER}/{repo}/actions/runners"
+    try:
+        return api("POST", f"{path}/generate-jitconfig", body)["encoded_jit_config"]
+    except urllib.error.HTTPError as e:
+        if e.code != 409: raise
+        stale = [r for r in api("GET", f"{path}?per_page=100")["runners"] if r["name"] == name and r["status"] != "online"]
+        if not stale: raise
+        for r in stale: api("DELETE", f"{path}/{r['id']}")
+        log("409：删掉同名离线残留后重注册", repo, name)
+        return api("POST", f"{path}/generate-jitconfig", body)["encoded_jit_config"]
+
+PENDING_WARN = 600   # 任务排队超过 10 分钟写提醒（2026-12-03 教训：PR 任务 pending 16 分钟没人知道）
+_pending_warned = set()
+def warn_pending(alljobs):
+    for _, repo, jid, _ in alljobs:
+        info = JOBINFO.get(jid, {})
+        if info.get("age", 0) > PENDING_WARN and jid not in _pending_warned:
+            _pending_warned.add(jid)
+            pr = f" PR #{info['pr']}" if info.get("pr") else ""
+            alert(f"{repo}{pr} 任务 {jid} 已排队 {int(info['age'] // 60)} 分钟")
+
 def run_one(repo, job_id, light):
     base = ["self-hosted", "linux", "x64"]
     if isinstance(light, tuple):   # 改派：带上任务要的全部标签（含开发机标签）
         labels = base + [l for l in light[1] if l.lower() not in base]
     else:
         labels = base + ([PICK] if light == PICK else [LABEL] + (["light"] if light else []))
-    cfg = api("POST", f"/repos/{OWNER}/{repo}/actions/runners/generate-jitconfig", {
-        "name": f"server-{repo}-{job_id}", "runner_group_id": 1,
-        "labels": labels, "work_folder": "_work"})["encoded_jit_config"]
+    cfg = jitconfig(repo, f"server-{repo}-{job_id}", labels)
     d = f"{JOBS}/{job_id}"
     shutil.rmtree(d, ignore_errors=True)
     subprocess.run(["cp", "-a", DIST, d], check=True)
@@ -281,6 +303,7 @@ def main():
                     running[jid] = light
                 threading.Thread(target=worker, args=(repo, jid, light), daemon=True).start()
             overflow_step(ov, alljobs)
+            warn_pending(alljobs)
             try:
                 write_status(alljobs, devs)
             except Exception as e:

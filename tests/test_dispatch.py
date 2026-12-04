@@ -42,3 +42,32 @@ assert not w2.offline('app')
 # 重任务判断
 assert d.is_heavy(False) and not d.is_heavy(True) and not d.is_heavy(d.PICK)
 print('dispatch 测试：通过')
+
+# 409：同名离线残留删掉再注册一次；在线的同名不删
+import io, urllib.error
+calls = []
+def fake_api(m, path, body=None, state={'n': 0}):
+    calls.append((m, path))
+    if path.endswith('generate-jitconfig'):
+        state['n'] += 1
+        if state['n'] == 1: raise urllib.error.HTTPError(path, 409, 'Conflict', {}, io.BytesIO(b''))
+        return {'encoded_jit_config': 'CFG'}
+    if m == 'GET': return {'runners': [{'id': 9, 'name': 'server-app-1', 'status': 'offline'},
+                                       {'id': 8, 'name': 'server-app-2', 'status': 'offline'}]}
+    return {}
+d.api, d.log = fake_api, lambda *a: None
+assert d.jitconfig('app', 'server-app-1', []) == 'CFG'
+assert [c for c in calls if c[0] == 'DELETE'] == [('DELETE', f'/repos/{d.OWNER}/app/actions/runners/9')]
+def busy_api(m, path, body=None):
+    if path.endswith('generate-jitconfig'): raise urllib.error.HTTPError(path, 409, 'Conflict', {}, io.BytesIO(b''))
+    return {'runners': [{'id': 9, 'name': 'server-app-1', 'status': 'online'}]}
+d.api = busy_api
+try: d.jitconfig('app', 'server-app-1', []); assert False
+except urllib.error.HTTPError as e: assert e.code == 409
+
+# 排队超过 10 分钟：每个任务只提醒一次
+d.JOBINFO.update({101: {'age': 700, 'pr': 12}, 102: {'age': 300}})
+jobs = [('', 'app', 101, True), ('', 'app', 102, True)]
+d.warn_pending(jobs); d.warn_pending(jobs)
+assert alerts().count('PR #12 任务 101 已排队 11 分钟') == 1 and '任务 102' not in alerts()
+print('test_dispatch 409/排队提醒 通过')
