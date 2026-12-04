@@ -9,7 +9,7 @@
 提醒写 /root/ops/ALERTS.md（不弹窗，每天汇总时带给用户）。"""
 import json, os, shutil, subprocess, sys, threading, time, urllib.request, urllib.error, tarfile, calendar
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import overflow
+import overflow, stuck
 
 BASE = "/data/ci"
 DIST = f"{BASE}/runner-dist"
@@ -110,23 +110,37 @@ def private_repos():
 watch = DevWatch()
 JOBINFO = {}   # job_id -> {"age", "event", "run", "pr"}：给溢出层用
 DEV_QUEUED = []   # [(仓库, job_id)]：排给开发机、服务器不接的任务
+QUEUED_RUNS = []  # [(仓库, run)]：本轮看到的排队中的运行，给 stuck 查卡住的
+RECENT_N = 20     # 另看最近这么多条运行（不带 status 筛选）
 
-def waiting_jobs(repo):
-    """返回 [(排队时间, 仓库, job_id, 是否轻任务)]。一个 run 的第一个任务开跑后 run 就是 in_progress，所以两种都看。"""
-    out = []
+def candidate_runs(repo):
+    """要看的运行：status=queued / in_progress 筛选，再补最近 RECENT_N 条里没结束的。
+    2026-12-05 加，依据：教训 2026-12-04 status=queued 筛选查不到一条排队中的运行，调度没派。"""
+    runs = {}
     for st in ("queued", "in_progress"):
         for run in api("GET", f"/repos/{OWNER}/{repo}/actions/runs?status={st}&per_page=10")["workflow_runs"]:
-            for j in api("GET", f"/repos/{OWNER}/{repo}/actions/runs/{run['id']}/jobs?filter=latest")["jobs"]:
-                if j["status"] == "queued":
-                    kind = classify(repo, j, watch)
-                    mine = dev_label(repo) in j["labels"]   # 排给开发机、服务器这轮不接的：开发机忙或离线，也给溢出层看
-                    if kind is not None or mine:
-                        if kind is not None: out.append((j.get("created_at") or "", repo, j["id"], kind))
-                        else: DEV_QUEUED.append((repo, j["id"]))
-                        c = j.get("created_at")
-                        JOBINFO[j["id"]] = {"age": time.time() - calendar.timegm(time.strptime(c, "%Y-%m-%dT%H:%M:%SZ")) if c else 0,
-                                            "event": run["event"], "run": run["id"],
-                                            "pr": (run.get("pull_requests") or [{}])[0].get("number")}
+            runs[run["id"]] = run
+    for run in api("GET", f"/repos/{OWNER}/{repo}/actions/runs?per_page={RECENT_N}")["workflow_runs"]:
+        if run.get("status") in ("queued", "in_progress"): runs.setdefault(run["id"], run)
+    for run in runs.values():
+        if run.get("status") == "queued": QUEUED_RUNS.append((repo, run))
+    return list(runs.values())
+
+def waiting_jobs(repo):
+    """返回 [(排队时间, 仓库, job_id, 是否轻任务)]。一个 run 的第一个任务开跑后 run 就是 in_progress，所以两种都看（见 candidate_runs）。"""
+    out = []
+    for run in candidate_runs(repo):
+        for j in api("GET", f"/repos/{OWNER}/{repo}/actions/runs/{run['id']}/jobs?filter=latest")["jobs"]:
+            if j["status"] == "queued":
+                kind = classify(repo, j, watch)
+                mine = dev_label(repo) in j["labels"]   # 排给开发机、服务器这轮不接的：开发机忙或离线，也给溢出层看
+                if kind is not None or mine:
+                    if kind is not None: out.append((j.get("created_at") or "", repo, j["id"], kind))
+                    else: DEV_QUEUED.append((repo, j["id"]))
+                    c = j.get("created_at")
+                    JOBINFO[j["id"]] = {"age": time.time() - calendar.timegm(time.strptime(c, "%Y-%m-%dT%H:%M:%SZ")) if c else 0,
+                                        "event": run["event"], "run": run["id"],
+                                        "pr": (run.get("pull_requests") or [{}])[0].get("number")}
     return out
 
 _ver_at = 0
@@ -268,10 +282,11 @@ def overflow_step(ov, alljobs):
         threading.Thread(target=one, args=(repo, w), daemon=True).start()
     try: ov.tick()
     except Exception as e: log("溢出转回出错", repr(e))
-    JOBINFO.clear(); DEV_QUEUED.clear()
+    JOBINFO.clear(); DEV_QUEUED.clear(); QUEUED_RUNS.clear()
 
 def main():
     ov = overflow.Overflow(api, OWNER, alert, CFG, f"{BASE}/overflow", TOKEN_FILE)
+    sk = stuck.Stuck(api, OWNER, alert, f"{BASE}/stuck.json")
     # 启动时没有任务在跑：清掉上次被中断（重启、被杀）留下的任务目录
     shutil.rmtree(JOBS, ignore_errors=True)
     os.makedirs(JOBS, exist_ok=True)
@@ -302,8 +317,13 @@ def main():
                         continue
                     running[jid] = light
                 threading.Thread(target=worker, args=(repo, jid, light), daemon=True).start()
-            overflow_step(ov, alljobs)
+            # 2026-12-05 改：提醒和卡住检查放在 overflow_step 前面，它会清空 JOBINFO（原来 warn_pending 在后面，读到的是空表，从没提醒过）
             warn_pending(alljobs)
+            try:
+                sk.check(QUEUED_RUNS, {i["run"] for i in JOBINFO.values()})
+            except Exception as e:
+                log("卡住检查出错", repr(e))
+            overflow_step(ov, alljobs)
             try:
                 write_status(alljobs, devs)
             except Exception as e:

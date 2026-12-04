@@ -59,3 +59,23 @@
 - [x] 2026-12-03 · GitHub Actions · PR 任务 pending 16 分钟没人知道 · → 代码：dispatch.py 排队超 10 分钟提醒（#39）
 - [x] 2026-12-03 · 项目 · worktree 钩子、整文件格式化、沙箱 pnpm 改 lockfile、旧 .ubean typecheck（共五条） · → 转项目待办
 - [x] 2026-12-03 · 项目 · 窄 WebView 原生对话框被裁、假平台剧本 Desktop window 校验 · → 转项目待办
+
+## 2026-12-05 处理（2026-12-03、12-04 收件箱，用户 2026-12-05 03:26 北京批「好」，编号按汇总顺序）
+- [x] 1 · 2026-12-03 · Hark · 对指纹和 merge.py 写在同一条命令里，指纹变了也照合 · → 规则：GLOBAL-RULES 五「提交后自查」检查与动作分两条命令；代码：merge.py --fp
+- [x] 2 · 2026-12-03 · Hark · WebSSH「复制终端内容」只拿到旧的截断缓冲，取不到刚输出的私钥 · → 规则：onboarding Hark 小节公共私钥（从文本层读，sha256 前 16 位核对）
+- [x] 3 · 2026-12-04 · Hark · 沙箱 gh / git fetch 401，拉不到代码 · → 已有规则覆盖（onboarding Hark 401 先确认带凭据）；备用取代码办法转项目待办
+- [x] 4 · 2026-12-04 · Hark · 沙箱 playwright 丢失，两套 dev+Chromium 同跑被 OOM 杀 · → 规则：onboarding Hark 小节沙箱资源
+- [x] 5 · 2026-12-04 · Hark · worktree 依赖完整性不符、根分区满、测试 worker 内存不够被杀 · → 规则：onboarding 沙箱资源（TMPDIR 放 /workspace、重活只跑一个）；项目部分转项目待办
+- [x] 6 · 2026-12-04 · Hark · worktree 里提交钩子报 ENOTDIR、格式化器版本新把整份文件重排 · → 已有规则覆盖（提交后自查）；项目部分转项目待办
+- [x] 7 · 2026-12-04 · Hark · 两个子任务同时跑 vue-tsc 互相 OOM · → 规则：onboarding 沙箱资源（重活同时只跑一个，开跑前 pgrep）
+- [x] 8 · 2026-12-04 · Hark · commit 和 push 写在同一条命令里，钩子重排版被推上去 · → 规则：GLOBAL-RULES 五 git show --stat 与 push 分两条命令
+- [x] 9 · 2026-12-04 · Hark · 免账号快速隧道两次 429 · → 已写进新手建桥说明（docs/bridge.md 用 frp 连自己的服务器）
+- [x] 10 · 2026-12-04 · Hark · 便携测试包没带数据目录参数，回落到旧数据跑了一分钟 · → 转项目待办
+- [x] 11 · 2026-12-04 · Hark · 纠正 · 出界面示意图前没加载设计技能 · → 规则：WORKFLOW ③3 任何界面稿先加载设计技能
+- [x] 12 · 2026-12-04 · Hark · 卸载脚本按命令行含安装目录杀进程，把自己也杀了 · → 规则：onboarding Hark 停进程（只匹配可执行文件路径、排除自身），取代「停 dev 服务按端口」
+- [x] 14 · 2026-12-04 · Hark · 纠正 · UI 方案连出 6 版被否「不像市面软件」 · → 规则：WORKFLOW ③3 先拆 2–3 家同类产品真实截图
+- [x] 15 · 2026-12-04 · Hark · 旧克隆按旧版本打包，发布失败 · → 规则：WORKFLOW ④3 打包前核对 HEAD == origin/main；项目发版脚本自检转项目待办
+- [x] 16 · 2026-12-04 · Hark · 发版指令沿用已发过的版本号 · → 规则：WORKFLOW ④3 版本 +1，发版前查最新 tag
+- [x] 17 · 2026-12-04 · Hark · /tmp 里的 cargo 工具链重启后丢 · → 规则：onboarding 沙箱资源（工具链放 /workspace）；搭法转项目待办
+- [x] 18 · 2026-12-04 · 调度 · actions/runs?status=queued 筛选查不到一条排队运行，排队 10 分钟没派 · → 代码：dispatch.py 补查最近 20 条、stuck.py 超 15 分钟自动 cancel+rerun 一次；顺带修好排队提醒
+- 13（改服务器防火墙冲掉已有规则注释）留在收件箱，待下次汇总。

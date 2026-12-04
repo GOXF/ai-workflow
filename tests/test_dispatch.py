@@ -71,3 +71,13 @@ jobs = [('', 'app', 101, True), ('', 'app', 102, True)]
 d.warn_pending(jobs); d.warn_pending(jobs)
 assert alerts().count('PR #12 任务 101 已排队 11 分钟') == 1 and '任务 102' not in alerts()
 print('test_dispatch 409/排队提醒 通过')
+
+# 补查最近运行：status 筛选漏掉的排队运行也要看到（2026-12-05 加，教训 2026-12-04）
+def list_api(m, path, body=None):
+    if 'status=queued' in path: return {'workflow_runs': []}   # 筛选漏了
+    if 'status=in_progress' in path: return {'workflow_runs': [{'id': 2, 'status': 'in_progress'}]}
+    return {'workflow_runs': [{'id': 1, 'status': 'queued'}, {'id': 2, 'status': 'in_progress'}, {'id': 3, 'status': 'completed'}]}
+d.api = list_api; d.QUEUED_RUNS.clear()
+assert sorted(r['id'] for r in d.candidate_runs('app')) == [1, 2]
+assert [(r, x['id']) for r, x in d.QUEUED_RUNS] == [('app', 1)]
+print('test_dispatch 补查最近运行 通过')

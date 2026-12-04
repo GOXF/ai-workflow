@@ -54,3 +54,14 @@ p5 = pr('H5'); p5['body'] = 'x\n修主线：lint 错\n'; prs['5'] = p5
 gh = fake(prs, {'H5': G, 'main': R}, set(), [], {})
 assert mc.check(gh, 'r', '5')[0] == []
 print('merge-check 测试：10 组通过')
+
+# merge.py --fp：指纹不一致拒绝、一致放行、不传只提醒（2026-12-05 加）
+import hashlib, tempfile
+spec2 = importlib.util.spec_from_file_location('mg', os.path.join(os.path.dirname(__file__), '..', 'bin', 'merge.py'))
+mg = importlib.util.module_from_spec(spec2); spec2.loader.exec_module(mg)
+rf = tempfile.mktemp(); open(rf, 'wb').write('规则'.encode())
+cur = hashlib.sha256('规则'.encode()).hexdigest()[:12]
+assert mg.fp_ok(cur, rf)[0] and mg.fp_ok(cur.upper(), rf)[0]
+assert mg.fp_ok('000000000000', rf) == (False, mg.fp_ok('000000000000', rf)[1]) and '不一致' in mg.fp_ok('000000000000', rf)[1]
+assert mg.fp_ok(None, rf)[0] and '没传 --fp' in mg.fp_ok(None, rf)[1]
+print('merge --fp 测试：通过')
