@@ -1,0 +1,47 @@
+# 密码库（Vaultwarden）与 secret 命令
+
+真实地址、AI 账号、组织名写在服务器私密说明 projects/Vaultwarden.md，本文只写通用用法。
+依据：用户 2026-12-05 03:26 北京原话要点「密码要先记录起来，然后再去注册或登录，其他 AI 也能读取」「同个网站不能有多个账号，多个账号就直接覆盖了」；03:37 北京批准「先记再注册」+ 分类 + 同一网站多账号不能互相覆盖。
+
+## 放在哪
+- AI 账号只读：用户共享的「AI 可读」集合（用户自己的条目）。
+- AI 账号只写：同一组织下的「AI 新建」集合（可编辑）。AI 建的、改的都只在这里；用户私人条目不碰。
+- 集合要由密码库所有者在网页后台建（组织密钥只在所有者那边），步骤见服务器私密说明。没建好时 `secret new` 直接报错（退出码 5），不会写到别处。
+
+## 命名（防撞）
+条目名「项目/网站域名/账号」，例如 `通用/example.com/alice@example.com`。
+- 网站写主机名：去掉协议、路径、端口和开头的 www.。项目默认「通用」，按项目分文件夹。
+- uri、username 必填；notes 自动写「建：工具/账号；日期：北京时间；用途」。
+- 同名，或同网站同账号（哪怕在别的项目下）都算已存在：拒绝，不覆盖。
+
+## 用法（在服务器上跑）
+```
+secret new <网站> <账号> [--project P] [--len N] [--note 用途] [--by 工具/账号] [--print]
+secret rotate <条目名> [--len N] [--note 原因] [--by 工具/账号] [--print]
+secret <网站> --user <账号> [password|username|totp|notes|uri|item]
+secret <条目名> [字段]
+secret <条目名|网站> attachment <附件名> [输出路径]
+secret list [关键词]
+```
+- `new`：生成强密码（默认 24 位，含大小写、数字、符号）→ 写进「AI 新建」→ 同步后读回比对 → 才输出「已存：<条目名>」。默认不打印密码；`--print` 只把密码写到标准输出，给浏览器填表的管道用，别让它进聊天和日志。
+- `rotate`：只认完整条目名，只改「AI 新建」里的条目；旧值进 Vaultwarden 自带的密码历史，读回确认新值、旧值在历史里才算成功。
+- 取值：只给网站且有多个账号时，列出候选并以退出码 3 结束，不随便取第一个；加 `--user` 精确取。老条目（不按命名规则的）按名字或 uri 主机照样能取。
+- `--by` 不写时读环境变量 SECRET_BY，建议设成「工具/账号」。
+
+退出码：0 成功 · 1 用法 · 2 找不到 · 3 多个候选（没取） · 4 已存在（没覆盖） · 5 没有可写集合（没写） · 6 写后读回不一致（别去网站提交） · 7 bw 出错。
+
+## 替用户注册、改密码的顺序
+1. `secret new <网站> <账号> --note <用途>`（改密码：`secret rotate <条目名>`），看到「已存」。
+2. 再去网站提交；填表要密码时 `secret <网站> --user <账号>` 取，不让用户手输，不贴进聊天。
+3. 网站提交失败（账号名被占等）：条目留着，在 notes 里说明，或告诉用户由用户在网页后台删；不要换个名字再建一条同账号的。
+4. 没有 SSH 的工具：不经 MCP 外放密码。按 onboarding 问用户，或用工具自己的密钥存储。
+
+## 安装（服务器）
+源码在本仓库 bin/vault/（secret、vaultlib.py、secret_write.py），不含任何值；凭据文件里有 BW_EMAIL、BW_PASSWORD、BW_SERVER。
+```
+install -d /usr/local/lib/aiw-vault
+install -m 755 bin/vault/secret /usr/local/lib/aiw-vault/
+install -m 644 bin/vault/vaultlib.py bin/vault/secret_write.py /usr/local/lib/aiw-vault/
+ln -sfn /usr/local/lib/aiw-vault/secret /usr/local/bin/secret
+```
+离线测试：`python3 tests/test_vault.py`。实测只用 `.invalid` 测试域名；没有「AI 新建」时可设 `SECRET_TEST_PERSONAL=1` 把 `.invalid` 测试条目写进 AI 账号自己的库，测完删掉（其他域名一律不允许）。
