@@ -4,6 +4,16 @@
 
 
 
+## 2026-12-05 北京 · 教训汇总（2026-12-03、12-04 共 18 条）A–G 升格
+- 用户 2026-12-05 03:26 北京对 2026-12-04 每日教训汇总回「好」（全部照推荐办）。编号按汇总顺序。
+- A GLOBAL-RULES 五「提交后自查」原条加：检查和动作分两条命令（git show --stat 与 push 分开；对指纹与 merge.py 分开）。bin/merge.py 加 --fp（与服务器当前规则指纹不一致拒绝合并，退出码 3）和 --dry-run。依据 1、8。
+- B onboarding Hark 加「沙箱资源」：约 8G 内存、根分区小，重活同时只跑一个，开跑前 pgrep；TMPDIR 和自装工具链放 /workspace，用前查、缺了免 root 装回。依据 4、5、7、17。
+- C onboarding Hark「停 dev 服务按端口来（fuser -k），或排除 $$」改为「停进程」：所有脚本按名字或路径停，只匹配可执行文件路径并排除自身（$$ / $PID），取代原说法。依据 12 及 2026-12-03 两条 pkill -f。
+- D WORKFLOW ③3：「效果图先加载 frontend-design」改为任何界面稿（示意图、方案、效果图）先加载 frontend-design 或 finesse-ui，先拆 2–3 家同类产品真实截图。取代原说法。依据 11、14（纠正）。
+- E bin/ci/dispatch.py：status 筛选外再看最近 20 条运行；新增 bin/ci/stuck.py：调度看不见的排队运行超 10 分钟提醒、超 15 分钟自动 cancel+rerun 一次（记 /data/ci/stuck.json）。修好「排队超 10 分钟提醒」读已清空表、从没触发的问题。tests/test_stuck.py 进 check；CI.md 记。依据 18。
+- F WORKFLOW ④3：发版指令不写死版本号（版本 +1，发版前查 releases 最新 tag），打包前核对 HEAD == origin/main。依据 15、16。
+- G onboarding Hark 公共私钥：WebSSH 复制按钮只拿旧缓冲不可靠，从终端文本层读，以 sha256 前 16 位核对。依据 2。
+- 处理过的 17 条去隐私进 lessons/archive.md；13（防火墙注释）留收件箱。项目部分（3、5、6、10、15、17）转服务器各项目待办。
 ## 2026-12-04 北京 · 新手一键建 MCP 桥（Windows + 自己的服务器）
 - 用户 2026-12-04 13:20 北京「可以。我觉得这套就应该在工作流里面」，13:55「连用户自己的……实测一下开源的，先做win」。
 - 用户 14:28 北京同意在其服务器上实测（备份、测完删）。

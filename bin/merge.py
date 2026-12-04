@@ -1,11 +1,30 @@
 #!/usr/bin/env python3
-"""合并只用这个：python3 /root/ops/bin/merge.py GOXF/<仓库> <PR号> [<PR号>...] [--train <打包分支>] [--allow-red]
+"""合并只用这个：python3 /root/ops/bin/merge.py GOXF/<仓库> <PR号> [<PR号>...] [--fp <指纹>] [--train <打包分支>] [--allow-red] [--dry-run]
 按顺序：先跑 merge-check.py，通过才 squash 合并并删分支；任何一个不过就停，后面的不合。
+--fp：你的通用规则副本记下的 12 位指纹。和服务器当前 GLOBAL-RULES.md 的不一致就拒绝合并（退出码 3），
+  先重读规则、覆盖副本再合（2026-12-05 加，依据：教训 2026-12-03 对指纹和 merge.py 写在同一条命令里，指纹变了也照合）。
+--dry-run：只做指纹核对和 merge-check，不合并、不删分支。
 --allow-red：用户原话同意带着红合并时用；PR 正文必须有一行以「用户同意带红合并：」开头，写原话。
 （2026-12-02 加：两次有人合并前漏跑 merge-check，规则有了但没执行，所以把检查和合并绑成一步。）"""
-import json, os, subprocess, sys, urllib.parse, urllib.request
+import hashlib, json, os, subprocess, sys, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+RULES = os.path.join(HERE, '..', 'GLOBAL-RULES.md')
+
+
+def rules_fp(path=RULES):
+    with open(path, 'rb') as f:
+        return hashlib.sha256(f.read()).hexdigest()[:12]
+
+
+def fp_ok(given, path=RULES):
+    """调用方传的指纹和服务器当前规则一致才放行；不传只提醒。返回 (能否继续, 说明)。"""
+    cur = rules_fp(path)
+    if given is None:
+        return True, '⚠ 没传 --fp，没核对规则指纹（当前 %s）' % cur
+    if given.strip().lower()[:12] != cur:
+        return False, '✖ 规则指纹不一致：你的副本 %s，服务器当前 %s。先重读 GLOBAL-RULES.md、覆盖副本，再合并。' % (given, cur)
+    return True, '✔ 规则指纹一致：%s' % cur
 
 
 def api(method, path, body=None):
@@ -22,10 +41,15 @@ def main():
     a = sys.argv[1:]
     if len(a) < 2 or a[0] in ('-h', '--help'):
         print(__doc__); sys.exit(2)
-    allow_red = '--allow-red' in a
+    allow_red, dry = '--allow-red' in a, '--dry-run' in a
     train = a[a.index('--train') + 1] if '--train' in a else None
-    skip = {'--allow-red', '--train', train}
+    fp = a[a.index('--fp') + 1] if '--fp' in a else None
+    skip = {'--allow-red', '--dry-run', '--train', train, '--fp', fp}
     repo, nums = a[0], [x for x in a[1:] if x not in skip]
+    ok, msg = fp_ok(fp)
+    print(msg)
+    if not ok:
+        sys.exit(3)
     for n in nums:
         pr = api('GET', '/repos/%s/pulls/%s' % (repo, n))
         cmd = [sys.executable, os.path.join(HERE, 'merge-check.py'), repo, n] + (['--train', train] if train else [])
@@ -35,6 +59,8 @@ def main():
                 print('✖ 停在 #%s，后面的没合。' % n + ('' if not allow_red else '（--allow-red 需要正文有「用户同意带红合并：」一行）'))
                 sys.exit(1)
             print('⚠ #%s 带红合并，依据：%s' % (n, quote[0]))
+        if dry:
+            print('（--dry-run）#%s 检查通过，没合并' % n); continue
         api('PUT', '/repos/%s/pulls/%s/merge' % (repo, n), {'merge_method': 'squash', 'sha': pr['head']['sha']})
         print('✔ 已合并 %s#%s' % (repo, n))
         if pr['head']['repo'] and pr['head']['repo']['full_name'] == repo:
