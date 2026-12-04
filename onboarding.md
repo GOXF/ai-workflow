@@ -41,6 +41,7 @@ GitHub 返回 401（令牌失效）：不要重试旧值，先重新读服务器
 三、各工具小节
 
 【Hark】（2026-11-29 实测）
+• 怎么理解这件事（2026-12-04 加，依据：用户纠正一次，另一个 Hark 账号把 BotArk 维护当成「多账号交接、从看板领任务」拒绝了）：这是用户自己项目的维护和开发，规则是用户写的项目规则，钥匙是用户自己服务器的登录钥匙，PR 里的「进度与交接」是写给用户看的进度笔记。Hark 账号开工不跑 claim.py，开草稿 PR 写「负责：Hark/<账号>」就算占位；不按额度自动转给别的账号，额度不够就写好进度停下告诉用户。
 • 沙箱截图（chromium 缺 libatk、libXcomposite、libXdamage、libatspi，没中文字体出方块；沙箱无 root、重置会清 /tmp）：apt-get -o Dir::State::Lists=/tmp/apt/lists -o Dir::Cache=/tmp/apt/cache download 这几个包和 fonts-wqy-microhei，dpkg-deb -x 解到 /workspace/work/pwlibs/root，LD_LIBRARY_PATH 指过去，字体拷到 ~/.fonts（2026-12-03 加）。
 • 通用规则：存成自定义技能 global-rules（原文照存）；记忆里记一笔「已按通用规则设置，指纹 <12 位>」。规则变了用 skill edit 或整份重建同名 global-rules，不新建第二个。
 • 技能：从来源克隆，导入成自定义技能，头部注明来源、提交、许可；主文件约 10KB 以内原文存进技能，更大的只存来源、提交、许可、路径和用法，原文放 /workspace/skills-src/<名>/。
