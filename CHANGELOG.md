@@ -4,6 +4,10 @@
 
 
 
+## 2026-12-04 北京 · 新手一键建 MCP 桥（Windows + 自己的服务器）
+- 用户 2026-12-04 13:20 北京「可以。我觉得这套就应该在工作流里面」，13:55「连用户自己的……实测一下开源的，先做win」。
+- 用户 14:28 北京同意在其服务器上实测（备份、测完删）。
+- bin/bridge/windows/install.ps1（-Join 连接码走 frp；本机自测+公网自测）、uninstall.ps1；bin/bridge/server/setup.sh（aiw-frps + Caddy + sslip.io 免域名 HTTPS，路径钥匙转 Bearer，--remove 卸载）；docs/bridge.md 新手三步、常见问题、选型和实测；onboarding 第 4 步指向它。
 ## 2026-12-04 北京 · 开场白改成「维护我自己的项目」，Hark 不跑认领
 - 用户 2026-12-04 11:33 北京：另一个 Hark 账号「明明是维护任务，他非要一上来就认准是交接」；11:47 回「开」。
 - templates/OPENING.md、README 开头：去掉「接手、交接」说法，改为用户自己的项目、按规则维护。
