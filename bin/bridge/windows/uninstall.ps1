@@ -5,10 +5,10 @@
 param([string]$Dir = "$env:LOCALAPPDATA\aiw-bridge")
 $ErrorActionPreference = 'Continue'
 Unregister-ScheduledTask -TaskName 'aiw-bridge' -Confirm:$false -ErrorAction SilentlyContinue
-# 只停本目录里启动的进程（按可执行文件路径或命令行匹配），不碰别的
+# 只停可执行文件在本目录里的进程（uv、Python、frpc、cloudflared）。
+# 不按命令行匹配：运行本脚本的 PowerShell 命令行里也有这个目录，会把自己杀掉（实测踩过）。
 Get-CimInstance Win32_Process | Where-Object {
-  ($_.ExecutablePath -and $_.ExecutablePath.StartsWith($Dir, 'OrdinalIgnoreCase')) -or
-  ($_.CommandLine -and $_.CommandLine.Contains($Dir))
+  $_.ProcessId -ne $PID -and $_.ExecutablePath -and $_.ExecutablePath.StartsWith($Dir + '\', 'OrdinalIgnoreCase')
 } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-Sleep 2
 Remove-Item -Recurse -Force $Dir -ErrorAction SilentlyContinue

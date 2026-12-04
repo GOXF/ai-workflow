@@ -3,19 +3,22 @@
 做的事：
   1. 装 uv（已有就跳过）；uv 自动准备 Python。
   2. 用开源的 Windows-MCP（MIT，github.com/CursorTouch/Windows-MCP）起一个 MCP 服务，只听本机端口，带随机令牌。
-  3. 可选：用 Cloudflare 免费快速隧道把它变成一条 https 地址（不用服务器、不用域名、不开端口）。
+  3. 有连接码时：用 frpc 连到你自己服务器（server/setup.sh 装好的），得到一条带钥匙的 https 链接。
   4. 可选：登录后自动启动（当前用户的计划任务）。
   5. 自测一次，最后打印「地址 + 令牌」。
 全部文件都在 -Dir 一个目录里；卸载见 uninstall.ps1。
 
 用法（在 PowerShell 里）：
-  powershell -ExecutionPolicy Bypass -File install.ps1                 # 本机 + 快速隧道 + 开机自启
-  powershell -ExecutionPolicy Bypass -File install.ps1 -Tunnel none    # 只在本机用（本机的 AI 工具）
+  powershell -ExecutionPolicy Bypass -File install.ps1 -Join <连接码>   # 连你自己的服务器（先在服务器跑 server/setup.sh 拿连接码）
+  powershell -ExecutionPolicy Bypass -File install.ps1                  # 只在本机用（同一台电脑上的 AI 工具）
+  -Tunnel cloudflare：免服务器的 Cloudflare 快速隧道，国内常被限流（实测 429），不推荐。
 #>
 param(
   [int]$Port = 8765,
   [string]$Dir = "$env:LOCALAPPDATA\aiw-bridge",
-  [ValidateSet('cloudflare', 'none')][string]$Tunnel = 'cloudflare',
+  [string]$Join = '',
+  [ValidateSet('auto', 'frp', 'cloudflare', 'none')][string]$Tunnel = 'auto',
+  [string]$FrpVersion = '0.72.0',
   [string]$McpVersion = '0.9.1',
   [switch]$NoAutostart,
   [switch]$NoStart
@@ -25,6 +28,13 @@ $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 function Say($m) { Write-Host "[aiw-bridge] $m" }
+
+if ($Tunnel -eq 'auto') { $Tunnel = $(if ($Join) { 'frp' } else { 'none' }) }
+$cfg = $null
+if ($Tunnel -eq 'frp') {
+  if (-not $Join.StartsWith('aiwb1.')) { throw '连接码不对：应以 aiwb1. 开头（服务器上 /etc/aiw-bridge/join-code.txt）' }
+  $cfg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($Join.Substring(6))) | ConvertFrom-Json
+}
 
 # 端口被别的程序占了就停
 if (-not $NoStart) {
@@ -49,7 +59,11 @@ if (-not (Test-Path $uvx)) {
 
 # 2. 令牌：只存本机文件，仅当前用户可读
 $keyFile = "$Dir\token.txt"
-if (-not (Test-Path $keyFile)) {
+if ($cfg) {
+  # 令牌由服务器生成（服务器转发时替你带上），这里写同一个
+  Set-Content -NoNewline -Encoding ascii $keyFile $cfg.b
+  icacls $keyFile /inheritance:r /grant:r "$($env:USERNAME):(R,W)" | Out-Null
+} elseif (-not (Test-Path $keyFile)) {
   $bytes = New-Object byte[] 24
   [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
   -join ($bytes | ForEach-Object { $_.ToString('x2') }) | Set-Content -NoNewline -Encoding ascii $keyFile
@@ -60,6 +74,35 @@ if (-not (Test-Path $keyFile)) {
 if ($Tunnel -eq 'cloudflare' -and -not (Test-Path "$Dir\bin\cloudflared.exe")) {
   Say '下载 cloudflared ...'
   Invoke-WebRequest 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe' -OutFile "$Dir\bin\cloudflared.exe"
+}
+
+# 3b. frpc（连自己的服务器）
+if ($Tunnel -eq 'frp') {
+  if (-not (Test-Path "$Dir\bin\frpc.exe")) {
+    Say '下载 frpc ...'
+    $zip = "$Dir\frp.zip"
+    Invoke-WebRequest "https://github.com/fatedier/frp/releases/download/v$FrpVersion/frp_${FrpVersion}_windows_amd64.zip" -OutFile $zip
+    Expand-Archive -Force $zip "$Dir\frp-tmp"
+    Copy-Item "$Dir\frp-tmp\frp_${FrpVersion}_windows_amd64\frpc.exe" "$Dir\bin\frpc.exe"
+    Remove-Item -Recurse -Force $zip, "$Dir\frp-tmp"
+    if (-not (Test-Path "$Dir\bin\frpc.exe")) { throw 'frpc.exe 不见了：可能被杀毒软件删了，把安装目录加进白名单后重跑' }
+  }
+  $toml = @"
+serverAddr = "$($cfg.s)"
+serverPort = $($cfg.p)
+auth.method = "token"
+auth.token = "$($cfg.t)"
+loginFailExit = false
+
+[[proxies]]
+name = "aiw-bridge-$env:COMPUTERNAME"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = $Port
+remotePort = $($cfg.r)
+"@
+  Set-Content -Encoding ascii "$Dir\frpc.toml" $toml
+  icacls "$Dir\frpc.toml" /inheritance:r /grant:r "$($env:USERNAME):(R,W)" | Out-Null
 }
 
 # 4. 启动脚本（开机自启也调它）
@@ -73,6 +116,9 @@ $start = @"
 `$env:WINDOWS_MCP_CONTROL = 'false'
 `$key = Get-Content -Raw '$keyFile'
 Start-Process -WindowStyle Hidden -FilePath '$uvx' -ArgumentList 'windows-mcp@$McpVersion','serve','--transport','streamable-http','--host','127.0.0.1','--port','$Port','--auth-key',`$key -RedirectStandardOutput '$Dir\logs\mcp.out' -RedirectStandardError '$Dir\logs\mcp.err'
+if ('$Tunnel' -eq 'frp') {
+  Start-Process -WindowStyle Hidden -FilePath '$Dir\bin\frpc.exe' -ArgumentList '-c','$Dir\frpc.toml' -RedirectStandardOutput '$Dir\logs\tunnel.out' -RedirectStandardError '$Dir\logs\tunnel.err'
+}
 if ('$Tunnel' -eq 'cloudflare') {
   Start-Process -WindowStyle Hidden -FilePath '$Dir\bin\cloudflared.exe' -ArgumentList 'tunnel','--no-autoupdate','--url','http://127.0.0.1:$Port' -RedirectStandardOutput '$Dir\logs\tunnel.out' -RedirectStandardError '$Dir\logs\tunnel.err'
 }
@@ -119,9 +165,29 @@ if ($Tunnel -eq 'cloudflare') {
   Set-Content -Encoding ascii "$Dir\url.txt" $url
 }
 
+if ($Tunnel -eq 'frp') {
+  $url = $cfg.u
+  Set-Content -Encoding ascii "$Dir\url.txt" $url
+  $ok = $false
+  for ($i = 0; $i -lt 24 -and -not $ok; $i++) {
+    Start-Sleep 5
+    try {
+      $r = Invoke-WebRequest -UseBasicParsing -Method Post -Uri $url -Headers @{ Accept = 'application/json, text/event-stream' } -ContentType 'application/json' -Body $body -TimeoutSec 15
+      if ($r.StatusCode -eq 200) { $ok = $true }
+    } catch { $last = $_.Exception.Message }
+  }
+  if (-not $ok) { throw "公网自测失败（$last）：看 $Dir\logs\tunnel.out；连不上多半是云服务器安全组没放行 TCP $($cfg.p)，4xx 多半是服务器脚本版本不对" }
+  Say '公网自测通过'
+}
+
 Write-Host ''
 Write-Host '========== 桥已就绪 =========='
-Write-Host "地址：$url"
-Write-Host "令牌：$Dir\token.txt 里那一行（当密码用，别发到聊天里）"
-Write-Host '在 AI 工具里加 MCP 服务：类型选 HTTP（streamable），填地址，认证选 Bearer 令牌。'
+if ($Tunnel -eq 'frp') {
+  Write-Host "链接（已带钥匙，当密码用，别发到聊天里）：$url"
+  Write-Host '在 AI 工具里加 MCP 服务（或「自定义连接器」）：粘贴这条链接，认证选「无」。'
+} else {
+  Write-Host "地址：$url"
+  Write-Host "令牌：$Dir\token.txt 里那一行（当密码用，别发到聊天里）"
+  Write-Host '在 AI 工具里加 MCP 服务：类型选 HTTP（streamable），填地址，认证选 Bearer 令牌。'
+}
 if ($Tunnel -eq 'cloudflare') { Write-Host '注意：快速隧道的地址每次重启都会变，重启后看 url.txt。' }
