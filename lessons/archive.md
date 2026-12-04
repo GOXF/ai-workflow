@@ -49,3 +49,13 @@
 - [x] 2026-12-02 · Hark · 沙箱克隆目录不是 app 布局，全量测试一批套件跑不起来 · 项目文档没写 · 转对应项目待办
 - [x] 2026-12-03 · Hark · 沙箱里 chromium 截图起不来、中文出方块 · 缺系统库和字体、无 root · onboarding【Hark】写明免 root 装法
 - 项目自己的问题（依赖检查、测试插件、平台参数写死）已转给对应项目的待办，不在这里。
+
+## 2026-12-04 处理（2026-12-03 收件箱，用户 2026-12-04 11:31 北京批「好」）
+- [x] 2026-12-03 · Hark · 读含凭据的配置文件解析报错，把原文（含 Cookie）回显进 AI 输出 · → 规则：GLOBAL-RULES 三、安全（读凭据文件远端解析）
+- [x] 2026-12-03 · Hark · 提交钩子在提交时整文件重排，提交前看的 --stat 没看到（两条） · → 规则：GLOBAL-RULES 五「提交后自查」，取代「提交前看 diff --cached」
+- [x] 2026-12-03 · Hark · 沙箱 git fetch 401：GH_TOKEN 是占位串，命令没带凭据（两条） · → 规则：onboarding Hark 小节 GitHub 401
+- [x] 2026-12-03 · Hark · pkill -f / pgrep -f 关键字把自己的 shell 一起杀了（两次） · → 规则：onboarding Hark 小节停 dev 服务
+- [x] 2026-12-03 · 调度 · 一次性编译机同名残留，注册一直 409，任务排队 20 分钟 · → 代码：bin/ci/dispatch.py 409 清残留（#39）
+- [x] 2026-12-03 · GitHub Actions · PR 任务 pending 16 分钟没人知道 · → 代码：dispatch.py 排队超 10 分钟提醒（#39）
+- [x] 2026-12-03 · 项目 · worktree 钩子、整文件格式化、沙箱 pnpm 改 lockfile、旧 .ubean typecheck（共五条） · → 转项目待办
+- [x] 2026-12-03 · 项目 · 窄 WebView 原生对话框被裁、假平台剧本 Desktop window 校验 · → 转项目待办
