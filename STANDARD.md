@@ -22,7 +22,7 @@
 ### 1. 服务器目录
 
 ```
-/root/keys/                  钥匙（权限 600）
+/root/keys/                  钥匙运行副本（权限 600；值都录在密码库，取用 secret <条目名>，见 docs/vault.md）
     github-pat.txt               一把 GitHub 令牌，覆盖所有项目仓库
     <机器名>.<通道>.txt          每台本地机器的长效通道钥匙（绑机器，不随身份变）
 /root/ops/

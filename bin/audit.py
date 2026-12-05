@@ -225,13 +225,30 @@ if os.path.exists(MANIFEST):
         elif not drift: ok('密码库：清单 %d 条与服务器文件一致' % len(vrows))
         m = json.load(open(MANIFEST))
         covered = {e.get('src') for e in m.get('entries', [])} | {x.get('src') for x in m.get('skip', [])}
+        covered |= {p for e in m.get('entries', []) for p in (e.get('attach') or [])}
         for root, _, files in os.walk('/root/keys'):
             for f in files:
                 p = os.path.join(root, f)
                 if '.bak' in f or f.endswith('.pub') or f == 'README.txt' or p in covered: continue
                 warn('钥匙 %s 没录进密码库清单，也没写不录原因（vault-manifest.json）' % p)
+        # /root/.ssh 里的私钥文件也要进库（2026-12-05 加，依据：用户 2026-12-05 15:08 北京「密钥连同密钥文件都放进密码库」）
+        for f in sorted(os.listdir('/root/.ssh')):
+            p = '/root/.ssh/' + f
+            if f.startswith(('authorized_keys', 'known_hosts', 'config')) or f.endswith('.pub') or p in covered: continue
+            warn('SSH 私钥 %s 没录进密码库清单，也没写不录原因' % p)
     except Exception as e:
         warn('密码库体检没跑完：%s' % type(e).__name__)
+# 4f 私密说明里的疑似密码值要有库条目（2026-12-05 加，依据同上：私密文件里的值改成「见密码库条目 <条目名>」）
+try:
+    mds = [OPS + '/' + f for f in ('local.md', 'machines.md', 'projects.md', 'HANDOFF.md', 'CHANGELOG-private.md')]
+    mds += sorted(glob.glob(OPS + '/projects/*.md'))
+    r = subprocess.run(['/usr/local/bin/secret', 'mdcheck'] + mds, capture_output=True, text=True, timeout=120)
+    rows = [l for l in r.stdout.splitlines() if l.startswith('疑似值')]
+    for l in rows[:8]: warn('私密说明：' + l.replace(OPS + '/', '')[:100] + '（录进库后把值换成「见密码库条目 <条目名>」）')
+    if r.returncode not in (0, 8): warn('私密说明疑似值检查出错：%s' % r.stderr.strip()[:80])
+    elif not rows: ok('私密说明里没有未入库的疑似密码值')
+except Exception as e:
+    warn('私密说明疑似值检查没跑完：%s' % type(e).__name__)
 
 # 5 令牌
 if token_exp:

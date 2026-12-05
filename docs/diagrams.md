@@ -87,7 +87,7 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-  K[(服务器 /root/keys/<br/>主本)] -->|接手时读一次| V[各 AI 自己的密钥存储<br/>副本]
+  K[(服务器密码库<br/>secret 取 · 网页看)] -->|接手时读一次| V[各 AI 自己的密钥存储<br/>副本]
   V -->|调用| API[GitHub 等]
   API -->|401| R[重读主本 → 同名覆盖副本]
   R -->|还是 401| U([告诉用户换令牌])

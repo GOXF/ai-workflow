@@ -4,6 +4,12 @@
 
 
 
+## 2026-12-05 北京 · 密钥文件进密码库（附件），工作流改为查库
+- 用户 2026-12-05 15:08 北京要求：服务器里所有账号、密码、密钥连同密钥文件都放进密码库；工作流对接改为查密码库；用户在密码库网页直接看和用。
+- bin/vault/：清单条目 kind ssh（SSH 密钥类型 + 原文件附件）/ file（安全笔记 + 附件）、attach、uri_get、取值 sqlite:；读回逐个附件比 sha256（secret_files.py）；secret mdcheck 查私密说明里未入库的疑似密码值（secret_mdcheck.py）；import 的 notes 写明「原文件是服务运行副本」。
+- audit.py：附件路径算已登记；/root/.ssh 私钥文件要有登记；私密说明跑 mdcheck 报警告。
+- GLOBAL-RULES 三、onboarding、WORKFLOW ②、docs/vault.md、templates/OPENING.md 等：取钥匙改为 secret <条目名> / 用户网页看，/root/keys/ 写成运行副本；私密说明写「见密码库条目」。
+
 ## 2026-12-05 北京 · state：记 #50 密码库录入
 - handoff/state.md：#50 合并、组织集合可用、私钥类待用户定。
 
