@@ -24,6 +24,7 @@ secret <条目名|网站> attachment <附件名> [输出路径]
 secret list [关键词]
 secret import <网站或服务> <账号或用途> [--project P] [--uri U] [--src 来源文件] [--user 用户名] [--note 用途] < 值
 secret manifest import|check <清单.json>
+secret mdcheck <文件...>
 ```
 - `new`：生成强密码（默认 24 位，含大小写、数字、符号）→ 写进「AI 新建」→ 同步后读回比对 → 才输出「已存：<条目名>」。默认不打印密码；`--print` 只把密码写到标准输出，给浏览器填表的管道用，别让它进聊天和日志。
 - `rotate`：只认完整条目名，只改「AI 新建」里的条目；旧值进 Vaultwarden 自带的密码历史，读回确认新值、旧值在历史里才算成功。
@@ -45,15 +46,22 @@ secret manifest import|check <清单.json>
 - `secret manifest import <清单>`：库里没有的录进「AI 新建」（notes 自动写来源、日期、用途、「原文件仍被服务读取，勿删」），读回比对；同名已在库里的只比对，不覆盖。`check` 只比对，不写。只打印条目名和状态，不打印值。
 - 新增或更换密钥：先改原文件让服务用上 → 清单加一条（或改）→ 跑 import；已有条目值变了 check 会报「不一致」，到网页或 `bw edit` 改库里那条（「AI 新建」里的）。
 - 体检 `audit.py` 有清单时跑 check，并对 /root/keys 下既没录也没写不录原因的文件报警告。
-- 私钥（SSH、TLS、reality 等）默认不进库，写进 skip，由用户定。
+- 密钥文件也进库（2026-12-05 改，取代原来的「私钥默认不进库」，依据：用户 2026-12-05 15:08 北京要求「服务器里所有账号、密码、密钥，连同密钥文件，都放进密码库；工作流对接改为查密码库；用户通过密码库网页直接看到和使用」）：清单条目写 `kind`：
+  - `ssh`：SSH 私钥 → Vaultwarden「SSH 密钥」类型（网页里私钥、公钥、指纹可直接复制），原文件同时作附件；
+  - `file`：TLS 私钥、API 私钥等 → 安全笔记 + 原文件附件；`attach: [路径...]` 可再附证书链等（login 条目也能附，如把凭据文件原样附上）；
+  - 取值写法多一个 `sqlite:SELECT ...`（只读打开 src 指的 SQLite 库，如面板账号在数据库里的）；`uri_get` 用同样写法从 src 取网址，清单里就不用写网址。
+  - notes 自动写原路径、权限、大小、sha256 前 12 位、SSH 指纹和取用方法；import / check 对附件逐个下载到内存盘临时目录比 sha256，比完即删。
+- 不录的只剩会自动换的（Caddy/ACME 自动续期的证书私钥、会过期重生成的短期 JWT）、不是密钥的（脚本）和密码库自己的内部密钥，写进 skip 并写原因。
+- 怎么取（AI 与工作流一律先查库）：服务器上 `secret <条目名>`（文本值）、`secret <条目名> item`（整条 JSON，SSH 私钥在 sshKey.privateKey）、`secret <条目名> attachment <文件名> <输出路径>`（原文件，输出路径放只有自己能读的目录，用完删）；`secret list <关键词>` 查条目名。用户在密码库网页：组织「AI 共享」→ 集合「AI 新建」，打开条目看值、下载附件。文件路径只是服务运行副本的位置说明。
+- 私密说明（local.md、machines.md、projects.md、projects/*.md 等）不写密码值，写「见密码库条目 <条目名>」；脚本要读的值保留，旁边注条目名。体检跑 `secret mdcheck`：私密说明里有疑似密码值、库里却没有同值条目时报「文件:行」（不打印值），退出码 8。体检也查 /root/.ssh 下的私钥文件有没有登记。
 - 「AI 可读」AI 写不了：用户想把哪条变成正式只读，在网页里从「AI 新建」挪过去，AI 按条目名照样能取。
 
 ## 安装（服务器）
-源码在本仓库 bin/vault/（secret、vaultlib.py、secret_write.py、secret_manifest.py），不含任何值；凭据文件里有 BW_EMAIL、BW_PASSWORD、BW_SERVER。
+源码在本仓库 bin/vault/（secret、vaultlib.py、secret_write.py、secret_manifest.py、secret_files.py、secret_mdcheck.py），不含任何值；凭据文件里有 BW_EMAIL、BW_PASSWORD、BW_SERVER。
 ```
 install -d /usr/local/lib/aiw-vault
 install -m 755 bin/vault/secret /usr/local/lib/aiw-vault/
-install -m 644 bin/vault/vaultlib.py bin/vault/secret_write.py bin/vault/secret_manifest.py /usr/local/lib/aiw-vault/
+install -m 644 bin/vault/vaultlib.py bin/vault/secret_write.py bin/vault/secret_manifest.py bin/vault/secret_files.py bin/vault/secret_mdcheck.py /usr/local/lib/aiw-vault/
 ln -sfn /usr/local/lib/aiw-vault/secret /usr/local/bin/secret
 ```
 离线测试：`python3 tests/test_vault.py`。实测只用 `.invalid` 测试域名；没有「AI 新建」时可设 `SECRET_TEST_PERSONAL=1` 把 `.invalid` 测试条目写进 AI 账号自己的库，测完删掉（其他域名一律不允许）。

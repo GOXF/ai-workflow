@@ -3,7 +3,8 @@
 任何 AI 工具第一次接手任何项目都按这里做。通用部分人人一样；各工具的具体操作写在第三部分自己的小节里，没有小节的工具先按通用部分做，做完把自己的操作补成一节。
 
 一、服务器上有什么
-/root/keys/          钥匙主本（权限 600）
+密码库（Vaultwarden，2026-12-05 起）：服务器上所有账号、密码、令牌、密钥（含 SSH/TLS/API 私钥文件，作条目附件）都在库里，AI 在服务器跑 secret <条目名> 取，用户在密码库网页「AI 共享」→「AI 新建」直接看、下载。条目名「项目/服务或网站/用途」，secret list <关键词> 查；用法见 docs/vault.md。下面 /root/keys/ 和各服务配置里的是服务读取的运行副本（勿删勿改）。
+/root/keys/          钥匙运行副本（权限 600；值都已录进密码库）
   github-pat.txt         GitHub 令牌（所有仓库 + 可建仓库，会到期；有它就不用登录 GitHub 网页）
   shared-ssh-ed25519     公共 SSH 私钥（所有 AI 工具共用一把，公钥已在 /root/.ssh/authorized_keys，注释 shared-all-tools；.pub 是公钥）
   <机器名>.<通道>.txt    本地机器通道钥匙（长效，绑机器不绑身份）
@@ -24,19 +25,19 @@
 0b. 选项目：运行 python3 /root/ops/bin/list-projects.py，把输出原样贴给用户选（一个项目一行、保留编号，不要并成一段），等用户选定再往下做。开场白里已填项目名的不用问，跑一遍脚本核对：在已登记里就直接往下做；在未登记里按「选未登记仓库」做；都没有就问用户是不是新建。选未登记仓库：仓库已存在，按 STANDARD.md 第三节跳过建仓库，只补缺的 AGENTS.md、handoff/state.md；选新建项目：按 STANDARD.md 第三节完整搭建。这两种都要在第 3 步之前经用户同意在 projects.md 加一行。不能跑命令的工具（C 档）：请用户在 WebSSH 运行这条命令，把输出贴给你。
 1. 读 GLOBAL-RULES.md，存成你那边的长期指令（原文照存，不改写）；同时记下指纹（sha256sum /root/ops/GLOBAL-RULES.md | cut -c1-12），以后每个新对话开工对一次，变了就整份覆盖（见规则开头「副本核对」）。
 2. 按 skills.md 装通用技能（已装的跳过）。
-3. 查 projects.md 这个项目要哪些钥匙、哪些机器。一次登录服务器，按需读出 /root/keys/ 里对应的钥匙，存进你自己的密钥存储（工具自带的保险库，或你自己机器/沙箱里只有你能读的私有文件，权限 600、不在任何仓库目录里；SSH 私钥只能用后者，这不算违反「钥匙不进文件」）；钥匙值不进聊天、记忆、共享文件、仓库、任务记录，读完清屏。
+3. 查 projects.md 这个项目要哪些钥匙、哪些机器。一次登录服务器，按需用 secret <条目名> 取出对应的钥匙（条目名 secret list <关键词> 查；占位符对应的条目名见 local.md；文件类钥匙用 secret <条目名> attachment <文件名> <输出路径>），存进你自己的密钥存储（工具自带的保险库，或你自己机器/沙箱里只有你能读的私有文件，权限 600、不在任何仓库目录里；SSH 私钥只能用后者，这不算违反「钥匙不进文件」）；钥匙值不进聊天、记忆、共享文件、仓库、任务记录，读完清屏。
 4. 选一种你支持的本地机器通道（本地版工具 / MCP 桥 / SSH / GitHub 中转），实测一次能用。新手从零建 MCP 桥（Windows + 自己的服务器）见 docs/bridge.md。
 5. clone 仓库，读 AGENTS.md（和 projects/<项目名>.md，如有），原样存为项目规则；项目规则里只另加一行「遵守通用规则」，不复制通用规则全文。
 6. 读 handoff/state.md、PR 列表和各 PR「进度与交接」，再看服务器 projects/<项目名>.md 的「待办（体检转来）」（没打 [x] 的归你），以 GitHub 实际状态为准。项目规则副本记下 AGENTS.md 的最后提交号（git log -1 --format=%h -- AGENTS.md），以后开工 git pull 后比对，变了整份覆盖副本。体检里本项目的 ✖ 项写进汇报。
 7. 汇报（用 templates/reply.md 的「接入汇报」格式）：你的能力档（A 能跑命令+git / B 只能改仓库 / C 只能对话）、哪几步通了、当前状态、未结事项，然后等需求。汇报交出去之前，用户提的新需求只收下排队，不开工。
 接入途中每走一大步（取钥匙、存规则、存项目规则）前对一次指纹，变了就停下重读变了的那份，再往下做（接入期间规则可能在改）。
 推代码：云电脑用上面取到的令牌临时登录；本地机器用它自己的登录或同一把令牌（见 machines.md）。不管从哪推，只推自己的分支、走 PR。提交作者一律用 GitHub 匿名邮箱（git config user.name GOXF；user.email 131693427+GOXF@users.noreply.github.com），不用个人邮箱（用户 2026-12-01 定）。
-GitHub 返回 401（令牌失效）：不要重试旧值，先重新读服务器 /root/keys/github-pat.txt，覆盖你自己保存的那份（同名替换，不要另存一份新的，否则引用旧值的地方还在用旧的），再试；新值也 401 才告诉用户换令牌。
+GitHub 返回 401（令牌失效）：不要重试旧值，先在服务器重新取 secret（GitHub 令牌条目，secret list github 查；取到的也 401 再读运行副本 /root/keys/github-pat.txt，它可能比库新，体检会报两边不一致），覆盖你自己保存的那份（同名替换，不要另存一份新的，否则引用旧值的地方还在用旧的），再试；新值也 401 才告诉用户换令牌。
 只有三种情况才需要用户登录 GitHub 网页：令牌到期换新、改账号设置、工具用不了令牌。
 不通时：说明卡在哪、问用户怎么接，不换别的办法改代码或改机器。
 要动生产机（机器B）前先探活：经桥跑一条 echo，或看桥地址能否打开。2026-11-28 起它不再定时关机，但仍可能被人关掉，不在就停下告诉用户，不等、不反复重试。
 网站账号密码（2026-12-05 加，见 GLOBAL-RULES 三「网站账号先记再用」）：服务器上 secret 命令读写密码库（Vaultwarden）。替用户注册、改密码先 secret new <网站> <账号> --note <用途> --by <工具>/<账号>（改密码 secret rotate <条目名>），看到「已存」再去网站提交；登录取值 secret <网站> --user <账号>，只给网站时有多个账号会列候选、不取。默认不打印密码，--print 只给填表管道用，不进聊天和日志。能 SSH 的在服务器跑；没有 SSH 的不经 MCP 外放密码：问用户，或用工具自己的密钥存储。细节和退出码见 docs/vault.md。
-规则服务（MCP，可选，2026-12-01 加）：服务器上有只读 MCP 服务发布本仓库规则，地址 <规则服务地址>（见 local.md），Bearer 令牌 /root/keys/aiw-mcp-token.txt（按第 3 步存进你的密钥存储）。能接 MCP 的工具接上后：开工用工具 fingerprint 对指纹（代替 sha256sum），get_rule(name) 取全文；支持 Skills 扩展的（Claude、Claude Code 等）会自动看到规则。接不上不影响，照旧 SSH 读。说明见 docs/mcp-rules.md。
+规则服务（MCP，可选，2026-12-01 加）：服务器上有只读 MCP 服务发布本仓库规则，地址 <规则服务地址>（见 local.md），Bearer 令牌用 secret 取（条目名见 local.md，运行副本 /root/keys/aiw-mcp-token.txt；按第 3 步存进你的密钥存储）。能接 MCP 的工具接上后：开工用工具 fingerprint 对指纹（代替 sha256sum），get_rule(name) 取全文；支持 Skills 扩展的（Claude、Claude Code 等）会自动看到规则。接不上不影响，照旧 SSH 读。说明见 docs/mcp-rules.md。
 遇到文档没写到的意外，按通用规则「教训回流」记进 /root/ops/LESSONS.md（服务器上的私有收件箱，不进仓库；直接追加即可，不会挡住同步）。
 
 三、各工具小节
@@ -47,7 +48,7 @@ GitHub 返回 401（令牌失效）：不要重试旧值，先重新读服务器
 • 沙箱资源（2026-12-05 加，依据：2026-12-04 教训汇总第 4、5、7、17 条：两套 vite dev+Chromium、两个 vue-tsc 互相 OOM 被杀，根分区只剩 13MB，/tmp 里的 cargo 工具链重启后丢）：沙箱约 8G 内存、根分区很小。vue-tsc、dev 服务+Chromium、vitest 等重活同时只跑一个（含并发的子任务），开跑前 pgrep -x 名字 | head 看有没有别的在跑。TMPDIR 和自装的工具链（playwright、rustup/cargo 等）放 /workspace 下，不放 /tmp；用前先查在不在（如 python3 -c "import playwright"、cargo --version），缺了按上面免 root 的装法装回。
 • 通用规则：存成自定义技能 global-rules（原文照存）；记忆里记一笔「已按通用规则设置，指纹 <12 位>」。规则变了用 skill edit 或整份重建同名 global-rules，不新建第二个。
 • 技能：从来源克隆，导入成自定义技能，头部注明来源、提交、许可；主文件约 10KB 以内原文存进技能，更大的只存来源、提交、许可、路径和用法，原文放 /workspace/skills-src/<名>/。
-• GitHub 401：先确认 git、gh 是在带 github-pat 凭据的命令里跑的（沙箱的 GH_TOKEN 本来就是占位串，漏带必 401；2026-12-04 加，依据：教训 2026-12-03 两条）；带了还 401，再 SSH 重读 /root/keys/github-pat.txt，不向用户要令牌。已有 github-pat 连接器的，用 update_secret 覆盖原来那个 id（令牌值会经过一次上下文，和公共私钥一样是已知代价），不 capture 新的、不新建连接器（同一主机只能绑一个，github.com 和 api.github.com 两个都要留着）。audit --brief 会输出 github-pat.txt 的修改日期，比你存的时间新就先换。
+• GitHub 401：先确认 git、gh 是在带 github-pat 凭据的命令里跑的（沙箱的 GH_TOKEN 本来就是占位串，漏带必 401；2026-12-04 加，依据：教训 2026-12-03 两条）；带了还 401，再 SSH 在服务器用 secret 重取（还 401 再读运行副本 /root/keys/github-pat.txt），不向用户要令牌。已有 github-pat 连接器的，用 update_secret 覆盖原来那个 id（令牌值会经过一次上下文，和公共私钥一样是已知代价），不 capture 新的、不新建连接器（同一主机只能绑一个，github.com 和 api.github.com 两个都要留着）。audit --brief 会输出 github-pat.txt 的修改日期，比你存的时间新就先换。
 • 停进程（2026-12-05 改，取代原来的「停 dev 服务按端口来（fuser -k），或排除 $$」，范围扩到所有脚本，依据：2026-12-04 教训汇总第 12 条卸载脚本按命令行含安装目录杀进程、把运行自己的 PowerShell 也杀了，及 2026-12-03 同一账号两次 pkill -f 杀了自己的 shell）：任何脚本按名字或路径停进程，只匹配可执行文件路径（Linux 看 /proc/<pid>/exe 或 pgrep -x 名字，Windows 看 Get-Process 的 Path，不看命令行），并排除自身（Linux $$ 及父进程，PowerShell $PID）；不要 pkill -f / 按命令行关键字杀，命令行里含同一字符串会连自己一起杀。dev 服务也可按端口停（fuser -k <端口>/tcp）。后台任务约 1200 秒会被回收，长时间跑的服务分段跑。
 • 读钥匙：浏览器开服务商的 WebSSH <WebSSH 地址> 连 <服务器地址>:22（root），root 密码由安全表单问用户；读出钥匙后用 capture_secret 存成 api_key，再 clear 并安全退出。令牌换过（GitHub 401）时用 update_secret 改原来的 github-pat，不要再 capture 一个新的。终端隐藏输入不接受保险库填充时，用控制台的「自定义命令」框发送。
 • GitHub：connect_service，服务名 github-pat，hosts github.com、api.github.com，scheme basic，value_prefix x-access-token:{key}，env GH_TOKEN，identity_url https://api.github.com/user；shell 命令带 credentials [{"provider":"github-pat"}]；git 设 credential.helper '!f(){ echo username=x-access-token; echo password=$GH_TOKEN; };f'。沙箱是 arm64，gh 装 linux_arm64 版到 /workspace/work/bin（~/.local 会被清空）。

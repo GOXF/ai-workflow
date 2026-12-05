@@ -80,5 +80,44 @@ for bad, txt in (('env:NONE', 'A=1'), ('line:9', 'a'), ('json:/x', '{}'), ('nope
     except GetError as e:
         check(True, '取不到报错：' + bad)
 
+# 2026-12-05 加：sqlite 取值、密钥文件附件清单、私密说明疑似值检查
+import json, sqlite3, tempfile  # noqa: E402
+import secret_files as F  # noqa: E402
+import secret_mdcheck as D  # noqa: E402
+with tempfile.TemporaryDirectory() as d:
+    db = os.path.join(d, 't.db')
+    con = sqlite3.connect(db)
+    con.execute('create table s(k text, v text)')
+    con.execute("insert into s values('secret','sv'),('cfg','{\"c\":[{\"id\":\"u1\"}]}')")
+    con.commit()
+    con.close()
+    check(apply_get("sqlite:select v from s where k='secret'", db) == 'sv', '取值 sqlite 只读取第一列')
+    check(apply_get("sqlite:select v from s where k='cfg'|json:/c[0]/id", db) == 'u1', '取值 sqlite 再串 json')
+    try:
+        apply_get("sqlite:select v from s where k='none'", db)
+        check(False, 'sqlite 没取到要报错')
+    except GetError:
+        check(True, 'sqlite 没取到报错')
+    kf = os.path.join(d, 'k.pem')
+    open(kf, 'w').write('x\n')
+    check('sha256 前 12 位' in F.file_meta(kf) and 'x\n' not in F.file_meta(kf), 'file_meta 只给路径权限大小指纹')
+e1 = {'name': '服务器/ssh/a', 'kind': 'ssh', 'src': '/k/a', 'attach': ['/k/a.pub']}
+check(F.attach_paths(e1) == ['/k/a', '/k/a.pub'], 'ssh 条目 src 自己排第一个附件')
+check(F.attach_paths({'name': 'x/y/z', 'src': '/e.env'}) == [], 'login 条目不写 attach 就没附件')
+check(F.value_same({'kind': 'ssh'}, {'sshKey': {'privateKey': 'K\n'}}, 'K\n', None), 'ssh 比对私钥原文')
+check(not F.value_same({}, {'login': {'password': 'a', 'username': 'u'}}, 'a', 'v'), 'login 用户名不同算不一致')
+FAKE = 'Ab3' + 'x' * 22
+check(D.candidates('- 密码：' + FAKE) == [FAKE], 'mdcheck：关键词后的值算疑似')
+check(D.candidates('- 令牌 /root/keys/a.txt；密码：见密码库条目 服务器/x/y') == [], 'mdcheck：路径和「见…」引用不算')
+check(D.candidates('指纹 SHA256:' + FAKE) == [], 'mdcheck：SHA256 指纹不算')
+check(D.candidates('AI 取密码：服务器上运行 secret；Cookie: sid=<令牌>。') == [], 'mdcheck：带中文、占位符的不算')
+check(D.candidates('裸串 ' + FAKE + ' 结束') == [FAKE], 'mdcheck：24 位以上大小写数字裸串算疑似')
+import hashlib  # noqa: E402
+with tempfile.TemporaryDirectory() as d:
+    md = os.path.join(d, 'a.md')
+    open(md, 'w').write('x\n密码：%s\n' % FAKE)
+    check(D.scan([md], set()) == [(md, 2, 1)], 'mdcheck：库里没有就报 文件:行')
+    check(D.scan([md], {hashlib.sha256(FAKE.encode()).hexdigest()}) == [], 'mdcheck：库里有同值就不报')
+
 print('vault 离线测试：%s' % ('失败 %d 项' % fails if fails else '全部通过'))
 sys.exit(1 if fails else 0)

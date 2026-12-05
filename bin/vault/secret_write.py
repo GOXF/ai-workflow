@@ -77,7 +77,7 @@ def store(bw, project, site, account, value, notes, uri=None, username=None):
 
 def import_notes(by, note, src):
     """录入已有值时的 notes：来源文件、日期（北京）、用途，并提醒原文件是服务在读的运行副本。"""
-    return '录入：%s；日期：%s；用途：%s；来源：%s（原文件仍被服务读取，勿删）' % (
+    return '录入：%s；日期：%s；用途：%s；来源：%s（原文件是服务运行副本，仍被服务读取，勿删）' % (
         by, V.beijing_now(), note or '（未写）', src or '（未写）')
 
 

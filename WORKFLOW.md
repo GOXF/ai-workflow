@@ -10,9 +10,9 @@
 
 ② 接手（用户只做两件事）
 1. 发通用开场白（模板 templates/OPENING.md，填好的在服务器 local.md）+ 登录服务器 SSH（不用登 GitHub）
-2. AI 自己：先跑体检 audit.py --brief（指纹没变的老账号跳过重读，省 token）→ 读 README.md → onboarding.md → 取钥匙 → 连机器 → clone → 读 AGENTS.md、handoff/state.md
+2. AI 自己：先跑体检 audit.py --brief（指纹没变的老账号跳过重读，省 token）→ 读 README.md → onboarding.md → 取钥匙（服务器上 secret <条目名>，见 docs/vault.md；用户在密码库网页看） → 连机器 → clone → 读 AGENTS.md、handoff/state.md
 3. 互不依赖的步骤并发做（省时间）
-4. 钥匙一次登录读完、直接存进密钥存储，不过聊天（不泄露、不碰限速）
+4. 钥匙一次登录用 secret 取完、直接存进密钥存储，不过聊天（不泄露、不碰限速）；/root/keys/ 等文件是服务运行副本，只在库里取不到时读
 5. 门槛放后台跑，等结果时读文档；已知会失败的照实报，不重跑（不白耗额度）
 6. 汇报能力档、状态、未结事项 → 等需求；卡住先说卡哪，不换办法改机器（不闯祸）
 
