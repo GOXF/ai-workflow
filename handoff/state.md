@@ -1,4 +1,4 @@
-# 当前状态（2026-12-05 16:50 北京）
+# 当前状态（2026-12-05 17:30 北京）
 - 已合并 #1–#27（明细见 CHANGELOG.md）。#22 调度程序进仓库 + 开发机离线改派/提醒；#23 溢出层（排队超时临时转公开、跑完转回）；#25/#26 溢出实测修正；#24 开 PR/合并前也对指纹；#27 体检提速（--fp、GitHub 检查限时）。
 - 溢出层已实测（测试仓库，转公开→GitHub 机器跑绿→40 秒后转回私有并核对）。服务器调度在等空闲自动重启换上 #25/#26 代码（旧代码遇到同样情况只报错不转公开）。
 - 开编即报时（#36，用户 2026-12-03 16:03 北京要）：服务器服务 goxf-eta 在 PR 下写预计编完时间（北京），编完改成结果；见 CI.md。
@@ -11,6 +11,7 @@
 - 密钥文件进库、工作流改为查库（#52，合并提交 3fac54e，用户 2026-12-05 15:08 北京要求）：清单 kind ssh/file + 附件 + sqlite 取值，服务器清单 47 条全部读回一致（新增 16 条、附件 15 个 sha256 一致），只剩 4 项不录（短期 JWT、脚本、密码库自身签名私钥、Caddy 自动证书）；onboarding/WORKFLOW/OPENING 等取钥匙改为 secret <条目名>、用户网页看；私密说明钥匙路径旁写「见密码库条目」，体检 secret mdcheck 查未入库疑似值；GLOBAL-RULES 三改，新指纹 ac3923c10bcd。
 - 密码库查询改走本机 API（#54，合并提交 daef40d，用户 2026-12-05 15:41 北京批）：服务器常驻 aiw-vault-api（bw serve，只绑 127.0.0.1:8087）+ aiw-vault-api-watch.timer 每 5 分钟看门同步；secret 优先走 API、不可用自动退回 CLI（中位数：list 3.07→0.15 秒、取密码 3.08→0.17、totp 4.12→0.16、附件 4.47→0.19、new 9.58→0.41）；secret catalog 生成不含值的目录（服务器 /root/ops/vault-catalog.md，47 条）；别的电脑/沙箱用 bin/vault/vault-tunnel（bw serve 只认 Host: 127.0.0.1:8087）；onboarding 第 3 步取钥匙改为 SSH → 体检 → secret/隧道；体检查 API 与目录。库里 47 条、清单 46 条（服务器/silverbullet/login 已撤服务，条目保留）。
 - 参考资料库（#57，合并提交 e260b94，用户 2026-12-05 15:46 北京批，轻方案、后期优化）：references/items/ 一条一文件（原表 23 条全迁，15 条有 archive.org 快照），README 为说明 + bin/ref index 生成的索引，CI 跑 ref check 和 tests/test_ref.py；服务器 /usr/local/bin/ref（软链 /root/ops/bin/ref）；规则服务加 ref_search（aiw-mcp 已重启，Hark mcpcall 实测通过）；体检 4i 报快照缺失、抽查链接（每周轮换）。后期可对照 SilverBullet 做页面互链和查询。
+- 老 AI 指向（#59，合并提交 4e1e631，用户 2026-12-05 17:16 北京批，教训「纠正」）：GLOBAL-RULES 甲·一加「开工前先搜参考库」指向，新指纹 442160aecb25；AGENTS 红线：新增老 AI 也要做的步骤同 PR 在 GLOBAL-RULES 加指向；CI 工作流 oldai（bin/oldai-check.py）拦改了 WORKFLOW/onboarding 没改 GLOBAL-RULES、正文也没写「不影响老 AI」的 PR（已实测变红与豁免变绿）。
 - 下一步：各私有项目按 CI.md 把流程 runs-on 改成「私有用自建、公开用 GitHub」并在服务器私密配置登记 overflow，由各项目自己做；溢出仓库要关 issue 或令牌加 Issues 只读。
 - 定时：每天 21:00 北京汇总教训收件箱；每周一 9:00 北京体检。
 - 已定：「修主线」例外保留，修主线的 PR 不进打包；私有库转公开在 CI.md 前提全满足时算长期同意，每次事后记一条（用户 2026-12-02 12:29 北京）。
