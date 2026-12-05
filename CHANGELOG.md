@@ -4,6 +4,9 @@
 
 
 
+## 2026-12-05 北京 · state：记 #57
+- handoff/state.md：#57 参考资料库合并、服务器装 ref、ref_search 实测。
+
 ## 2026-12-05 北京 · 参考资料库：一条一文件 + ref 搜索 + MCP ref_search
 - 依据：用户 2026-12-05 15:42–15:46 北京：参考资料像书签很多，先用轻方案、后期优化。
 - references/items/*.md：原 README 各表 23 条全部迁成一条一文件（front matter：标题、链接、类型、许可、看的日期、标签、状态、快照）；README 改为说明 + bin/ref index 生成的索引表，CI 跑 ref check 与 tests/test_ref.py。bin/ref、bin/reflib.py：搜索、show、new、index、check、health；服务器装 /usr/local/bin/ref。
