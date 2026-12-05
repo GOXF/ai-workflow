@@ -50,7 +50,8 @@ flowchart TD
   UI{界面改动?} -->|是| MOCK[先出效果图，用户说开工才写]
   DO --> UI
   UI -->|否| PR
-  MOCK --> PR[一个验收单元一个草稿 PR<br/>写负责人 · 勤推送 · 更新进度与交接]
+  MOCK --> RG[关键流程跑通后固化 Playwright 脚本进 CI<br/>按 data-testid 定位 · 夹具造数据]
+  RG --> PR[一个验收单元一个草稿 PR<br/>写负责人 · 勤推送 · 更新进度与交接]
   PR --> CI[CI 门槛]
   CI --> MC{merge-check.py<br/>PR 和主线都绿?}
   MC -->|红| FIX[修] --> T{同一问题第 3 次?}
