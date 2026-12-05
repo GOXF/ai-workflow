@@ -269,6 +269,15 @@ if os.path.exists(OPS + '/vault-catalog.md'):
     except Exception as e:
         warn('密码库目录检查没跑完：%s' % type(e).__name__)
 
+# 4i 参考资料库（2026-12-05 加，依据：用户 2026-12-05 15:46 北京「每周体检：快照链接缺失、链接失效（限时、限量）给警告」）
+try:
+    sys.path.insert(0, OPS + '/bin'); import reflib
+    rw = reflib.health(max_links=8 if BRIEF else 20, timeout=4 if BRIEF else 5, budget=15 if BRIEF else 40)
+    for l in rw: warn(l[:160])
+    if not rw: ok('参考资料 %d 条：快照齐全、抽查链接都通' % len(reflib.load()))
+except Exception as e:
+    warn('参考资料体检没跑完：%s' % type(e).__name__)
+
 # 5 令牌
 if token_exp:
     exp = datetime.datetime.strptime(token_exp[:19], '%Y-%m-%d %H:%M:%S')

@@ -4,6 +4,7 @@
 两种读法，内容相同：
   1. Skills 扩展（skills/list、skills/get、resources/read）：Claude、Claude Code 等自动发现、按需加载。
   2. 普通工具 list_rules / get_rule / fingerprint：给不支持 Skills 扩展的工具（如 Hark 的 mcpcall）。
+另有只读工具 ref_search：搜参考资料库 references/items/（仓库公开内容，见 bin/reflib.py）。
 
 只发下面 RULES 里列的公开文件；不提供写入、执行命令的工具。
 依赖：fastmcp>=4.2（pip install "fastmcp>=4.2,<5"）。
@@ -89,6 +90,15 @@ def build():
     def fingerprint() -> dict:
         """各规则当前指纹，用来核对本地副本是否过期。"""
         return {n: fp(_read(rel)) for n, (rel, _) in sorted(available().items())}
+
+    @mcp.tool
+    def ref_search(query: str = '', tag: str = '', limit: int = 10) -> list[dict]:
+        """搜参考资料库（看过的项目、文章、工具）：关键词按标题/标签/摘要/正文打分排序，tag 按标签过滤，limit 最多 50。
+        开工前（尤其选型、借鉴新东西前）先搜一次。只返回仓库公开文件 references/items/ 的内容；全文看返回的 file。"""
+        sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+        import reflib
+        reflib.ITEMS = os.path.join(ROOT, 'references', 'items')
+        return reflib.search(query, tag, limit)
 
     return mcp
 

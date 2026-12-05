@@ -4,6 +4,11 @@
 
 
 
+## 2026-12-05 北京 · 参考资料库：一条一文件 + ref 搜索 + MCP ref_search
+- 依据：用户 2026-12-05 15:42–15:46 北京：参考资料像书签很多，先用轻方案、后期优化。
+- references/items/*.md：原 README 各表 23 条全部迁成一条一文件（front matter：标题、链接、类型、许可、看的日期、标签、状态、快照）；README 改为说明 + bin/ref index 生成的索引表，CI 跑 ref check 与 tests/test_ref.py。bin/ref、bin/reflib.py：搜索、show、new、index、check、health；服务器装 /usr/local/bin/ref。
+- 规则服务加只读工具 ref_search；AGENTS.md「参考项目」改新写法（取代「在 README 表里加一行」）；WORKFLOW ③2b、onboarding 第 6 步开工前先 ref 搜；体检 audit.py 4i 报快照缺失、抽查链接失效（--brief 8 条 15 秒，全量 20 条 40 秒，每周轮换）。
+
 ## 2026-12-05 北京 · state：记 #54
 - handoff/state.md：#54 合并（本机 API、目录、vault-tunnel）、前后耗时、库 47 条/清单 46 条。
 
