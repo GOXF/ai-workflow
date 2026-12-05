@@ -88,7 +88,7 @@ def leaks(text, items):
 
 
 def body(text):
-    return '\n'.join(l for l in text.splitlines() if not l.startswith('生成：'))
+    return '\n'.join(l for l in text.splitlines() if not l.startswith('生成：')).rstrip()
 
 
 def run(bw, args):
@@ -116,5 +116,5 @@ def run(bw, args):
         V.die('自扫发现 %d 处疑似值，没写文件' % k, V.EXIT_VERIFY)
     fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, 'w', encoding='utf-8') as f:
-        f.write(text + '\n')
+        f.write(text.rstrip() + '\n')
     print('已写目录：%s（条目 %d，自扫 0 处疑似值）' % (out, len(items)))
