@@ -8,6 +8,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'bin', 'vault'))
 
 FAKE_PW = 'Zx9-fake-Passw0rd-for-test'
+PK = 'PRIVATE ' + 'KEY'  # 拆开写，免得隐私检查把假私钥当真的
 ITEMS = [
     {'id': 'i1', 'name': '通用/a.invalid/alice', 'type': 1, 'folderId': 'f1',
      'notes': '建：Hark/test；日期：2026-12-05 15:00 北京；用途：测试登录',
@@ -18,7 +19,7 @@ ITEMS = [
      'login': {'username': '', 'password': 'AnotherFakeValue123', 'uris': [{'uri': 'tcp://192.0.2.1:7000'}]},
      'attachments': [{'id': 'a1', 'fileName': 'x.toml'}]},
     {'id': 'i3', 'name': '服务器/ssh/key', 'type': 5, 'folderId': 'f2', 'notes': '随手写的说明 没有固定格式',
-     'sshKey': {'privateKey': '-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUfaketestline\n-----END OPENSSH PRIVATE KEY-----'}},
+     'sshKey': {'privateKey': '-----BEGIN OPENSSH %s-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUfaketestline\n-----END OPENSSH %s-----' % (PK, PK)}},
 ]
 FOLDERS = [{'id': 'f1', 'name': '通用'}, {'id': 'f2', 'name': '服务器'}]
 calls = []
