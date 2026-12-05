@@ -4,6 +4,9 @@
 
 
 
+## 2026-12-05 北京 · state：记 #54
+- handoff/state.md：#54 合并（本机 API、目录、vault-tunnel）、前后耗时、库 47 条/清单 46 条。
+
 ## 2026-12-05 北京 · SilverBullet 改为参考项目
 - references/README.md：新增「知识库与笔记」，登记 SilverBullet（依据：用户 2026-12-05 15:49 北京要求登记为参考并从服务器撤下；服务器侧改动记在 CHANGELOG-private）。
 ## 2026-12-05 北京 · 密码库查询改走本机 API；不含值的目录；新 AI 接入即用 API
