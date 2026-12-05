@@ -63,7 +63,8 @@ secret catalog [输出.md] [--check|--scan]
 - `secret` 各子命令优先走 API；连不上或没解锁时自动退回 bw CLI，标准错误提示一次。`SECRET_NO_API=1` 强制走 CLI（排错用）。
 - 状态：`/usr/local/lib/aiw-vault/vault-api status`（JSON：在跑多久、监听地址、是否只本机、解锁状态、上次同步距今秒数）；体检 audit.py 也查这几项。
 - 别的电脑或沙箱：`bin/vault/vault-tunnel`（Linux/macOS/Windows，有 ssh 用 ssh，没有用 paramiko）：
-  - `vault-tunnel` 开隧道（等价于 `ssh -N -L 18087:127.0.0.1:8087 root@<服务器地址>`），之后调 `http://127.0.0.1:18087`；
+  - `vault-tunnel` 开隧道（等价于 `ssh -N -L 8087:127.0.0.1:8087 root@<服务器地址>`），之后调 `http://127.0.0.1:8087`；
+  - 注意：`bw serve` 只认 Host 头等于 `127.0.0.1:8087`（防 DNS 重绑定），别的值回 403。所以本地端口默认也用 8087；本地 8087 被占、改用 `--port` 别的端口时，自己调 API 要加 `-H 'Host: 127.0.0.1:8087'`（vault-tunnel 自带的 check/get 已处理）。
   - `vault-tunnel check` 只看解锁状态和上次同步；`vault-tunnel get <条目名> [password|username|totp|uri]` 取一个值到标准输出（管道给程序或存变量，别打进聊天和日志）。
 - 常用端点（响应都是 `{"success":…, "data":…}`；值只给要用的程序，不打印）：
   - `GET /status`（status、lastSync）· `POST /sync`

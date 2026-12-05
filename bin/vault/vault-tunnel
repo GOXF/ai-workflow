@@ -2,20 +2,21 @@
 """vault-tunnel —— 在别的电脑或沙箱上用服务器的密码库 API（跨平台：Linux / macOS / Windows）。
 
 服务器上的 API（aiw-vault-api）只绑 127.0.0.1:8087，不对公网开放；这里用 SSH 端口转发把它接到本机：
-  vault-tunnel                 打开隧道并保持（Ctrl+C 关），之后调 http://127.0.0.1:18087
+  vault-tunnel                 打开隧道并保持（Ctrl+C 关），之后调 http://127.0.0.1:8087
   vault-tunnel check           打开隧道 → GET /status → 只打印解锁状态、上次同步多久前 → 关隧道
   vault-tunnel get <条目名> [password|username|totp|uri]   打开隧道取一个值写到标准输出 → 关隧道
                                （值别打进聊天和日志：管道给要用的程序，或 $(...) 存变量）
 选项：--host 服务器地址（默认读环境变量 AIW_SRV，或 ~/.aiw/srv-host、/workspace/.ssh/srv-host）
       --key 私钥路径（默认 AIW_SSH_KEY 或 ~/.ssh/id_ed25519、/workspace/.ssh/shared-ssh-ed25519）
-      --port 本地端口（默认 18087）  --remote-port 服务器端口（默认 8087）  --user SSH 用户（默认 root）
-有系统 ssh 就用 `ssh -N -L`（等价于手敲 ssh -L 18087:127.0.0.1:8087 root@服务器）；没有时用 paramiko。
+      --port 本地端口（默认 8087）  --remote-port 服务器端口（默认 8087）  --user SSH 用户（默认 root）
+有系统 ssh 就用 `ssh -N -L`（等价于手敲 ssh -L 8087:127.0.0.1:8087 root@服务器）；没有时用 paramiko。
 依据：用户 2026-12-05 15:41 北京批「工作流里 AI 查密码一律走 API，新 AI 一开始就能拿到 API 访问」。
 """
 import json, os, select, shutil, socket, subprocess, sys, threading, time
 import urllib.parse, urllib.request
 
 HOME = os.path.expanduser('~')
+RPORT = 8087
 
 
 def opt(args, name, default):
@@ -75,7 +76,15 @@ def open_paramiko(host, user, key, lport, rport):
         c.load_host_keys(kh)
     c.set_missing_host_key_policy(paramiko.RejectPolicy())
     pkey = paramiko.Ed25519Key.from_private_key_file(key) if key else None
-    c.connect(host, 22, user, pkey=pkey, timeout=15, look_for_keys=not key, allow_agent=not key)
+    for n in (1, 2):  # 服务器防爆破：同一 IP 30 秒内连接超过 6 次会拒连，等 30 秒重试一次
+        try:
+            c.connect(host, 22, user, pkey=pkey, timeout=15, look_for_keys=not key, allow_agent=not key)
+            break
+        except (OSError, paramiko.ssh_exception.NoValidConnectionsError) as e:
+            if n == 2:
+                sys.exit('vault-tunnel：SSH 连不上（%s）' % type(e).__name__)
+            print('vault-tunnel：22 端口拒连，30 秒后重试一次', file=sys.stderr)
+            time.sleep(30)
     tr = c.get_transport()
     srv = socket.socket()
     srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -105,7 +114,9 @@ def open_paramiko(host, user, key, lport, rport):
 
 
 def api(lport, method, path, timeout=30):
-    rq = urllib.request.Request('http://127.0.0.1:%d%s' % (lport, path), method=method)
+    # bw serve 只认 Host 等于它自己监听的地址（防 DNS 重绑定），经隧道要把 Host 写成服务器端口
+    rq = urllib.request.Request('http://127.0.0.1:%d%s' % (lport, path), method=method,
+                                headers={'Host': '127.0.0.1:%d' % RPORT})
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # 本机隧道不走代理
     with opener.open(rq, timeout=timeout) as r:
         return json.loads(r.read() or b'{}').get('data') or {}
@@ -136,7 +147,9 @@ def main():
     user = opt(args, '--user', 'root')
     key = opt(args, '--key', None) or os.environ.get('AIW_SSH_KEY') or first_file(
         os.path.join(HOME, '.ssh', 'id_ed25519'), '/workspace/.ssh/shared-ssh-ed25519')
-    lport, rport = int(opt(args, '--port', '18087')), int(opt(args, '--remote-port', '8087'))
+    global RPORT
+    lport, rport = int(opt(args, '--port', '8087')), int(opt(args, '--remote-port', '8087'))
+    RPORT = rport
     close = (open_ssh if shutil.which('ssh') else open_paramiko)(host, user, key, lport, rport)
     try:
         if not args:
