@@ -1,0 +1,21 @@
+# 常驻预算与引用检查（bin/rules-check.py）的白名单：内部辅助脚本，不需要在入口文件
+# （GLOBAL-RULES、AGENTS、onboarding、WORKFLOW）点名。一行一个路径，# 后写为什么。
+# 给 AI 直接用的脚本不进这里，在入口文件写一句它干什么。2026-12-05 建（用户 2026-12-05 21:37 北京，借鉴 Harness²）。
+bin/changelog-check.py        # 只在 CI「修改记录检查」里跑
+bin/privacy-check.py          # 只在 CI「隐私检查」里跑
+bin/reflib.py                 # bin/ref 的库，AI 用 ref 命令
+bin/ci/dispatch.py            # 服务器服务（调度），说明在 CI.md
+bin/ci/eta.py                 # 服务器服务 goxf-eta，说明在 CI.md「开编即报时」
+bin/ci/overflow.py            # 服务器服务（溢出层），说明在 CI.md
+bin/ci/stuck.py               # 服务器定时（排队卡住），说明在 CI.md
+bin/vault/secret_catalog.py   # secret 命令的子模块（secret catalog）
+bin/vault/secret_files.py     # secret 命令的子模块（附件）
+bin/vault/secret_manifest.py  # secret 命令的子模块（secret manifest）
+bin/vault/secret_mdcheck.py   # secret 命令的子模块（secret mdcheck）
+bin/vault/secret_write.py     # secret 命令的子模块（secret new/rotate）
+bin/vault/vault_api.py        # 本机 API 客户端，secret 内部调用
+bin/vault/vault_api_serve.py  # systemd 服务 aiw-vault-api 的入口，说明在 docs/vault.md
+bin/vault/vaultlib.py         # secret 的公共库
+bin/bridge/server/setup.sh    # 新手建桥脚本，入口在 docs/bridge.md（按需读，由 onboarding 本地通道一步引到）
+bin/bridge/windows/install.ps1   # 同上
+bin/bridge/windows/uninstall.ps1 # 同上
