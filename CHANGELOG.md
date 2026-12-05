@@ -4,6 +4,11 @@
 
 
 
+## 2026-12-05 北京 · 服务器密钥录进密码库：secret import / manifest，体检比对
+- 用户 2026-12-05 14:36 北京要求：检查组织集合可用、把服务器上所有密码/令牌/密钥录进密码库、工作流需要改就改。
+- bin/vault/：新增 secret import（值走标准输入，服务名配 --uri）、secret manifest import|check（按私密清单批量录入 / 比对，退出码 8）、secret_manifest.py 取值写法（raw/line/env/toml/json 含 [tag=]/bearer/docker-env/split）；条目名中间段允许服务名，按服务名取值。
+- bin/audit.py：有清单时比对库与服务器文件，/root/keys 下没登记的文件报警告。GLOBAL-RULES 三「安全」第一条加：服务器新增/更换密钥同时录进库、原文件是运行副本不删、取值优先 secret。docs/vault.md 写用法；tests/test_vault.py 加取值测试。
+
 ## 2026-12-05 北京 · 界面回归固化 + 证据包（借鉴 Trace+Skills+MCP 文章）
 - 用户 2026-12-05 14:25 北京回「可以」；来源公众号文章《别瞎猜Bug在哪了！Trace+Skills+MCP全流程实战》https://mp.weixin.qq.com/s/HY2uVLOj8Bf2TDynVTrtcw 。WORKFLOW ③10 + skills.md 二.4：探索后固化 Playwright 脚本进 CI、data-testid 定位、夹具造数据、不稳定交互人工测；GLOBAL-RULES 五「说完成要有凭据」原条加证据包（请求、响应、截图或 trace）；references 记文章与没借鉴项；docs/diagrams.md 第 3 图加回归脚本节点。
 

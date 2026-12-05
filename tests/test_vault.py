@@ -4,6 +4,7 @@ import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'bin', 'vault'))
 import vaultlib as V  # noqa: E402
 from secret_write import gen_password  # noqa: E402
+from secret_manifest import apply_get, GetError  # noqa: E402
 
 
 def item(name, user='', uri=''):
@@ -15,6 +16,7 @@ ITEMS = [
     item('通用/test.invalid/bob@x.invalid', 'bob@x.invalid', 'https://test.invalid'),
     item('老条目 GitHub', 'someone', 'https://github.com/login'),
     item('项目甲/only.invalid/carol', 'carol', 'https://only.invalid'),
+    item('服务器/frps/token', 'token', '192.0.2.1:7000'),
 ]
 fails = 0
 
@@ -58,6 +60,25 @@ try:
 except V.VaultError as e:
     check(e.code == V.EXIT_USAGE, '--len 太短报用法错误')
 check('密码' not in V.describe(ITEMS[0]) and V.describe(ITEMS[2]).count('|') == 2, 'describe 只给名字/账号/主机')
+
+# 服务名条目（录服务器密钥用）与清单取值
+check(V.parse_name('服务器/frps/token') == ('服务器', 'frps', 'token'), 'parse_name 认服务名')
+it, c = V.resolve(ITEMS, 'frps', 'token')
+check(it is not None and it['name'] == '服务器/frps/token', '服务名 + --user 精确取')
+check(V.resolve(ITEMS, 'frps')[0] is not None, '服务名只有一个条目时直接取')
+T = 'A=1\n# B=x\nB = "bee"\nauth.token = "tok"\n'
+check(apply_get('env:B', '', T) == 'bee' and apply_get('toml:auth.token', '', T) == 'tok', '取值 env/toml，跳过注释')
+check(apply_get('line:2', '', 'h:1\nuser\npw\n') == 'user', '取值 line:N')
+check(apply_get('json:/in[1]/users[0]/pw', '', '{"in":[{},{"users":[{"pw":"p1"}]}]}') == 'p1', '取值 json 路径')
+check(apply_get('json:/in[tag=b]/pw', '', '{"in":[{"tag":"a","pw":1},{"tag":"b","pw":"p2"}]}') == 'p2', '取值 json 按 [tag=] 挑')
+check(apply_get('bearer:2', '', 'a "Bearer x1"\nb Bearer x2\n') == 'x2', '取值 bearer:N')
+check(apply_get('env:U|split:::1', '', 'U=me:p:w\n') == 'p:w', '取值串联 split 只切第一个分隔符')
+for bad, txt in (('env:NONE', 'A=1'), ('line:9', 'a'), ('json:/x', '{}'), ('nope:1', 'a')):
+    try:
+        apply_get(bad, '', txt)
+        check(False, '取不到要报错：' + bad)
+    except GetError as e:
+        check(True, '取不到报错：' + bad)
 
 print('vault 离线测试：%s' % ('失败 %d 项' % fails if fails else '全部通过'))
 sys.exit(1 if fails else 0)
