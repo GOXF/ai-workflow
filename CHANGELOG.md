@@ -4,6 +4,9 @@
 
 
 
+## 2026-12-05 北京 · state：记 #50 密码库录入
+- handoff/state.md：#50 合并、组织集合可用、私钥类待用户定。
+
 ## 2026-12-05 北京 · 服务器密钥录进密码库：secret import / manifest，体检比对
 - 用户 2026-12-05 14:36 北京要求：检查组织集合可用、把服务器上所有密码/令牌/密钥录进密码库、工作流需要改就改。
 - bin/vault/：新增 secret import（值走标准输入，服务名配 --uri）、secret manifest import|check（按私密清单批量录入 / 比对，退出码 8）、secret_manifest.py 取值写法（raw/line/env/toml/json 含 [tag=]/bearer/docker-env/split）；条目名中间段允许服务名，按服务名取值。
