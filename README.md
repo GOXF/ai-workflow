@@ -39,7 +39,7 @@ flowchart LR
 | [docs/diagrams.md](docs/diagrams.md) | 全部流程图 | 想看全貌时 |
 | [references/](references/README.md) | 参考过的项目和借鉴了什么 | 想找更好的做法时 |
 | [templates/](templates/) | 新项目骨架、开场白模板、回复模板（reply.md） | 新建项目时；给用户回复时 |
-| [bin/](bin/) | 体检 audit.py、合并前查绿 merge-check.py、项目列表 list-projects.py、认领 claim.py | 接手、开工、合并、每周 |
+| [bin/](bin/) | 体检 audit.py、合并前查绿 merge-check.py、项目列表 list-projects.py、认领 claim.py、参考资料搜索 ref | 接手、开工、合并、每周 |
 
 ## 公开与私密怎么分
 

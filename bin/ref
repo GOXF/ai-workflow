@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""参考资料库搜索（references/items/*.md）。服务器装成 /usr/local/bin/ref（软链到 /root/ops/bin/ref）。
+
+  ref <关键词…>             按标题/标签/摘要/正文打分排序（--tag 再按标签过滤，--json 输出 JSON，-n 条数）
+  ref --tag <标签>          列出带这个标签的条目
+  ref show <短名>           看全文
+  ref new <短名> [--title 标题] [--url 链接] [--type 项目|文章|工具] [--tags a,b] [--no-snapshot]
+                           生成模板（看的日期=今天北京；默认问 archive.org 取快照，取不到留空），再改正文、跑 ref index
+  ref index                 重新生成 references/README.md 的索引表
+  ref check                 校验必填字段、取值、索引与文件一致（CI 跑；不通过退出码 1）
+  ref health [--max N]      体检：快照缺失、链接失效（限 N 条，默认 20；总共约 40 秒内）
+  ref tags                  列出所有标签和条数
+环境变量 AIW_ROOT 指定仓库目录，默认本脚本上一级（软链会解析到真实位置）。
+"""
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import reflib as R  # noqa: E402
+
+
+def opt(a, name, default=None):
+    if name in a:
+        i = a.index(name)
+        if i + 1 < len(a):
+            v = a[i + 1]; del a[i:i + 2]; return v
+        del a[i]
+    return default
+
+
+def flag(a, name):
+    if name in a:
+        a.remove(name); return True
+    return False
+
+
+def show_hits(hits, as_json):
+    if as_json:
+        print(json.dumps(hits, ensure_ascii=False, indent=1)); return 0
+    if not hits:
+        print('没找到。试试换个词，或 ref tags 看有哪些标签。'); return 1
+    for h in hits:
+        print('%-28s [%s·%s] %s  (%s)' % (h['slug'], h['type'], h['status'], h['title'], h['seen']))
+        print('    %s' % h['url'])
+        if h['summary']:
+            print('    %s' % h['summary'][:160])
+        if h['tags']:
+            print('    标签：%s' % '、'.join(h['tags']))
+    return 0
+
+
+def cmd_show(a):
+    if not a:
+        print('用法：ref show <短名>'); return 2
+    p = os.path.join(R.ITEMS, a[0] + '.md')
+    if not os.path.isfile(p):
+        hits = R.search(a[0], limit=5)
+        print('没有短名 %s。%s' % (a[0], ('相近的：' + '、'.join(h['slug'] for h in hits)) if hits else '')); return 1
+    print(open(p, encoding='utf-8').read().rstrip()); return 0
+
+
+def cmd_new(a):
+    title, url = opt(a, '--title', ''), opt(a, '--url', '')
+    typ, tags = opt(a, '--type', '项目'), opt(a, '--tags', '')
+    nosnap = flag(a, '--no-snapshot')
+    if not a:
+        print('用法：ref new <短名> [--title 标题] [--url 链接] [--type 项目|文章|工具] [--tags a,b]'); return 2
+    slug = a[0]
+    if not R.SLUG.match(slug):
+        print('短名只能小写字母、数字、连字符，如 teamai-cli'); return 2
+    if typ not in R.TYPES:
+        print('--type 只能是 %s' % '/'.join(R.TYPES)); return 2
+    p = os.path.join(R.ITEMS, slug + '.md')
+    if os.path.exists(p):
+        print('已有 %s，用 ref show %s 看；同一资料不另建一条' % (p, slug)); return 1
+    same = [it['slug'] for it in R.load() if url and it['url'].rstrip('/') == url.rstrip('/')]
+    if same:
+        print('这个链接已登记在 %s，改那一条' % same[0]); return 1
+    text = R.template(slug, title, url, typ, tags)
+    if url and not nosnap:
+        snap = R.snapshot_url(url)
+        if snap:
+            text = text.replace('snapshot: \n', 'snapshot: %s\n' % snap)
+    os.makedirs(R.ITEMS, exist_ok=True)
+    with open(p, 'w', encoding='utf-8') as f:
+        f.write(text)
+    print('已生成 %s。改好摘要/借鉴了/没借鉴三节、状态和许可后，跑 ref index、ref check，同一个 PR 提交。' % p)
+    return 0
+
+
+def main(a):
+    a = list(a)
+    if not a or a[0] in ('-h', '--help', 'help'):
+        print(__doc__.strip()); return 0
+    if a[0] == 'show':
+        return cmd_show(a[1:])
+    if a[0] == 'new':
+        return cmd_new(a[1:])
+    if a[0] == 'index':
+        R.write_index(); print('已更新 references/README.md 索引（%d 条）' % len(R.load())); return 0
+    if a[0] == 'check':
+        probs = R.check()
+        for p in probs:
+            print('✖ ' + p)
+        print('参考资料检查：%s' % ('发现 %d 处' % len(probs) if probs else '通过（%d 条）' % len(R.load())))
+        return 1 if probs else 0
+    if a[0] == 'health':
+        n = int(opt(a, '--max', '20'))
+        ws = R.health(max_links=n)
+        for w in ws:
+            print('⚠ ' + w)
+        if not ws:
+            print('✔ 参考资料快照齐全、抽查链接都通')
+        return 0
+    if a[0] == 'tags':
+        cnt = {}
+        for it in R.load():
+            for t in it['tags']:
+                cnt[t] = cnt.get(t, 0) + 1
+        for t, n in sorted(cnt.items(), key=lambda x: (-x[1], x[0])):
+            print('%3d  %s' % (n, t))
+        return 0
+    tag = opt(a, '--tag', '')
+    limit = int(opt(a, '-n', '10'))
+    as_json = flag(a, '--json')
+    if not a and not tag:
+        print('用法：ref <关键词> 或 ref --tag <标签>；ref -h 看全部'); return 2
+    return show_hits(R.search(' '.join(a), tag, limit), as_json)
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

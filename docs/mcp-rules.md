@@ -4,6 +4,7 @@ bin/mcp-rules.py 把本仓库的工作流规则以只读 MCP 服务发布，内�
 
 ## 发布哪些
 global-rules、onboarding、workflow、standard、skills-guide、lessons、reply-template（对照表在脚本 RULES 里）。只有公开文件，没有写入或执行命令的工具。
+另有只读工具 ref_search(query, tag, limit)：搜参考资料库 references/items/（同 `ref` 命令，打分逻辑在 bin/reflib.py），只返回仓库公开内容；全文按返回的 file 去仓库看（2026-12-05 加）。新增工具要重启 aiw-mcp 才生效（pull 只更新文件内容）。
 
 ## 两种读法
 - Skills 扩展（协议 2026-07-28 及以后）：Claude、Claude Code（v2.1.331 起）、VS Code Copilot 等自动发现，按需加载，技能名形如 `aiw:global-rules`。
