@@ -1,21 +1,44 @@
 #!/usr/bin/env python3
 # srv '<命令>' [超时秒，默认 120]：用公共私钥 SSH 到服务器跑命令（沙箱无 ssh 客户端，用 paramiko）
 # 校验主机指纹（/workspace/.ssh/known_hosts），命令超时自动断开，退出码 124 表示超时
+# 拒连：等 30 秒重试一次；再拒退出码 75，3 分钟内本机 srv 不再去连（连续重试会延长防爆破封禁）
+# 长命令：srv --bg <名字> '<命令>' 在服务器 nohup 后台跑（同名还在跑就拒绝），srv --poll <名字> 看状态和输出末尾
 import sys, socket; sys.path.insert(0, '/workspace/work/pylib')
 import paramiko
 KH = '/workspace/.ssh/known_hosts'
 k = paramiko.Ed25519Key.from_private_key_file('/workspace/.ssh/shared-ssh-ed25519')
 c = paramiko.SSHClient(); c.load_host_keys(KH); c.set_missing_host_key_policy(paramiko.RejectPolicy())
 HOST = open('/workspace/.ssh/srv-host').read().strip()  # 服务器地址见 local.md，首次接入写进这个文件
-import time
+import time, os, re, base64
+LOCK = '/workspace/.ssh/srv-refused'  # 上次「两次都拒连」的时间
+COOL = 180
+if os.path.exists(LOCK) and time.time() - os.path.getmtime(LOCK) < COOL:
+    left = int(COOL - (time.time() - os.path.getmtime(LOCK)))
+    sys.stderr.write(f'srv: 刚被拒连过，{left} 秒后再试（这期间别连，重试会延长封禁）\n'); sys.exit(75)
 for i in (1, 2):  # 同一分钟内连开多个连接，服务器会拒连 20–40 秒（防爆破限速）：等 30 秒重试一次
     try:
         c.connect(HOST, 22, 'root', pkey=k, timeout=15, look_for_keys=False, allow_agent=False); break
-    except (ConnectionRefusedError, paramiko.ssh_exception.NoValidConnectionsError) as ex:
-        if i == 2: raise
+    except (ConnectionRefusedError, paramiko.ssh_exception.NoValidConnectionsError):
+        if i == 2:
+            open(LOCK, 'w').close()
+            sys.stderr.write('srv: 又被拒连，等 3 分钟再试；平时把多条命令并进一次 srv\n'); sys.exit(75)
         sys.stderr.write('srv: 22 端口拒连，30 秒后重试一次\n'); time.sleep(30)
-cmd = sys.argv[1] if len(sys.argv) > 1 else sys.stdin.read()
-to = float(sys.argv[2]) if len(sys.argv) > 2 else 120
+if os.path.exists(LOCK): os.remove(LOCK)
+a = sys.argv[1:]
+if a[:1] == ['--bg'] and len(a) >= 3 and re.fullmatch(r'[\w-]+', a[1]):
+    d, n = '/tmp/srv-bg', a[1]; b = base64.b64encode(a[2].encode()).decode()
+    cmd = (f'mkdir -p {d}; if [ -f {d}/{n}.pid ] && kill -0 $(cat {d}/{n}.pid) 2>/dev/null; then '
+           f'echo "srv-bg: {n} 还在跑（pid $(cat {d}/{n}.pid)），先 srv --poll {n}"; exit 3; fi; '
+           f'echo {b} | base64 -d > {d}/{n}.sh; '
+           f'nohup sh -c \'sh {d}/{n}.sh > {d}/{n}.log 2>&1; echo "[srv-bg 退出码 $?]" >> {d}/{n}.log\' >/dev/null 2>&1 & '
+           f'echo $! > {d}/{n}.pid; echo "srv-bg: {n} 已在后台跑（pid $!），用 srv --poll {n} 看"')
+    a = [cmd]
+elif a[:1] == ['--poll'] and len(a) >= 2 and re.fullmatch(r'[\w-]+', a[1]):
+    d, n = '/tmp/srv-bg', a[1]
+    a = [f'if [ -f {d}/{n}.pid ] && kill -0 $(cat {d}/{n}.pid) 2>/dev/null; then echo "srv-bg: {n} 还在跑"; '
+         f'else echo "srv-bg: {n} 已结束"; fi; tail -n 20 {d}/{n}.log 2>/dev/null | cut -c1-300']
+cmd = a[0] if a else sys.stdin.read()
+to = float(a[1]) if len(a) > 1 else 120
 _, o, e = c.exec_command(cmd, timeout=to)
 try:
     out = o.read(); err = e.read(); rc = o.channel.recv_exit_status()

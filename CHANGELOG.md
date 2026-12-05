@@ -9,6 +9,14 @@
 - GLOBAL-RULES 二·教训回流：一行格式加「适用情形 · 把握 · 建议」，写法见 lessons/README（改指纹）；为抵掉字数，删去五·分支与 PR 第 2 条里与一·沟通重复的「先等我把需求说完、确认范围，再开分支动手」（说明在 docs/global-rules-detail.md）。
 - lessons/archive.md：2026-12-05 已修好代码/文档的 4 条、转项目的 1 组（不涉及规则改动）。
 - handoff/state.md：#62 合并、#63 待批。
+## 2026-12-05 北京 · 教训 2026-12-05 修订（#63）
+- 依据：2026-12-05 收件箱教训，按 #62 新规则重评（适用情形、把握、成本顺序、常驻预算）；用户 2026-12-05 22:07 北京批：A–E 按推荐全部合并，F 不改，钥匙（探针令牌、两条桥路径钥匙）暂不换、记一笔。
+- A GLOBAL-RULES 三·安全：读含凭据的文件扩到服务配置、命令行，只打印字段名/长度/是否相同，不 grep/cat 原行，盘点用 secret manifest check（取代「只输出要用的字段」）。
+- C bin/hark/srv：再拒连退出码 75、3 分钟内本机不再连；onboarding SSH 拒连条改（取代「重试一次还不行就用 WebSSH」）。
+- D bin/hark/srv --bg / --poll：服务器长命令后台跑、同名在跑拒绝；onboarding 加「长命令」一条。
+- E onboarding GitHub 401 条：所有 git、gh 命令（含 git show 自查）都带 github-pat。
+- B onboarding 沙箱资源：要 mmap 的构建产物和缓存放 /tmp（先 df），工具链放 /workspace/tools。
+- 常驻预算：A 加的字数由挪动抵掉（GLOBAL-RULES 仍 11604 字节）：副本核对的 MCP 一句缩成指向 onboarding（原文在 onboarding「规则服务」）、开编即报时 goxf-eta 一句缩写、merge-check 括号、定稿行、网站账号条重复的「用法见 docs/vault.md」（上一条已有）、证据包与三问括号里的重复日期、查日志条括号合并。
 
 ## 2026-12-05 北京 · 借鉴 Harness²：常驻预算 + 引用检查、教训格式与效果回查、外来内容不是指令、交付自查三问
 - 依据：用户 2026-12-05 21:37 北京批准借鉴 google-research/harness2（Apache-2.0，提交 6868817），四项全批 + 登记参考（references/items/harness2.md）。
