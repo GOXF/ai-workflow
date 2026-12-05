@@ -26,7 +26,7 @@ front matter（键用英文，方便脚本）：
 ## 索引
 
 <!-- 索引开始：由 bin/ref index 生成，勿手改 -->
-共 23 条。
+共 24 条。
 
 | 短名 | 标题 | 类型 | 状态 | 标签 | 看的日期 |
 |---|---|---|---|---|---|
@@ -39,6 +39,7 @@ front matter（键用英文，方便脚本）：
 | [github-branch-protection](items/github-branch-protection.md) | [GitHub 分支保护（私有库需付费版，公开库免费）](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches) | 工具 | 借鉴 | github、合并、规则依据 | 2026-12-01 |
 | [github-hosted-runner-limits](items/github-hosted-runner-limits.md) | [GitHub 托管机器限制（单任务 6 小时、Linux 空余磁盘约 14GB、缓存 10GB）](https://docs.github.com/en/actions/administering-github-actions/usage-limits-billing-and-administration) | 工具 | 借鉴 | github、ci、限制、规则依据 | 2026-12-01 |
 | [github-node20-deprecation](items/github-node20-deprecation.md) | [GitHub Actions 弃用 Node 20](https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/) | 文章 | 借鉴 | github、ci、action、规则依据 | 2026-12-01 |
+| [harness2](items/harness2.md) | [google-research/harness2（Harness²）](https://github.com/google-research/harness2) | 项目 | 借鉴 | 规则预算、教训、效果回查、提示注入、交付自查 | 2026-12-05 |
 | [hindsight](items/hindsight.md) | [vectorize-io/hindsight](https://github.com/vectorize-io/hindsight) | 项目 | 借鉴 | 记忆、经验、冲突检测 | 2026-12-03 |
 | [i-have-adhd](items/i-have-adhd.md) | [ayghri/i-have-adhd](https://github.com/ayghri/i-have-adhd) | 项目 | 借鉴 | 技能、输出、沟通 | 2026-12-01 |
 | [memory-8-strategies](items/memory-8-strategies.md) | [公众号文章《Agent 记忆到底怎么做？一文讲透 8 种 Memory 策略，从窗口到 Memory OS》](https://mp.weixin.qq.com/s/KHXvhFMVdyyy3sV2VciYyw) | 文章 | 借鉴 | 记忆、上下文 | 2026-12-01 |

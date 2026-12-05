@@ -80,6 +80,14 @@ if os.path.exists(lessons):
     (warn if n else ok)('教训本待处理 %d 条' % n)
     extra = [l for l in open(lessons) if l.strip() and not l.startswith('- [') and not l.startswith('#') and '规则见仓库' not in l]
     if extra: warn('LESSONS.md 里有 %d 行不是条目（规则只能写在仓库 lessons/README.md）' % len(extra))
+# 教训效果回查（2026-12-05 加，依据：用户 2026-12-05 21:37 北京，借鉴 Harness²）：已升格的规则之后有没有同类再现
+try:
+    sys.path.insert(0, OPS + '/bin'); import lesson_effect
+    ls = lesson_effect.report(lesson_effect.main([]))
+    (warn if len(ls) > 1 else ok)(ls[0])
+    for l in ls[1:9]: warn(l[:160])
+except Exception as e:
+    warn('教训效果回查没跑完：%s' % type(e).__name__)
 for f in glob.glob(OPS + '/projects/*.md'):
     rl = [l for l in open(f) if l.startswith('由负责本项目的 AI 处理')]
     if rl: warn('%s 夹了规则文字（应改成「规则见仓库 WORKFLOW.md」）' % os.path.basename(f))
