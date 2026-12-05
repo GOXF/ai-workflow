@@ -15,6 +15,7 @@ SYNC_EVERY = 300  # 秒；普通读取最多 5 分钟同步一次，写入前后
 
 # 退出码：调用方据此判断
 EXIT_USAGE, EXIT_NOTFOUND, EXIT_AMBIGUOUS, EXIT_EXISTS, EXIT_NOPLACE, EXIT_VERIFY, EXIT_BW = 1, 2, 3, 4, 5, 6, 7
+EXIT_DRIFT = 8  # manifest check：有条目库里没有或与文件不一致
 
 
 class VaultError(Exception):
@@ -39,9 +40,10 @@ def make_name(project, site, account):
 
 
 def parse_name(name):
-    """「项目/网站/账号」→ (项目, 网站, 账号)；不符合规则的老条目返回 None。"""
+    """「项目/网站或服务/账号」→ (项目, 网站, 账号)；不符合规则的老条目返回 None。
+    中间段是域名（example.com）或服务名（frps，录服务器密钥用，2026-12-05 加）。"""
     parts = (name or '').split('/', 2)
-    if len(parts) == 3 and all(parts) and '.' in parts[1]:
+    if len(parts) == 3 and all(p.strip() for p in parts) and ' ' not in parts[1]:
         return parts[0], parts[1].lower(), parts[2]
     return None
 
@@ -83,8 +85,8 @@ def resolve(items, key, user=None):
         filt([i for i in items if (i.get('name') or '').lower() == key.lower()])
     if exact:
         return (exact[0], []) if len(exact) == 1 else (None, exact)
-    site = norm_site(key)
-    if '.' in site:
+    site = norm_site(key) if ('://' in key or '/' not in key) else ''
+    if site:
         m = filt([i for i in items if site in item_hosts(i)])
         if m:
             return (m[0], []) if len(m) == 1 else (None, m)

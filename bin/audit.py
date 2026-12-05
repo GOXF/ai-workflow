@@ -212,6 +212,27 @@ if os.path.exists(MCP_KEY):
     except Exception as e:
         bad('规则服务读不到：%s（systemctl status aiw-mcp；回滚见私密说明）' % str(e)[:80])
 
+# 4e 密码库：服务器密钥文件与库里是否都有、是否一致（清单在才查；只报条目名和状态，不碰值）
+MANIFEST = OPS + '/projects/vault-manifest.json'
+if os.path.exists(MANIFEST):
+    try:
+        r = subprocess.run(['/usr/local/bin/secret', 'manifest', 'check', MANIFEST],
+                           capture_output=True, text=True, timeout=120)
+        vrows = [l for l in r.stdout.splitlines() if l and not l.startswith(('不录', '合计'))]
+        drift = [l for l in vrows if not l.startswith('一致')]
+        for l in drift[:8]: warn('密码库：' + l[:100])
+        if r.returncode not in (0, 8): warn('密码库体检出错：%s' % (r.stderr.strip()[:80]))
+        elif not drift: ok('密码库：清单 %d 条与服务器文件一致' % len(vrows))
+        m = json.load(open(MANIFEST))
+        covered = {e.get('src') for e in m.get('entries', [])} | {x.get('src') for x in m.get('skip', [])}
+        for root, _, files in os.walk('/root/keys'):
+            for f in files:
+                p = os.path.join(root, f)
+                if '.bak' in f or f.endswith('.pub') or f == 'README.txt' or p in covered: continue
+                warn('钥匙 %s 没录进密码库清单，也没写不录原因（vault-manifest.json）' % p)
+    except Exception as e:
+        warn('密码库体检没跑完：%s' % type(e).__name__)
+
 # 5 令牌
 if token_exp:
     exp = datetime.datetime.strptime(token_exp[:19], '%Y-%m-%d %H:%M:%S')
