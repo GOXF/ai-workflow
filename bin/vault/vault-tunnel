@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""vault-tunnel —— 在别的电脑或沙箱上用服务器的密码库 API（跨平台：Linux / macOS / Windows）。
+
+服务器上的 API（aiw-vault-api）只绑 127.0.0.1:8087，不对公网开放；这里用 SSH 端口转发把它接到本机：
+  vault-tunnel                 打开隧道并保持（Ctrl+C 关），之后调 http://127.0.0.1:8087
+  vault-tunnel check           打开隧道 → GET /status → 只打印解锁状态、上次同步多久前 → 关隧道
+  vault-tunnel get <条目名> [password|username|totp|uri]   打开隧道取一个值写到标准输出 → 关隧道
+                               （值别打进聊天和日志：管道给要用的程序，或 $(...) 存变量）
+选项：--host 服务器地址（默认读环境变量 AIW_SRV，或 ~/.aiw/srv-host、/workspace/.ssh/srv-host）
+      --key 私钥路径（默认 AIW_SSH_KEY 或 ~/.ssh/id_ed25519、/workspace/.ssh/shared-ssh-ed25519）
+      --port 本地端口（默认 8087）  --remote-port 服务器端口（默认 8087）  --user SSH 用户（默认 root）
+有系统 ssh 就用 `ssh -N -L`（等价于手敲 ssh -L 8087:127.0.0.1:8087 root@服务器）；没有时用 paramiko。
+依据：用户 2026-12-05 15:41 北京批「工作流里 AI 查密码一律走 API，新 AI 一开始就能拿到 API 访问」。
+"""
+import json, os, select, shutil, socket, subprocess, sys, threading, time
+import urllib.parse, urllib.request
+
+HOME = os.path.expanduser('~')
+RPORT = 8087
+
+
+def opt(args, name, default):
+    if name in args:
+        k = args.index(name)
+        val = args[k + 1]
+        del args[k:k + 2]
+        return val
+    return default
+
+
+def first_file(*paths):
+    for p in paths:
+        if p and os.path.isfile(p):
+            return p
+    return None
+
+
+def read_host():
+    if os.environ.get('AIW_SRV'):
+        return os.environ['AIW_SRV'].strip()
+    p = first_file(os.path.join(HOME, '.aiw', 'srv-host'), '/workspace/.ssh/srv-host')
+    if p:
+        return open(p).read().strip()
+    sys.exit('vault-tunnel：不知道服务器地址（--host 或环境变量 AIW_SRV，地址见 onboarding 开场白）')
+
+
+def wait_port(port, secs=20):
+    end = time.time() + secs
+    while time.time() < end:
+        try:
+            socket.create_connection(('127.0.0.1', port), timeout=1).close()
+            return True
+        except OSError:
+            time.sleep(0.3)
+    return False
+
+
+def open_ssh(host, user, key, lport, rport):
+    cmd = ['ssh', '-N', '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=30',
+           '-L', '%d:127.0.0.1:%d' % (lport, rport)]
+    if key:
+        cmd += ['-i', key]
+    p = subprocess.Popen(cmd + ['%s@%s' % (user, host)])
+    if not wait_port(lport):
+        p.terminate()
+        sys.exit('vault-tunnel：隧道没打开（ssh 退出码 %s）' % p.poll())
+    return p.terminate
+
+
+def open_paramiko(host, user, key, lport, rport):
+    sys.path.insert(0, '/workspace/work/pylib')  # Hark 沙箱装 paramiko 的位置
+    import paramiko
+    c = paramiko.SSHClient()
+    kh = first_file('/workspace/.ssh/known_hosts', os.path.join(HOME, '.ssh', 'known_hosts'))
+    if kh:
+        c.load_host_keys(kh)
+    c.set_missing_host_key_policy(paramiko.RejectPolicy())
+    pkey = paramiko.Ed25519Key.from_private_key_file(key) if key else None
+    for n in (1, 2):  # 服务器防爆破：同一 IP 30 秒内连接超过 6 次会拒连，等 30 秒重试一次
+        try:
+            c.connect(host, 22, user, pkey=pkey, timeout=15, look_for_keys=not key, allow_agent=not key)
+            break
+        except (OSError, paramiko.ssh_exception.NoValidConnectionsError) as e:
+            if n == 2:
+                sys.exit('vault-tunnel：SSH 连不上（%s）' % type(e).__name__)
+            print('vault-tunnel：22 端口拒连，30 秒后重试一次', file=sys.stderr)
+            time.sleep(30)
+    tr = c.get_transport()
+    srv = socket.socket()
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.bind(('127.0.0.1', lport))
+    srv.listen(8)
+
+    def pipe(sock):
+        ch = tr.open_channel('direct-tcpip', ('127.0.0.1', rport), sock.getpeername())
+        while True:
+            r, _, _ = select.select([sock, ch], [], [])
+            data = (sock if sock in r else ch).recv(65536)
+            if not data:
+                break
+            (ch if sock in r else sock).sendall(data)
+        ch.close()
+        sock.close()
+
+    def loop():
+        while True:
+            try:
+                s, _ = srv.accept()
+            except OSError:
+                return
+            threading.Thread(target=pipe, args=(s,), daemon=True).start()
+    threading.Thread(target=loop, daemon=True).start()
+    return lambda: (srv.close(), c.close())
+
+
+def api(lport, method, path, timeout=30):
+    # bw serve 只认 Host 等于它自己监听的地址（防 DNS 重绑定），经隧道要把 Host 写成服务器端口
+    rq = urllib.request.Request('http://127.0.0.1:%d%s' % (lport, path), method=method,
+                                headers={'Host': '127.0.0.1:%d' % RPORT})
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # 本机隧道不走代理
+    with opener.open(rq, timeout=timeout) as r:
+        return json.loads(r.read() or b'{}').get('data') or {}
+
+
+def do_get(lport, name, field):
+    items = api(lport, 'GET', '/list/object/items?search=' + urllib.parse.quote(name)).get('data') or []
+    hit = [i for i in items if i.get('name') == name] or (items if len(items) == 1 else [])
+    if len(hit) != 1:
+        sys.exit('vault-tunnel：「%s」%s' % (name, '有 %d 个候选，请给完整条目名' % len(items) if items else '找不到'))
+    i = hit[0]
+    lg = i.get('login') or {}
+    if field == 'totp':
+        val = api(lport, 'GET', '/object/totp/' + i['id']).get('data') or ''
+    elif field == 'uri':
+        val = next((u.get('uri') for u in lg.get('uris') or [] if u.get('uri')), '')
+    else:
+        val = lg.get(field) or ''
+    sys.stdout.write(val)
+
+
+def main():
+    args = sys.argv[1:]
+    if args[:1] in (['-h'], ['--help'], ['help']):
+        print(__doc__.strip())
+        return
+    host = opt(args, '--host', None) or read_host()
+    user = opt(args, '--user', 'root')
+    key = opt(args, '--key', None) or os.environ.get('AIW_SSH_KEY') or first_file(
+        os.path.join(HOME, '.ssh', 'id_ed25519'), '/workspace/.ssh/shared-ssh-ed25519')
+    global RPORT
+    lport, rport = int(opt(args, '--port', '8087')), int(opt(args, '--remote-port', '8087'))
+    RPORT = rport
+    close = (open_ssh if shutil.which('ssh') else open_paramiko)(host, user, key, lport, rport)
+    try:
+        if not args:
+            print('隧道已开：http://127.0.0.1:%d → 服务器 127.0.0.1:%d（Ctrl+C 关）' % (lport, rport), file=sys.stderr)
+            while True:
+                time.sleep(3600)
+        elif args[0] == 'check':
+            t = api(lport, 'GET', '/status', timeout=10).get('template') or {}
+            print('API 状态：%s · 上次同步：%s' % (t.get('status'), t.get('lastSync')))
+            sys.exit(0 if t.get('status') == 'unlocked' else 1)
+        elif args[0] == 'get' and len(args) in (2, 3):
+            field = args[2] if len(args) == 3 else 'password'
+            if field not in ('password', 'username', 'totp', 'uri'):
+                sys.exit('vault-tunnel：字段只能是 password / username / totp / uri')
+            do_get(lport, args[1], field)
+        else:
+            print(__doc__.strip(), file=sys.stderr)
+            sys.exit(1)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        close()
+
+
+if __name__ == '__main__':
+    main()

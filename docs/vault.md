@@ -25,6 +25,7 @@ secret list [关键词]
 secret import <网站或服务> <账号或用途> [--project P] [--uri U] [--src 来源文件] [--user 用户名] [--note 用途] < 值
 secret manifest import|check <清单.json>
 secret mdcheck <文件...>
+secret catalog [输出.md] [--check|--scan]
 ```
 - `new`：生成强密码（默认 24 位，含大小写、数字、符号）→ 写进「AI 新建」→ 同步后读回比对 → 才输出「已存：<条目名>」。默认不打印密码；`--print` 只把密码写到标准输出，给浏览器填表的管道用，别让它进聊天和日志。
 - `rotate`：只认完整条目名，只改「AI 新建」里的条目；旧值进 Vaultwarden 自带的密码历史，读回确认新值、旧值在历史里才算成功。
@@ -56,12 +57,36 @@ secret mdcheck <文件...>
 - 私密说明（local.md、machines.md、projects.md、projects/*.md 等）不写密码值，写「见密码库条目 <条目名>」；脚本要读的值保留，旁边注条目名。体检跑 `secret mdcheck`：私密说明里有疑似密码值、库里却没有同值条目时报「文件:行」（不打印值），退出码 8。体检也查 /root/.ssh 下的私钥文件有没有登记。
 - 「AI 可读」AI 写不了：用户想把哪条变成正式只读，在网页里从「AI 新建」挪过去，AI 按条目名照样能取。
 
+## 本机 API（2026-12-05 加，依据：用户 2026-12-05 15:17 北京问查库慢、有没有 API、导 md；15:41 北京批「工作流查这些采用 API，一开始就获取到 API」）
+- 服务 `aiw-vault-api`：官方 `bw serve`（Vault Management API）常驻，用 AI 账号解锁，**只绑 127.0.0.1:8087**；不进 Caddy、ufw 不放行、不经 MCP 外放。用独立的 bw 数据目录（/root/.config/bw-ai-api），和 secret 的 CLI 退路不抢文件。
+- 看门：`aiw-vault-api-watch.timer` 每 5 分钟跑 `vault-api watch`：连不上或锁了就重启服务（启动时重新登录解锁），然后 `POST /sync`。`secret new/rotate/import/manifest import` 写入后立即同步；普通读取上次同步超过 5 分钟才同步。
+- `secret` 各子命令优先走 API；连不上或没解锁时自动退回 bw CLI，标准错误提示一次。`SECRET_NO_API=1` 强制走 CLI（排错用）。
+- 状态：`/usr/local/lib/aiw-vault/vault-api status`（JSON：在跑多久、监听地址、是否只本机、解锁状态、上次同步距今秒数）；体检 audit.py 也查这几项。
+- 别的电脑或沙箱：`bin/vault/vault-tunnel`（Linux/macOS/Windows，有 ssh 用 ssh，没有用 paramiko）：
+  - `vault-tunnel` 开隧道（等价于 `ssh -N -L 8087:127.0.0.1:8087 root@<服务器地址>`），之后调 `http://127.0.0.1:8087`；
+  - 注意：`bw serve` 只认 Host 头等于 `127.0.0.1:8087`（防 DNS 重绑定），别的值回 403。所以本地端口默认也用 8087；本地 8087 被占、改用 `--port` 别的端口时，自己调 API 要加 `-H 'Host: 127.0.0.1:8087'`（vault-tunnel 自带的 check/get 已处理）。
+  - `vault-tunnel check` 只看解锁状态和上次同步；`vault-tunnel get <条目名> [password|username|totp|uri]` 取一个值到标准输出（管道给程序或存变量，别打进聊天和日志）。
+- 常用端点（响应都是 `{"success":…, "data":…}`；值只给要用的程序，不打印）：
+  - `GET /status`（status、lastSync）· `POST /sync`
+  - `GET /list/object/items?search=<词>`（条目列表）· `GET /object/item/<id>` · `GET /object/password/<id>` · `GET /object/totp/<id>`
+  - `GET /object/attachment/<附件id>?itemid=<条目id>`（附件原文件）· `POST /attachment?itemid=<id>`（multipart 字段 file）
+  - `POST /object/item`、`PUT /object/item/<id>`、`POST /object/folder`（写入只写「AI 新建」，规则同 secret new）
+- 风险：本机任何 root 进程都能不带口令调这个端口（服务器上没有别的登录用户，容器在 bridge 网络够不到宿主 127.0.0.1）；所以绝不改成绑 0.0.0.0、不加反代。
+- 回滚：`systemctl disable --now aiw-vault-api aiw-vault-api-watch.timer`，删 /etc/systemd/system/aiw-vault-api*，`systemctl daemon-reload`；secret 自动退回 CLI，功能不变只是变慢。
+
+## 目录（不含任何值）
+- `secret catalog [输出.md]`：按文件夹分组，每条写条目名、类型、uri、用户名有/无、用途、来源路径、录入日期、附件文件名；notes 只取「用途/来源/日期」字段。默认写 /root/ops/vault-catalog.md（600，私密，不进仓库）。
+- 写出前自扫：库里每个 password/totp/私钥/隐藏字段值都不能出现在目录里，再按 mdcheck 规则查疑似值；命中就不写，退出码 6。`--scan` 对现有目录再扫一次（复制给别人前用）；`--check` 比对是否过期（体检用，过期退出码 8）。
+
 ## 安装（服务器）
-源码在本仓库 bin/vault/（secret、vaultlib.py、secret_write.py、secret_manifest.py、secret_files.py、secret_mdcheck.py），不含任何值；凭据文件里有 BW_EMAIL、BW_PASSWORD、BW_SERVER。
+源码在本仓库 bin/vault/（secret、vaultlib.py、secret_write.py、secret_manifest.py、secret_files.py、secret_mdcheck.py、secret_catalog.py、vault_api.py、vault_api_serve.py、systemd/），不含任何值；凭据文件里有 BW_EMAIL、BW_PASSWORD、BW_SERVER。
 ```
 install -d /usr/local/lib/aiw-vault
 install -m 755 bin/vault/secret /usr/local/lib/aiw-vault/
-install -m 644 bin/vault/vaultlib.py bin/vault/secret_write.py bin/vault/secret_manifest.py bin/vault/secret_files.py bin/vault/secret_mdcheck.py /usr/local/lib/aiw-vault/
+install -m 644 bin/vault/vaultlib.py bin/vault/secret_write.py bin/vault/secret_manifest.py bin/vault/secret_files.py bin/vault/secret_mdcheck.py bin/vault/secret_catalog.py bin/vault/vault_api.py /usr/local/lib/aiw-vault/
+install -m 755 bin/vault/vault_api_serve.py /usr/local/lib/aiw-vault/vault-api
 ln -sfn /usr/local/lib/aiw-vault/secret /usr/local/bin/secret
+install -m 644 bin/vault/systemd/aiw-vault-api.service bin/vault/systemd/aiw-vault-api-watch.service bin/vault/systemd/aiw-vault-api-watch.timer /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now aiw-vault-api aiw-vault-api-watch.timer
 ```
 离线测试：`python3 tests/test_vault.py`。实测只用 `.invalid` 测试域名；没有「AI 新建」时可设 `SECRET_TEST_PERSONAL=1` 把 `.invalid` 测试条目写进 AI 账号自己的库，测完删掉（其他域名一律不允许）。

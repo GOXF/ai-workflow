@@ -79,7 +79,7 @@ def build_item(bw, e, notes, folder_id):
 
 def add_attachments(bw, item_id, paths):
     for p in paths:
-        bw.run('create', 'attachment', '--file', p, '--itemid', item_id)
+        bw.add_attachment(item_id, p)
 
 
 def check_attachments(bw, item, paths):
@@ -96,7 +96,7 @@ def check_attachments(bw, item, paths):
             if len(have[name]) > 1:
                 return False, '附件 %s 有 %d 个同名' % (name, len(have[name]))
             out = os.path.join(tmp, 'a')
-            bw.run('get', 'attachment', have[name][0]['id'], '--itemid', item['id'], '--output', out)
+            bw.get_attachment(item['id'], have[name][0]['id'], out)
             same = sha256_file(out) == sha256_file(p)
             os.remove(out)
             if not same:

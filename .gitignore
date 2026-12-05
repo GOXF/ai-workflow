@@ -5,6 +5,7 @@ projects/
 machines.md
 HANDOFF.md
 CHANGELOG-private.md
+vault-catalog.md
 *.bak*
 *.key
 *.pem

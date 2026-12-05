@@ -6,6 +6,11 @@
 
 ## 2026-12-05 北京 · SilverBullet 改为参考项目
 - references/README.md：新增「知识库与笔记」，登记 SilverBullet（依据：用户 2026-12-05 15:49 北京要求登记为参考并从服务器撤下；服务器侧改动记在 CHANGELOG-private）。
+## 2026-12-05 北京 · 密码库查询改走本机 API；不含值的目录；新 AI 接入即用 API
+- 依据：用户 2026-12-05 15:17 北京问查库慢、有 API、导 md；15:41 北京批：工作流查这些采用 API，一开始就获取到 API。
+- bin/vault/vault_api.py、vault_api_serve.py、systemd/：常驻 `bw serve`（aiw-vault-api，只绑 127.0.0.1:8087）+ 每 5 分钟看门同步；secret 各子命令优先走 API，不可用自动退回 bw CLI。
+- bin/vault/secret_catalog.py：`secret catalog` 生成不含任何值的 md 目录（写前自扫）；bin/vault/vault-tunnel：别的电脑/沙箱经 SSH 端口转发调 API。
+- audit.py 查 API 在跑、只绑本机、已解锁、上次同步；目录过期提醒。.gitignore 加 vault-catalog.md（服务器 /root/ops 是本仓库的克隆，目录不能进仓库）。onboarding 第 3 步「取钥匙」改为 SSH → 体检 → secret/隧道查库；docs/vault.md 加端点与回滚。
 
 ## 2026-12-05 北京 · state：记 #52；mdcheck 把条目名当引用
 - handoff/state.md：#52 合并、清单 47 条一致、新指纹。
