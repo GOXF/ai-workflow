@@ -37,8 +37,11 @@ def candidates(line):
 
 
 def vault_hashes(items):
+    """库里所有值和条目名的 sha256：值对上算已入库，写条目名（如「令牌：<条目名>」）算引用，都不报。"""
     hs = set()
     for i in items:
+        if i.get('name'):
+            hs.add(hashlib.sha256(i['name'].encode()).hexdigest())
         vals = [(i.get('login') or {}).get('password'), (i.get('login') or {}).get('username')]
         vals += [f.get('value') for f in i.get('fields') or []]
         for v in vals:

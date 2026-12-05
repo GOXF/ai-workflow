@@ -118,6 +118,9 @@ with tempfile.TemporaryDirectory() as d:
     open(md, 'w').write('x\n密码：%s\n' % FAKE)
     check(D.scan([md], set()) == [(md, 2, 1)], 'mdcheck：库里没有就报 文件:行')
     check(D.scan([md], {hashlib.sha256(FAKE.encode()).hexdigest()}) == [], 'mdcheck：库里有同值就不报')
+    ref = 'ai-workflow/github.com/github-pat'
+    open(md, 'w').write('- GitHub 令牌：%s\n' % ref)
+    check(D.scan([md], D.vault_hashes([{'name': ref}])) == [], 'mdcheck：写条目名算引用，不报')
 
 print('vault 离线测试：%s' % ('失败 %d 项' % fails if fails else '全部通过'))
 sys.exit(1 if fails else 0)
