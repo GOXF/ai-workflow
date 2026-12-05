@@ -61,3 +61,4 @@
 - 规则、流程、格式说明只写在本仓库，改动走 PR。服务器上不进仓库的私密文件（local.md、projects.md、projects/*、machines.md、LESSONS.md、CHANGELOG-private.md）只放值和条目，要说明就写一行「规则见仓库 <文件>」。
 - 顺序：先合并仓库 PR，等服务器拉到（或手动 git pull）后，才改服务器上依赖它的私密文件；不在同一步里一起改。
 - 每个改了规则或脚本的 PR 同时在 CHANGELOG.md 记一行（CI 会查）。
+
