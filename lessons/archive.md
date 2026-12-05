@@ -79,3 +79,6 @@
 - [x] 17 · 2026-12-04 · Hark · /tmp 里的 cargo 工具链重启后丢 · → 规则：onboarding 沙箱资源（工具链放 /workspace）；搭法转项目待办
 - [x] 18 · 2026-12-04 · 调度 · actions/runs?status=queued 筛选查不到一条排队运行，排队 10 分钟没派 · → 代码：dispatch.py 补查最近 20 条、stuck.py 超 15 分钟自动 cancel+rerun 一次；顺带修好排队提醒
 - 13（改服务器防火墙冲掉已有规则注释）留在收件箱，待下次汇总。
+
+## 2026-12-05 处理（当天收件箱，用户 2026-12-05 17:16 北京批「这个是教训要记录起来」）
+- [x] 2026-12-05 · Hark · 纠正 · #57 在 WORKFLOW ③2b、onboarding 加了老 AI 也要做的新步骤（开工前先 ref 搜），没动 GLOBAL-RULES，指纹不变，只对 GLOBAL-RULES 指纹的老 AI 发现不了 · → 规则：AGENTS.md 红线（新增老 AI 也要做的步骤，同 PR 在 GLOBAL-RULES 加指向）；GLOBAL-RULES 甲·一 加参考库指向；代码：bin/oldai-check.py + CI 工作流 oldai

@@ -1,0 +1,18 @@
+name: oldai
+# 单独一个工作流：PR 正文改了（edited）也要重跑，但不想让整套 check 跟着重跑
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+permissions:
+  contents: read
+jobs:
+  oldai:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: 老 AI 指向检查
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: python3 tests/test_oldai_check.py && python3 bin/oldai-check.py origin/${{ github.base_ref }}

@@ -4,6 +4,12 @@
 
 
 
+## 2026-12-05 北京 · GLOBAL-RULES 加参考库指向；老 AI 指向检查
+- 依据：用户 2026-12-05 17:16 北京：通用规则加一句指向「开工前先搜参考库」，让老 AI 对指纹时自动更新；「这个是教训要记录起来」。
+- GLOBAL-RULES 甲·一：开工前、选型或借鉴前先 ref / ref_search 搜，新参考 ref new，详见 WORKFLOW ③2b（改指纹）。
+- AGENTS.md 红线新增：改 WORKFLOW/onboarding 等新增老 AI 也要做的步骤，同 PR 在 GLOBAL-RULES 加指向；不影响的 PR 正文写「不影响老 AI」。
+- bin/oldai-check.py + tests/test_oldai_check.py + 工作流 oldai（含 PR 正文 edited 触发）：改了 WORKFLOW.md/onboarding.md 没改 GLOBAL-RULES.md 且正文没写「不影响老 AI」就失败（选失败不选警告：警告会被习惯性忽略，见 2026-12-01 主线红照合教训；豁免只要在正文写一句）。
+- lessons/archive.md：记这条「纠正」。
 ## 2026-12-05 北京 · state：记 #57
 - handoff/state.md：#57 参考资料库合并、服务器装 ref、ref_search 实测。
 
