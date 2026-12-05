@@ -250,6 +250,25 @@ try:
 except Exception as e:
     warn('私密说明疑似值检查没跑完：%s' % type(e).__name__)
 
+# 4g 密码库本机 API（2026-12-05 加，依据：用户 2026-12-05 15:41 北京批「工作流里 AI 查密码一律走 API」）
+try:
+    r = subprocess.run(['/usr/local/lib/aiw-vault/vault-api', 'status'], capture_output=True, text=True, timeout=30)
+    st = json.loads(r.stdout or '{}')
+    if st.get('active_seconds', -1) < 0: bad('密码库 API aiw-vault-api 没在跑（systemctl status aiw-vault-api）')
+    elif not st.get('local_only'): bad('密码库 API 监听地址不是只有本机：%s' % ','.join(st.get('listen') or ['无']))
+    elif st.get('status') != 'unlocked': bad('密码库 API 状态 %s（systemctl restart aiw-vault-api）' % st.get('status'))
+    elif st.get('sync_age_seconds', 10 ** 9) > 900: warn('密码库 API 上次同步在 %d 分钟前（看 aiw-vault-api-watch.timer）' % (st['sync_age_seconds'] // 60))
+    else: ok('密码库 API 在跑、只绑 %s、已解锁、%d 秒前同步' % (','.join(st['listen']), st['sync_age_seconds']))
+except Exception as e:
+    warn('密码库 API 检查没跑完：%s' % type(e).__name__)
+# 4h 密码库目录过期（有目录才查；可选）
+if os.path.exists(OPS + '/vault-catalog.md'):
+    try:
+        r = subprocess.run(['/usr/local/bin/secret', 'catalog', '--check'], capture_output=True, text=True, timeout=60)
+        (ok if r.returncode == 0 else warn)('密码库目录' + ('是最新的' if r.returncode == 0 else '过期了（跑 secret catalog 重新生成）'))
+    except Exception as e:
+        warn('密码库目录检查没跑完：%s' % type(e).__name__)
+
 # 5 令牌
 if token_exp:
     exp = datetime.datetime.strptime(token_exp[:19], '%Y-%m-%d %H:%M:%S')

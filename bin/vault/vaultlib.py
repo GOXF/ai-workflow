@@ -205,12 +205,45 @@ class Bw:
         data = base64.b64encode(json.dumps(obj).encode()).decode()
         return json.loads(self.run('edit', 'item', item_id, stdin=data))
 
+    def totp(self, item_id):
+        return self.run('get', 'totp', item_id).strip()
+
+    def get_attachment(self, item_id, att_id, out):
+        self.run('get', 'attachment', att_id, '--itemid', item_id, '--output', out)
+
+    def add_attachment(self, item_id, path):
+        self.run('create', 'attachment', '--file', path, '--itemid', item_id)
+
     def target_collection(self):
         """「AI 新建」集合 → (组织 id, 集合 id)；没有就返回 None。"""
         for c in self.jlist('collections'):
             if c.get('name') == COLLECTION:
                 return c['organizationId'], c['id']
         return None
+
+
+def attachment_id(item, name_or_id):
+    """附件名或 id → id；同名多个时报错，不随便取。"""
+    atts = item.get('attachments') or []
+    ids = [a['id'] for a in atts if a.get('id') == name_or_id]
+    if ids:
+        return ids[0]
+    ids = [a['id'] for a in atts if a.get('fileName') == name_or_id]
+    if len(ids) == 1:
+        return ids[0]
+    raise VaultError('附件「%s」%s' % (name_or_id, '有 %d 个同名' % len(ids) if ids else '不存在'), EXIT_NOTFOUND)
+
+
+def open_bw():
+    """优先用本机常驻 API（aiw-vault-api，快）；连不上或没解锁时退回 bw CLI，并在标准错误提示一次。
+    设 SECRET_NO_API=1 强制走 CLI。"""
+    if os.environ.get('SECRET_NO_API') != '1':
+        import vault_api
+        api, why = vault_api.connect()
+        if api:
+            return api
+        print('secret：本机 API 不可用（%s），退回 bw CLI（较慢）' % why, file=sys.stderr)
+    return Bw()
 
 
 def die(msg, code):

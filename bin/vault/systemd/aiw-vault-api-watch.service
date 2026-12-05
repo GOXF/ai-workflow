@@ -1,0 +1,8 @@
+# 看门：连不上或锁了就重启 aiw-vault-api，然后同步；由 aiw-vault-api-watch.timer 每 5 分钟触发
+[Unit]
+Description=aiw vault API watchdog + sync
+
+[Service]
+Type=oneshot
+Environment=VAULT_API_PORT=8087
+ExecStart=/usr/local/lib/aiw-vault/vault-api watch
