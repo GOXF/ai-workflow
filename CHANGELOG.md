@@ -4,6 +4,9 @@
 
 
 
+## 2026-12-05 北京 · SilverBullet 改为参考项目
+- references/README.md：新增「知识库与笔记」，登记 SilverBullet（依据：用户 2026-12-05 15:49 北京要求登记为参考并从服务器撤下；服务器侧改动记在 CHANGELOG-private）。
+
 ## 2026-12-05 北京 · state：记 #52；mdcheck 把条目名当引用
 - handoff/state.md：#52 合并、清单 47 条一致、新指纹。
 - bin/vault/secret_mdcheck.py：私密说明里「令牌：<条目名>」这类写条目名的引用不再报疑似值（依据：用户 2026-12-05 15:08 北京要求私密说明改写条目名，#52 合并后体检对 local.md 新加的引用行误报 2 处）。
