@@ -106,3 +106,7 @@
 - [x] 2026-12-06 · Hark · 纠正 · 收到开场白没读当前 onboarding，凭旧记忆回绝接入（同类 2026-12-01、12-04 各一次，12-04 已写进 onboarding 但没被读到） · 适用情形：Hark 账号再次接入 · 把握：高 · → 规则：templates/OPENING.md（回复前不凭旧记忆，以读到的当前文件为准）+ onboarding Hark「怎么理解这件事」
 - [x] 2026-12-06 · Hark · 纠正 · 做项目途中被指出脚本问题，准备自己偏离主任务去改工作流 · 适用情形：做项目途中发现规则、脚本、流程问题 · 把握：高 · → 规则：GLOBAL-RULES 二「教训回流」+ lessons/README「谁都可以记」
 - [x] 2026-12-06 · 服务器 · 踩坑 · /dev/null 被写成 root 0600 的普通文件，编译机一启动就 Permission denied；已重建字符设备，起因未查明 · 适用情形：CI 在工具链步骤就失败 · 把握：中（只见 1 次，起因不明） · → 规则：bin/ci/dispatch.py 每轮检查并写 ALERTS + bin/audit.py 体检项
+
+## 2026-12-06 处理（#72，合并提交 893b81f，用户 2026-12-06 13:48 北京批「按推荐」）
+- [x] 2026-12-06 · Hark · 踩坑 · 沙箱根分区（含 /tmp）是记在内存里的 overlay，/tmp 里 2.2G Go 构建缓存致前端构建 OOM；另：服务器 docker 无 buildx、令牌无 read:packages · 适用情形：沙箱或服务器构建 Go+前端产物 · 把握：高 · → 规则：onboarding Hark「沙箱资源」（/tmp 也吃内存，缓存用完 go clean -cache，重活前 du -sh /tmp，前端只打包、类型检查交 CI）；buildx、令牌权限不改，转项目待办
+- [x] 2026-12-06 · Hark · 踩坑 · 公开 fork 仓库 GitHub Actions 一条都不触发（PR、定时都不跑），merge.py 因「CI 没跑」拒合；原因未查明 · 适用情形：fork 仓库 · 把握：中（同类 1 次） · → 不改规则：merge.py 已拦住，等再现再考虑体检加检测；项目部分转项目待办
