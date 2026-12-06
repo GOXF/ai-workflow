@@ -22,6 +22,12 @@ def bj(t, date=False):
     return time.strftime("%Y-%m-%d %H:%M" if date else "%m-%d %H:%M", time.gmtime(t + 8 * 3600))
 
 
+def dur(sec):
+    """分钟数太大不好读（首轮 botark 写了「已过 3784 分钟」）：超过 2 小时写小时，超过 2 天写天。"""
+    m = round(sec / 60)
+    return f"{m} 分钟" if m < 120 else f"{round(m / 60)} 小时" if m < 2880 else f"{round(m / 1440)} 天"
+
+
 def last_update(pr, ts):
     c = pr["commits"]["nodes"]
     return max(ts(x) for x in (pr["createdAt"], pr.get("lastEditedAt"), c[0]["commit"]["committedDate"] if c else None) if x)
@@ -43,8 +49,8 @@ def judge(pr, now, ts):
     late, stale = now > eta, now - upd > STALE
     if not (late or stale): return None
     why = []
-    if late: why.append(f"预计 {bj(eta)}（北京）已过 {round((now - eta) / 60)} 分钟")
-    if stale: why.append(f"最后更新 {bj(upd)}（北京），{round((now - upd) / 60)} 分钟没动静")
+    if late: why.append(f"预计 {bj(eta)}（北京）已过 {dur(now - eta)}")
+    if stale: why.append(f"最后更新 {bj(upd)}（北京），{dur(now - upd)}没动静")
     why = "；".join(why)
     text = (f"{MARK}\n⏰ **超时无进度**：负责 {who}，{why}。\n\n"
             "负责的 AI：在自己对话里给用户一行进度（做完什么、下一步、新预计，北京），同时更新本 PR「进度与交接」和「负责」行的预计；"
