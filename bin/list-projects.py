@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-# 列出已登记项目和 GOXF 上未登记的自建仓库（不含 fork、-releases）
+# 列出已登记项目和 GOXF 上未登记的仓库：自建、fork（注明上游）分两组，不含 -releases
+# （2026-12-06 改，取代原来的「跳过所有 fork」，依据：用户纠正，未登记的 fork 选不到）
 import json, re, urllib.request
 P = '/root/ops/projects.md'
 t = open('/root/keys/github-pat.txt').read().strip()
@@ -27,14 +28,27 @@ while True:
         break
     rs += d
     p += 1
-if rs is not None:
-    print()
-    print('GOXF 上还没登记的仓库（选了要先登记）：')
-for r in sorted(rs or [], key=lambda r: r['pushed_at'], reverse=True):
-    n = r['name']
-    if r['fork'] or n in reg or n.endswith('-releases'):
+
+
+def upstream(n):
+    q = urllib.request.Request('https://api.github.com/repos/GOXF/' + n, headers={'Authorization': 'Bearer ' + t})
+    try:
+        return json.load(urllib.request.urlopen(q)).get('parent', {}).get('full_name', '上游未知')
+    except Exception:
+        return '上游未知'
+
+
+left = [r for r in sorted(rs or [], key=lambda r: r['pushed_at'], reverse=True)
+        if r['name'] not in reg and not r['name'].endswith('-releases')]
+for title, grp in (('GOXF 上还没登记的自建仓库（选了要先登记）：', [r for r in left if not r['fork']]),
+                   ('GOXF 上还没登记的 fork（选了要先登记）：', [r for r in left if r['fork']])):
+    if rs is None or not grp:
         continue
-    k += 1
-    print('%d. %s（%s，最后更新 %s）' % (k, n, '私有' if r['private'] else '公开', r['pushed_at'][:10]))
+    print()
+    print(title)
+    for r in grp:
+        k += 1
+        up = '，fork 自 ' + upstream(r['name']) if r['fork'] else ''
+        print('%d. %s（%s%s，最后更新 %s）' % (k, r['name'], '私有' if r['private'] else '公开', up, r['pushed_at'][:10]))
 print()
 print('%d. 新建项目' % (k + 1))

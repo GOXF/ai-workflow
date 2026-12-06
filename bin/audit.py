@@ -170,6 +170,7 @@ def sh(cmd):
     except subprocess.TimeoutExpired: return ''
 (ok if sh('systemctl is-active goxf-ci') == 'active' else bad)('编译机 goxf-ci ' + sh('systemctl is-active goxf-ci'))
 (ok if sh('systemctl is-active goxf-eta') == 'active' else warn)('开编报时 goxf-eta ' + sh('systemctl is-active goxf-eta'))
+(ok if sh('test -c /dev/null && echo y') == 'y' else bad)('/dev/null 是字符设备（被写成普通文件时编译机一启动就失败，2026-12-06 加）')
 for line in sh("df --output=pcent,target / /data /data/ci 2>/dev/null | tail -n +2").splitlines():
     p, t = line.split(); v = int(p.rstrip('%'))
     (bad if v >= 90 else warn if v >= 80 else ok)('磁盘 %s 已用 %s' % (t, p))
