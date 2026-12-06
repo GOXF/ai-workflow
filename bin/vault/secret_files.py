@@ -56,7 +56,7 @@ def file_notes(base, e):
     lines += ['- ' + file_meta(p) for p in attach_paths(e)]
     if e.get('kind') == 'ssh':
         lines.append('SSH 指纹：%s' % ssh_public(e['src'])[1])
-    lines.append('取用：网页「AI 共享」→「AI 新建」打开本条下载附件；服务器上 secret "%s" attachment <文件名> <输出路径>'
+    lines.append('取用：网页「GOXF 服务器」→「AI 新建」打开本条下载附件；服务器上 secret "%s" attachment <文件名> <输出路径>'
                  % e['name'])
     return '\n'.join(lines)
 

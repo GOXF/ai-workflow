@@ -61,7 +61,7 @@ def render(items, folders, stamp):
     lines = ['# 密码库目录（不含任何值）', '',
              '生成：%s · 条目 %d · 附件 %d · 文件夹 %d' % (stamp, len(items), n_att, len(groups)),
              '取值：服务器上 `secret <条目名> [password|username|totp|item]`、'
-             '`secret <条目名> attachment <文件名> <输出路径>`；网页：组织「AI 共享」。', '']
+             '`secret <条目名> attachment <文件名> <输出路径>`；网页：组织「GOXF 服务器」。', '']
     for g in sorted(groups):
         lines += ['## %s（%d）' % (g, len(groups[g])), '',
                   '| 条目名 | 类型 | uri | 用户名 | 用途 | 来源 | 录入日期 | 附件 |', '|---|---|---|---|---|---|---|---|']

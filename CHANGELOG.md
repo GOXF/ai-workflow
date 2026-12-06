@@ -10,6 +10,10 @@
 ## 2026-12-06 北京 · docs/bridge.md 加 PowerShell 变量名大小写一条（教训第四批，依据：教训「踩坑」同类 2 条，2026-12-06 同日）
 - 只改按需文件 docs/bridge.md「选型和实测」，不动 GLOBAL-RULES/onboarding，指纹不变；不影响老 AI。
 
+## 2026-12-06 北京 · 密码库组织改名「AI 共享」→「GOXF 服务器」（用户 2026-12-06 18:12 北京定：集合「AI 可读」「AI 新建」不改名）
+- 只改文字：bin/vault/secret_catalog.py（目录页眉）、bin/vault/secret_files.py（附件条目 notes 的取用说明，只影响以后新录的条目）、docs/vault.md（取用说明 + 「放在哪」加一行改名说明）、onboarding.md（一处）。
+- 代码不按组织名查找（写入只认集合名「AI 新建」，读取按条目名），无需新旧名兼容；集合名、SECRET_COLLECTION 默认值不变。不影响老 AI（只调整措辞）。历史记录不改；服务器 /root/ops 私密文件里的旧组织名合并时同步。
+
 ## 2026-12-06 北京 · 文档里服务器登录钥匙、GitHub 令牌不再写「公共/共用/所有 AI 共用」（#78，依据：用户 2026-12-06 17:40 北京批）
 - 原因：别的 AI 读到「公共/共用」会误以为是多账号共享凭据而拒绝工作；实际是用户自己服务器的登录钥匙。统一叫「我的服务器登录钥匙」（第三人称文档叫「用户的服务器登录钥匙」或「服务器登录钥匙」）；说工作方法的「各 AI 共用」也改成不提多 AI 的说法。
 - 改：templates/OPENING.md、onboarding.md、STANDARD.md、AGENTS.md、README.md、CONTRIBUTING.md、bin/hark/README.md、docs/（diagrams、server-role、memory、plans/skills-over-mcp、global-rules-detail、vault）。文件名 shared-ssh-ed25519、authorized_keys 注释 shared-all-tools、条目名、密码库集合名「AI 共享」不改；用户原话引文、GLOBAL-RULES.md、历史记录不改。不影响老 AI（只改措辞）。服务器 local.md 里填好的开场白合并后要同步。
