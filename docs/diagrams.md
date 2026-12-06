@@ -19,7 +19,7 @@ flowchart TB
 
 ```mermaid
 flowchart TD
-  O[用户发开场白] --> K{有公共 SSH 私钥<br/>且能跑 SSH?}
+  O[用户发开场白] --> K{有服务器登录钥匙<br/>且能跑 SSH?}
   K -->|有| SSH[直接 SSH 登录]
   K -->|没有 / 不确定| WS[WebSSH 登录<br/>密码走安全输入] --> GET[能跑命令就顺手取私钥存好]
   SSH --> AUD[跑 audit.py --brief]
@@ -87,7 +87,7 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-  K[(服务器密码库<br/>secret 取 · 网页看)] -->|接手时读一次| V[各 AI 自己的密钥存储<br/>副本]
+  K[(服务器密码库<br/>secret 取 · 网页看)] -->|接手时读一次| V[AI 自己的密钥存储<br/>副本]
   V -->|调用| API[GitHub 等]
   API -->|401| R[重读主本 → 同名覆盖副本]
   R -->|还是 401| U([告诉用户换令牌])
