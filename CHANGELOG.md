@@ -2,6 +2,9 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
+## 2026-12-06 北京 · 老机器文件桥名字去掉 hark（PR 待填，用户 2026-12-06 16:42 北京批方案 A）
+- 两台老机器的 HarkBridge 只改目录、exe、计划任务名，程序、对外链接和密钥不变；docs/bridge.md 记下改不了的写死名字和切换回滚做法。机器细节记服务器 CHANGELOG-private.md。
+
 
 ## 2026-12-06 北京 · 收尾 #74：state 记合并提交 43dde5a、onboarding 新指纹 fab3073843b2；收件箱 2 条归档
 
