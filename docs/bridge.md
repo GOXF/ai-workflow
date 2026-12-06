@@ -39,6 +39,7 @@
 - 桥程序：开源 Windows-MCP（MIT，github.com/CursorTouch/Windows-MCP，约 1.2 万星），脚本钉版本 `-McpVersion`；uv 运行，自动准备 Python 3.14。设 `WINDOWS_MCP_CONTROL=false`，否则没人登录桌面时起不来（实测报 No active interactive desktop）。只听 127.0.0.1、Bearer 令牌。
 - 穿透：frp（钉版本）；服务器端 `proxyBindAddr=127.0.0.1`，只允许一个端口；Caddy + sslip.io 免域名自动证书，路径钥匙校验后替你加 Bearer，并把 Host 改成本机（Windows-MCP 防 DNS 重绑定，不改会 400）。
 - 没选：HarkBridge.exe（无来源和版权信息）；Cloudflare 免账号快速隧道（国内两次 429，保留 `-Tunnel cloudflare` 但不推荐）。
+- 老机器上已在跑的 HarkBridge（2026-12-06 起文件名去掉 hark，用户批）：程序不换时只能改目录、exe 文件名和计划任务名；它写死的配置名 `hark-bridge-config.json`、命令日志 `hark-bridge-commands.log`、环境变量 `HARK_BRIDGE_*` 改不了（主配置可另起名，启动时拷成写死的名字）。改名用脱离当前会话的切换脚本（先备份目录、导出计划任务 xml），起来后由外部经公网链接写一个确认文件，3 分钟内没确认就自动回滚；新名字不与本脚本的 `%LOCALAPPDATA%\aiw-bridge`、计划任务 `aiw-bridge` 冲突。机器细节在服务器私密文档。
 - PowerShell 5.1 读中文脚本要 UTF-8 带 BOM，两个 .ps1 都带 BOM。
 - 实测 2026-12-04 北京（Windows 11、Ubuntu 24.04 服务器已有 Caddy 和 frp，临时端口，测完删）：本机 PowerShell `echo ok` 首次 1.2 秒、之后约 0.4 秒；经公网链接（美国沙箱→国内服务器→电脑）首次 3.0 秒、之后 1.3–1.5 秒；不带令牌 401，链接钥匙错或缺 404；卸载后目录、端口、计划任务都没了。
 - 未实测：服务器上没有 Caddy 时的安装分支；重启后自动启动（只验证了计划任务注册和删除）。
