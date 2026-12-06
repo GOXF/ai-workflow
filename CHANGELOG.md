@@ -2,6 +2,8 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
+## 2026-12-06 北京 · 收尾 #79：state 记合并提交 ed9b8cb；收件箱本批 5 条归档（2 条进 bridge.md、2 条不升格、1 条已被 #74 覆盖）
+
 ## 2026-12-06 北京 · docs/bridge.md 加 PowerShell 变量名大小写一条（教训第四批，依据：教训「踩坑」同类 2 条，2026-12-06 同日）
 - 只改按需文件 docs/bridge.md「选型和实测」，不动 GLOBAL-RULES/onboarding，指纹不变；不影响老 AI。
 
