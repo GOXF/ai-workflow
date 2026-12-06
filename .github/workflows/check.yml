@@ -15,7 +15,7 @@ jobs:
       - name: 隐私检查
         run: python3 bin/privacy-check.py .
       - name: 脚本语法检查
-        run: python3 -m py_compile bin/*.py bin/vault/*.py bin/ref
+        run: python3 -m py_compile bin/*.py bin/ci/*.py bin/vault/*.py bin/ref
       - name: merge-check 离线测试
         run: python3 tests/test_merge_check.py
       - name: 调度程序离线测试
@@ -26,6 +26,8 @@ jobs:
         run: python3 tests/test_overflow.py
       - name: 开编报时离线测试
         run: python3 tests/test_eta.py
+      - name: 负责行与盯 PR 离线测试
+        run: python3 tests/test_owner.py
       - name: 密码库命令离线测试
         run: python3 tests/test_vault.py
       - name: 密码库 API 与目录离线测试

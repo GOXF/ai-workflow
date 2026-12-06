@@ -1,0 +1,19 @@
+name: owner
+# 「负责」行检查（2026-12-06 加，依据：用户 2026-12-06 12:23 北京）。单独一个工作流：改 PR 正文（edited）就重跑。
+# GOXF 其他仓库不用接这个文件：服务器 goxf-eta 每 10 分钟查一遍并在 PR 下提示，merge-check 合并前拦（见 CI.md「负责行」）。
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+permissions:
+  contents: read
+jobs:
+  owner:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: 负责行检查
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
+        run: python3 tests/test_owner.py && python3 bin/ci/owner.py

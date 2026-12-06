@@ -45,6 +45,15 @@
 • 状态：systemctl status goxf-eta；日志 journalctl -u goxf-eta -n 50；状态文件 /data/ci/eta-state.json。停用 systemctl disable --now goxf-eta（不影响编译）。
 • 改它后的实测：服务器跑 ETA_ONLY=ai-workflow ETA_STATE=/tmp/eta-test.json python3 eta.py --once，只碰本仓库自己的 PR，不往项目 PR 写测试评论。
 
+负责行与超时无进度（2026-12-06 北京 加，依据：用户 2026-12-06 12:23 北京）
+• 格式：PR 正文一行「负责：<工具>/<登录账号> · 预计 <YYYY-MM-DD HH:MM> 北京」；没人做写「负责：待认领」或「负责：待项目接手」（不需预计）。只写工具名、账号写组织名 GOXF、写会话名/任务名（含中文或空格）、缺这一行、预计没有绝对日期或没写北京，都不合格。机器人（dependabot 等）的 PR 豁免。检查代码 bin/ci/owner.py，三处共用：
+  1. 本仓库：GitHub 工作流 owner（改 PR 正文自动重跑），不合格变红。
+  2. GOXF 所有仓库合并前：merge-check 拦（merge.py 自动跑）。
+  3. GOXF 所有仓库进行中：goxf-eta 每 10 分钟用一次 GraphQL 列全部打开的 PR（bin/ci/prwatch.py），6 小时内有动静的不合格 PR 下写一条「负责行不合格」。项目仓库不用加任何文件。
+• 超时无进度：草稿 PR 负责人合格（不含待认领），过了预计时间，或 45 分钟没更新（开 PR、改正文、最新提交三者取最晚；评论不算），goxf-eta 在 PR 下写一条「超时无进度」，同时追加到 /root/ops/ALERTS.md（Hark 教训检查发现非空即转告用户）。同一 PR 同一状态只写一次：预计改了、或超时原因从「没更新」变成「过了预计」才再写。
+• 选这个方案的原因：令牌对提交状态（Commit statuses）只读，goxf-eta 设不了红叉；每个项目仓库加可复用工作流要逐个改项目仓库、私有库还占编译机。要在项目 PR 上也看到红叉，二选一：令牌加 Commit statuses 读写（goxf-eta 改设提交状态），或项目自己加一个调用本仓库 owner 检查的工作流。
+• 只看判定不写东西：服务器 python3 /root/ops/bin/ci/eta.py --report。实测：ETA_ONLY=ai-workflow ETA_STATE=/tmp/eta-test.json ETA_ALERTS=/tmp/alerts-test.md python3 eta.py --once。
+
 运维
 • 状态：systemctl status goxf-ci；日志：journalctl -u goxf-ci -n 50
 • 查编译机进程别用完整 ps aux（会带出 Runner 的一次性注册凭据）：用 pgrep -a -f Runner | cut -c1-120（GLOBAL-RULES「安全」同此；各项目讲「CI 排队怎么查」的地方直接指向这里）
