@@ -48,7 +48,7 @@ def alert(msg):
 
 _devnull_warned = False
 def check_devnull():
-    """/dev/null 不是字符设备（被写成普通文件）时编译机一启动就 Permission denied：提醒一次，不自动修（2026-12-06 加，依据：教训 2026-12-06 一条）。"""
+    """/dev/null 不是字符设备（被写成普通文件）时编译机一启动就 Permission denied：提醒一次，不自动修（2026-12-06 加，依据：教训 2026-12-06 一条，用户 2026-12-06 12:04 北京批）。"""
     global _devnull_warned
     import stat
     try: bad = not stat.S_ISCHR(os.stat("/dev/null").st_mode)

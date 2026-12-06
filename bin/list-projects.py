@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # 列出已登记项目和 GOXF 上未登记的仓库：自建、fork（注明上游）分两组，不含 -releases
-# （2026-12-06 改，取代原来的「跳过所有 fork」，依据：用户纠正，未登记的 fork 选不到）
+# （2026-12-06 改，取代原来的「跳过所有 fork」，依据：用户纠正，未登记的 fork 选不到，用户 2026-12-06 12:04 北京批）
 import json, re, urllib.request
 P = '/root/ops/projects.md'
 t = open('/root/keys/github-pat.txt').read().strip()
