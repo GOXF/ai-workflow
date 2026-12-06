@@ -4,6 +4,10 @@
 
 
 
+## 2026-12-06 北京 · merge.py 加 --method merge
+- 依据：用户 2026-12-06 11:24 北京批（sub2api-hark 同步上游 v0.2.27，squash 会把 788 个上游提交压成一个，以后每次同步重撞冲突）。
+- bin/merge.py：新增 --method squash|merge，默认仍 squash；检查（指纹、merge-check、带红）不变。tests/test_merge_check.py 加对应测试。
+
 ## 2026-12-05 北京 · 归档 #63 处理的教训、更新 state
 - lessons/archive.md：2026-12-05 收件箱 7 条（A–E 升格去向、F 不升格原因、1 条转项目），依据用户 2026-12-05 22:07 北京批；钥匙暂不换记一笔。
 - handoff/state.md：#63 合并、新指纹 4cf486a2aca5。

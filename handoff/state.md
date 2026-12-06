@@ -20,5 +20,6 @@
 - 已定（用户 2026-12-02 15:41 北京）：教训同类 2 次或用户说「以后都这样」就提升格；AI 账号额度留 10% 写交接；认领占位 1 小时过期，可 --renew 续。Codex CLI 暂不实测。
 - 合并只用 bin/merge.py（内含 merge-check）；srv 拒连自动等 30 秒重试（用户 2026-12-02 16:08 北京批）。
 - 提交后、推送前看 git show --stat HEAD（#40 取代「提交前看 diff --cached」）；merge.py 删分支前先把叠在上面的 PR 改 base（用户 2026-12-03 13:52 北京批）。
+- merge.py 加 --method merge（默认仍 squash），供同步上游等要保留对方提交的 PR（用户 2026-12-06 11:24 北京批）。
 - 用户给的参考项目同一个 PR 记进 references/README.md（AGENTS.md「参考项目」，用户 2026-12-03 14:01 北京要求）。处理过的教训原文在服务器 LESSONS-done.md（用户 2026-12-03 14:12 北京要加）。
 - 已知：历史提交作者用了个人邮箱，main 禁强推，不改写；Hark 已接规则服务（mcpcall），Claude Code、Codex 真机未测。
