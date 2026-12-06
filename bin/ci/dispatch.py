@@ -46,6 +46,17 @@ def alert(msg):
         with open(ALERTS, "a") as f: f.write(f"- {t} 北京 · {msg}\n")
     except OSError as e: log("写提醒失败", repr(e))
 
+_devnull_warned = False
+def check_devnull():
+    """/dev/null 不是字符设备（被写成普通文件）时编译机一启动就 Permission denied：提醒一次，不自动修（2026-12-06 加，依据：教训 2026-12-06 一条，用户 2026-12-06 12:04 北京批）。"""
+    global _devnull_warned
+    import stat
+    try: bad = not stat.S_ISCHR(os.stat("/dev/null").st_mode)
+    except OSError: bad = True
+    if bad and not _devnull_warned:
+        alert("/dev/null 不是字符设备（编译会报 Permission denied）：先查谁写的，再 rm -f /dev/null && mknod -m 666 /dev/null c 1 3")
+    _devnull_warned = bad
+
 def is_heavy(kind):
     """kind：False 重任务，True 轻任务，PICK 选编译机，("dev", 标签) 改派来的开发机任务（按重任务算）。"""
     return kind is False or isinstance(kind, tuple)
@@ -295,6 +306,7 @@ def main():
         try:
             with lock:
                 idle = not running
+            check_devnull()
             if idle:          # 有任务在跑时不更新程序、不清缓存
                 ensure_dist(); tidy()
             # 2026-12-01 改：所有仓库的等待任务合在一起按排队先后派，避免排前面的仓库一直占着重任务名额把别的仓库饿死
