@@ -51,6 +51,7 @@ s, text, line = prwatch.judge(pr("负责：Hark/some.user9 · 预计 2026-12-06 
 assert s.startswith("late:") and "已过 30 分钟" in line, line
 s2, _, _ = prwatch.judge(pr("负责：Hark/some.user9 · 预计 2026-12-06 13:30 北京", edited="2026-12-06T05:58:00Z"), T, ts)
 assert s2 == s   # 只更新了正文、预计没改：同一状态，不重复写
+assert prwatch.dur(3784 * 60) == "3 天" and prwatch.dur(5 * 3600) == "5 小时" and prwatch.dur(600) == "10 分钟"
 assert prwatch.judge(pr("负责：待认领", edited="2026-12-06T01:00:00Z"), T, ts) is None   # 待认领不盯超时
 s, text, line = prwatch.judge(pr("负责：Hark/GOXF"), T, ts)
 assert s.startswith("owner:") and "负责行不合格" in text and line is None
