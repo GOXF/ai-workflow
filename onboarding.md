@@ -33,6 +33,7 @@
 接入途中每走一大步（取钥匙、存规则、存项目规则）前对一次指纹，变了就停下重读变了的那份，再往下做（接入期间规则可能在改）。
 推代码：云电脑用上面取到的令牌临时登录；本地机器用它自己的登录或同一把令牌（见 machines.md）。不管从哪推，只推自己的分支、走 PR。提交作者一律用 GitHub 匿名邮箱（git config user.name GOXF；user.email 131693427+GOXF@users.noreply.github.com），不用个人邮箱（用户 2026-12-01 定）。
 GitHub 返回 401（令牌失效）：不要重试旧值，先在服务器重新取 secret（GitHub 令牌条目，secret list github 查；取到的也 401 再读运行副本 /root/keys/github-pat.txt，它可能比库新，体检会报两边不一致），覆盖你自己保存的那份（同名替换，不要另存一份新的，否则引用旧值的地方还在用旧的），再试；新值也 401 才告诉用户换令牌。
+GitHub 返回 403 或 404（2026-12-06 加，依据：教训 2026-12-02、2026-12-06 共 4 条同类：读 issue、设 Actions Secrets、拉 ghcr 镜像 403，把仓库已删的 404 当成没权限）：403「Resource not accessible by personal access token」是令牌缺这项权限，换新值也一样，不重试；当前令牌没有的权限（Issues、Secrets、Commit statuses 写、Checks、read:packages）以私密说明 projects/ai-workflow.md 为准，缺了就改走已有的其他通道或记一条教训，加不加权限由用户定。404 先确认对象还在（gh api /orgs/<组织>/repos --paginate 或 /user/repos 列出全部仓库查名字），在了才判断是没权限（GitHub 对没权限的私有库也回 404）。
 只有三种情况才需要用户登录 GitHub 网页：令牌到期换新、改账号设置、工具用不了令牌。
 不通时：说明卡在哪、问用户怎么接，不换别的办法改代码或改机器。
 要动生产机（机器B）前先探活：经桥跑一条 echo，或看桥地址能否打开。2026-11-28 起它不再定时关机，但仍可能被人关掉，不在就停下告诉用户，不等、不反复重试。
