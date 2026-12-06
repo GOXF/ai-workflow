@@ -17,7 +17,7 @@ flowchart LR
   C -- 公开库 --> GH[GitHub 自带机器]
   C -- 私有库 --> S
   AI -. 出错就记 .-> L[服务器 LESSONS.md 收件箱]
-  L -. 每日 21:00 汇总 .-> U
+  L -. 满 3 条即处理 .-> U
 ```
 
 更多流程图（接手、做需求到合并、编译分工、钥匙与副本、记忆、自我进化）见 [docs/diagrams.md](docs/diagrams.md)。
@@ -32,7 +32,7 @@ flowchart LR
 | [STANDARD.md](STANDARD.md) | 完整规范：四层分工、新项目怎么搭、维护 | 新建项目、改体系时 |
 | [CI.md](CI.md) | 编译分工、服务器编译机、流量 | 写 CI 时 |
 | [skills.md](skills.md) | 通用技能清单与何时用 | 写代码前 |
-| 服务器 LESSONS.md（不在仓库） | 教训收件箱：出错就在服务器追加一行 | 随时记，每天 21:00 汇总；安全类当场告诉用户 |
+| 服务器 LESSONS.md（不在仓库） | 教训收件箱：出错就在服务器追加一行 | 随时记，满 3 条（或有安全类、ALERTS 非空、最早超 24 小时）即处理，Hark 每小时查（2026-12-06 改，取代 2026-12-01 每日 21:00 汇总；依据：用户 2026-12-06 11:37 北京）；安全类当场告诉用户 |
 | [lessons/archive.md](lessons/archive.md) | 处理过的教训归档 | 想知道规则为什么这么定时 |
 | [docs/server-role.md](docs/server-role.md) | 「服务器」是角色：云服务器还是本地电脑、内网穿透 | 选机器时 |
 | [docs/memory.md](docs/memory.md) | 记忆系统：什么记在哪，各类 AI、bot 怎么读写 | 接手、交接时 |

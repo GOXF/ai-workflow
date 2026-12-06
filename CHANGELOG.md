@@ -4,6 +4,11 @@
 
 
 
+## 2026-12-06 北京 · 教训改为满 3 条即处理
+- 依据：用户 2026-12-06 11:37 北京明确定（早处理早解决）；取代 2026-12-01 起的每天 21:00 汇总（#12）。
+- Hark 每小时查服务器 LESSONS.md：未处理满 3 条就处理；有安全类、ALERTS.md 非空、或最早一条超过 24 小时也处理；都不满足不打扰。安全类仍当场报。
+- 改：lessons/README.md、lessons/archive.md 页首、README.md、WORKFLOW.md ⑤3、docs/diagrams.md、docs/memory.md、docs/plans/scheduler.md、handoff/state.md、bin/ci/dispatch.py 注释、bin/mcp-rules.py 说明。GLOBAL-RULES 未写具体时刻，不改；不影响老 AI（各 AI 只负责记，处理由 Hark 定时任务做）。
+
 ## 2026-12-06 北京 · merge.py 加 --method merge
 - 依据：用户 2026-12-06 11:24 北京批（sub2api-hark 同步上游 v0.2.27，squash 会把 788 个上游提交压成一个，以后每次同步重撞冲突）。
 - bin/merge.py：新增 --method squash|merge，默认仍 squash；检查（指纹、merge-check、带红）不变。tests/test_merge_check.py 加对应测试。
