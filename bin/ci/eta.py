@@ -4,8 +4,10 @@
   只看最近 6 小时推送过的仓库（省接口次数）→ 列 PR 触发的运行 → 每个 PR 只留一条评论（带标记 goxf-eta），内容变了才改写。
 预计时间 = 这次开始排队的时间 + 同一流程最近 5 次成功运行的用时中位数（含排队；重跑按重跑开始算）。push 触发、没有 PR 的运行不写。
 令牌读 /root/keys/github-pat.txt（只在内存里用）；状态存 /data/ci/eta-state.json。
-用法：eta.py（常驻）；eta.py --once（跑一轮就退出，测试用；测试时加环境变量 ETA_ONLY=<仓库> 只碰测试仓库）。"""
+用法：eta.py（常驻）；eta.py --once（跑一轮就退出，测试用；测试时加环境变量 ETA_ONLY=<仓库> 只碰测试仓库）。
+顺带每 10 分钟盯一次 PR 的「负责」行和超时无进度，见 prwatch.py（2026-12-06 加）；eta.py --report 只打印判定、不写任何东西。"""
 import calendar, json, os, statistics, sys, time, urllib.error, urllib.request
+import prwatch
 
 OWNER = "GOXF"
 TOKEN_FILE = "/root/keys/github-pat.txt"
@@ -75,6 +77,11 @@ def api(method, path, body=None):
                  "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "goxf-eta"})
     with urllib.request.urlopen(req, timeout=30) as r:
         return json.loads(r.read() or b"null")
+
+def gql(query, variables):
+    r = api("POST", "/graphql", {"query": query, "variables": variables})
+    if r.get("errors"): raise RuntimeError("GraphQL: " + str(r["errors"])[:200])
+    return r
 
 def log(*a):
     print(time.strftime("%m-%d %H:%M:%S", time.gmtime(time.time() + BJ)), *a, flush=True)
@@ -161,12 +168,21 @@ def step(st, now):
     st["pr"] = {k: v for k, v in st["pr"].items() if v["at"] > old}
     st["eta"] = {k: v for k, v in st["eta"].items() if v[2] > old}
 
+def watch(st, now, report=False):
+    if not report and now - st.get("watch_at", 0) < prwatch.WATCH_EVERY: return
+    prwatch.step(st, now, gql, api, log, OWNER, ts, report)
+    if not report: st["watch_at"] = now
+
 def main():
     once = "--once" in sys.argv
+    if "--report" in sys.argv:
+        return watch(load(), time.time(), report=True)
     st = load()
     while True:
         try:
             step(st, time.time())
+            try: watch(st, time.time())
+            except Exception as e: log("盯 PR 出错", repr(e)[:200])
             save(st)
         except urllib.error.HTTPError as e:
             log("GitHub 接口错误", e.code, e.reason)

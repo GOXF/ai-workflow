@@ -3,6 +3,10 @@
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
 
+## 2026-12-06 北京 · 负责行检查 + 长任务进度 + 超时无进度提醒（#70，用户 2026-12-06 12:23 北京批）
+- 负责行：PR 正文必须「负责：<工具>/<登录账号> · 预计 <YYYY-MM-DD HH:MM> 北京」（「待认领」「待项目接手」可不写预计，机器人 PR 豁免）。新 bin/ci/owner.py；本仓库新工作流 owner（改正文自动重跑）；merge-check 合并前拦（GOXF 所有仓库）；goxf-eta 每 10 分钟 GraphQL 列全部打开 PR，6 小时内有动静的不合格 PR 下写一条提示（bin/ci/prwatch.py）。项目仓库不用加文件。
+- 超时无进度：草稿 PR 负责人合格、过了预计或 45 分钟没更新（开 PR、改正文、最新提交取最晚），goxf-eta 在 PR 下写一条「超时无进度」并追加 ALERTS.md，同一状态只写一次。
+- GLOBAL-RULES 甲·一：预计超过 30 分钟的任务每 30 分钟至少一行进度、同时更新「进度与交接」、预计变了先说；乙·五·6 负责行格式。为守 12000 字节，三·安全三处依据括号挪到 docs/global-rules-detail.md。WORKFLOW ②5、onboarding Hark、AGENTS、STANDARD、templates（reply 3b、AGENTS）、docs/memory 同步。
 
 ## 2026-12-06 北京 · 收尾 #68：archive 写合并提交 f5ecce0，handoff/state.md 记新指纹 daf6a0427943，服务器收件箱 5 条移入 LESSONS-done、local.md 开场白同步
 

@@ -20,7 +20,7 @@ def fake(prs, runs, contains, main_after, commit_prs, mb='M0', train_sha='T1'):
 
 G = [{'name': 'check', 'status': 'completed', 'conclusion': 'success'}]
 R = [{'name': 'check', 'status': 'completed', 'conclusion': 'failure'}]
-def pr(h, title='x'): return {'state': 'open', 'draft': False, 'mergeable': True, 'title': title, 'body': '', 'head': {'sha': h}, 'base': {'ref': 'main'}}
+def pr(h, title='x'): return {'state': 'open', 'draft': False, 'mergeable': True, 'title': title, 'body': '负责：Hark/tester · 预计 2026-12-06 14:00 北京', 'head': {'sha': h}, 'base': {'ref': 'main'}}
 prs = {'1': pr('H1'), '2': pr('H2'), '3': pr('H3', '修主线 x')}
 
 # 打包绿、第一个还没合：放行
@@ -50,10 +50,16 @@ assert mc.check(gh, 'r', '1')[0] and mc.check(gh, 'r', '3')[0] == []
 p4 = pr('H4'); p4['body'] = '说明：修主线的 PR 不进打包'; prs['4'] = p4
 gh = fake(prs, {'H4': G, 'main': R}, set(), [], {})
 assert mc.check(gh, 'r', '4')[0]
-p5 = pr('H5'); p5['body'] = 'x\n修主线：lint 错\n'; prs['5'] = p5
+p5 = pr('H5'); p5['body'] = '负责：Hark/tester · 预计 2026-12-06 14:00 北京\nx\n修主线：lint 错\n'; prs['5'] = p5
 gh = fake(prs, {'H5': G, 'main': R}, set(), [], {})
 assert mc.check(gh, 'r', '5')[0] == []
-print('merge-check 测试：10 组通过')
+# 「负责」行（2026-12-06 加）：缺行或账号写组织名拦；机器人豁免
+gh = fake(prs, {'H6': G, 'main': G}, set(), [], {})
+p6 = pr('H6'); p6['body'] = '负责：Hark/GOXF'; prs['6'] = p6
+assert any('负责' in w for w in mc.check(gh, 'r', '6')[0])
+p6['body'] = ''; p6['user'] = {'login': 'dependabot[bot]', 'type': 'Bot'}
+assert mc.check(gh, 'r', '6')[0] == []
+print('merge-check 测试：12 组通过')
 
 # merge.py --fp：指纹不一致拒绝、一致放行、不传只提醒（2026-12-05 加）
 import hashlib, sys, tempfile

@@ -6,6 +6,8 @@ bin/privacy-check.py          # 只在 CI「隐私检查」里跑
 bin/reflib.py                 # bin/ref 的库，AI 用 ref 命令
 bin/ci/dispatch.py            # 服务器服务（调度），说明在 CI.md
 bin/ci/eta.py                 # 服务器服务 goxf-eta，说明在 CI.md「开编即报时」
+bin/ci/owner.py              # 「负责」行检查库，CI 工作流 owner、merge-check、prwatch 调用，说明在 CI.md「负责行」
+bin/ci/prwatch.py            # goxf-eta 顺带盯 PR，说明在 CI.md「负责行」
 bin/ci/overflow.py            # 服务器服务（溢出层），说明在 CI.md
 bin/ci/stuck.py               # 服务器定时（排队卡住），说明在 CI.md
 bin/vault/secret_catalog.py   # secret 命令的子模块（secret catalog）
