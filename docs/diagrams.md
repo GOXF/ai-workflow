@@ -106,14 +106,14 @@ sequenceDiagram
   participant L as LESSONS.md
   participant A as audit.py
   participant W as 每周定时
-  participant D as 每晚 21:00
+  participant D as 每小时检查（满 3 条即处理）
   participant U as 用户
   participant R as 本仓库
   AI->>L: 被纠正 / 修三次 / 意外 → 记一行（不用批）
   AI->>A: 接手时体检
   W->>A: 每周一 9:00 体检
   W->>U: 体检问题（项目的转各项目待办）
-  D->>L: 读未处理教训（没有就不打扰）
+  D->>L: 读未处理教训（不满 3 条、无安全类、ALERTS 空、最早未超 24 小时就不打扰）
   D->>U: 一次列出：建议改哪条规则（安全类当场报）
   U->>R: 批了 → 改规则 PR 合并
   R->>AI: 指纹变了 → 下次开工整份覆盖副本

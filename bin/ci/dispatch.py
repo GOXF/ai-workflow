@@ -6,7 +6,7 @@
 仓库 -> 开发机的对应放服务器私密配置 /data/ci/config.json：
 {"dev_runners": {"<仓库>": {"label": "<标签>", "reassign": true}}}。reassign 只在项目确认任务在 Linux 也能跑后才写 true
 （例如 Windows 专属步骤都有 if: runner.os == 'Windows'）；写成字符串 "<标签>" 等于只看在线、不改派。
-提醒写 /root/ops/ALERTS.md（不弹窗，每天汇总时带给用户）。"""
+提醒写 /root/ops/ALERTS.md（不弹窗，Hark 教训检查发现非空即处理时带给用户）。"""
 import json, os, shutil, subprocess, sys, threading, time, urllib.request, urllib.error, tarfile, calendar
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import overflow, stuck

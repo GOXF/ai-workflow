@@ -28,7 +28,7 @@ RULES = {
     'workflow': ('WORKFLOW.md', '多个 AI 和协作者如何分工、认领、交接、合并、处理教训的工作流程总览。'),
     'standard': ('STANDARD.md', '项目标准结构：新建项目或给已有仓库补 AGENTS.md、handoff/ 时照这个做。'),
     'skills-guide': ('skills.md', '代码项目该用哪些技能、从哪里来、什么时候用。'),
-    'lessons': ('lessons/README.md', '教训收件箱规则：遇到被纠正、修三次未好、文档没写到的意外时怎么记、怎么汇总升格。'),
+    'lessons': ('lessons/README.md', '教训收件箱规则：遇到被纠正、修三次未好、文档没写到的意外时怎么记、何时处理（满 3 条即处理）、怎么升格。'),
     'reply-template': ('templates/reply.md', '给用户汇报进度、完工、请示时的回复模板。'),
 }
 
