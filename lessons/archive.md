@@ -111,6 +111,8 @@
 - [x] 2026-12-06 · Hark · 踩坑 · 沙箱根分区（含 /tmp）是记在内存里的 overlay，/tmp 里 2.2G Go 构建缓存致前端构建 OOM；另：服务器 docker 无 buildx、令牌无 read:packages · 适用情形：沙箱或服务器构建 Go+前端产物 · 把握：高 · → 规则：onboarding Hark「沙箱资源」（/tmp 也吃内存，缓存用完 go clean -cache，重活前 du -sh /tmp，前端只打包、类型检查交 CI）；buildx、令牌权限不改，转项目待办
 - [x] 2026-12-06 · Hark · 踩坑 · 公开 fork 仓库 GitHub Actions 一条都不触发（PR、定时都不跑），merge.py 因「CI 没跑」拒合；原因未查明 · 适用情形：fork 仓库 · 把握：中（同类 1 次） · → 不改规则：merge.py 已拦住，等再现再考虑体检加检测；项目部分转项目待办
 
-## 2026-12-06 第三批（#74 草稿；以下两条不涉及规则改动，先归档）
+## 2026-12-06 第三批（#74，合并提交 43dde5a，用户 2026-12-06 16:28 北京批「合并」）
 - [x] 2026-12-06 · Hark · 踩坑 · 规则改了负责行格式后，旧 PR 正文仍是旧写法，merge.py 拒合 · 适用情形：改 PR 正文格式类规则后合并已开 PR · 把握：高 · → 不改规则：prwatch 已在不合格 PR 下写提示，存量已转各项目待办
 - [x] 2026-12-06 · 项目 · 踩坑 · 假平台 fixture 整套失败，新加的第二个本地页面让驱动连错窗口（同类第 2 次） · 适用情形：桌面端新增窗口或页面 · 把握：高 · → 转项目待办
+- [x] 2026-12-06 · Hark · 判断失误 · GitHub API 对已删仓库返回 404，被当成「令牌没权限」，相关同步自 12-03 起失败也是这个原因 · 适用情形：GitHub 404 · 把握：高 · → 规则：onboarding 第二节「GitHub 返回 403 或 404」（先列全部仓库确认存在）；同步失败转 sub2api-hark 待办
+- [x] 2026-12-06 · Hark · 踩坑 · 用 github-pat 设仓库 Actions Secrets 报 403 Resource not accessible by personal access token（令牌无 Secrets 写权限） · 适用情形：要设 GitHub Secrets 时 · 把握：高 · → 规则：onboarding 第二节「GitHub 返回 403 或 404」（不重试，改走其他通道）；令牌权限不加，由用户定
