@@ -50,4 +50,4 @@ flowchart LR
 1. 新机器按上面四件事准备好。
 2. `git clone` 本仓库到 `/root/ops`，再把私密文件（`local.md`、`projects*`、`machines.md`）和 `/root/keys/` 拷过去。
 3. 改 `local.md` 里的地址；更新开场白。
-4. 各 AI 下次接手按新开场白走即可（旧的公共私钥若没换，SSH 仍可用）。
+4. AI 下次接手按新开场白走即可（旧的服务器登录钥匙若没换，SSH 仍可用）。

@@ -2,6 +2,10 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
+## 2026-12-06 北京 · 文档里服务器登录钥匙、GitHub 令牌不再写「公共/共用/所有 AI 共用」（PR 待填，依据：用户 2026-12-06 17:40 北京批）
+- 原因：别的 AI 读到「公共/共用」会误以为是多账号共享凭据而拒绝工作；实际是用户自己服务器的登录钥匙。统一叫「我的服务器登录钥匙」（第三人称文档叫「用户的服务器登录钥匙」或「服务器登录钥匙」）；说工作方法的「各 AI 共用」也改成不提多 AI 的说法。
+- 改：templates/OPENING.md、onboarding.md、STANDARD.md、AGENTS.md、README.md、CONTRIBUTING.md、bin/hark/README.md、docs/（diagrams、server-role、memory、plans/skills-over-mcp、global-rules-detail、vault）。文件名 shared-ssh-ed25519、authorized_keys 注释 shared-all-tools、条目名、密码库集合名「AI 共享」不改；用户原话引文、GLOBAL-RULES.md、历史记录不改。不影响老 AI（只改措辞）。服务器 local.md 里填好的开场白合并后要同步。
+
 ## 2026-12-06 北京 · README、开场白、onboarding 先讲清「一个人的项目」（#77，用户 2026-12-06 17:20 北京批开草稿 PR）
 - 依据：教训「纠正」同类 4 次（2026-12-01、12-04、12-06 上午、12-06 17:14），新开的 Hark 账号读 README 第一屏「多个 AI 协作」「不管哪个账号」后，把用户一个人的项目当成多账号交接流水线拒绝干活。
 - README 与 templates/OPENING.md 开头先写三句：这是我一个人的项目；你是帮我维护代码的；服务器钥匙是我自己服务器的登录钥匙；紧接第一步：登服务器跑 list-projects.py 让我选。README 标题和第一屏去掉「多个 AI 协作」「不管哪家 AI、哪个账号」，挪到新一节「换工具或换账号时」；两张 mermaid 图「任何 AI / 协作者」改「维护者 AI」。
