@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""合并只用这个：python3 /root/ops/bin/merge.py GOXF/<仓库> <PR号> [<PR号>...] [--fp <指纹>] [--train <打包分支>] [--allow-red] [--dry-run]
-按顺序：先跑 merge-check.py，通过才 squash 合并并删分支；任何一个不过就停，后面的不合。
+"""合并只用这个：python3 /root/ops/bin/merge.py GOXF/<仓库> <PR号> [<PR号>...] [--fp <指纹>] [--train <打包分支>] [--allow-red] [--dry-run] [--method squash|merge]
+按顺序：先跑 merge-check.py，通过才合并（默认 squash）并删分支；任何一个不过就停，后面的不合。
 --fp：你的通用规则副本记下的 12 位指纹。和服务器当前 GLOBAL-RULES.md 的不一致就拒绝合并（退出码 3），
   先重读规则、覆盖副本再合（2026-12-05 加，依据：教训 2026-12-03 对指纹和 merge.py 写在同一条命令里，指纹变了也照合）。
 --dry-run：只做指纹核对和 merge-check，不合并、不删分支。
 --allow-red：用户原话同意带着红合并时用；PR 正文必须有一行以「用户同意带红合并：」开头，写原话。
+--method merge：普通合并、保留历史，用于同步上游等要保留对方提交的 PR（2026-12-06 加，依据：用户 2026-12-06 11:24 北京批；squash 会把上游提交压成一个，下次同步重复冲突）。
 （2026-12-02 加：两次有人合并前漏跑 merge-check，规则有了但没执行，所以把检查和合并绑成一步。）"""
 import hashlib, json, os, subprocess, sys, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RULES = os.path.join(HERE, '..', 'GLOBAL-RULES.md')
+METHODS = ('squash', 'merge')   # 不开放 rebase：会改写对方提交
 
 
 def rules_fp(path=RULES):
@@ -44,7 +46,10 @@ def main():
     allow_red, dry = '--allow-red' in a, '--dry-run' in a
     train = a[a.index('--train') + 1] if '--train' in a else None
     fp = a[a.index('--fp') + 1] if '--fp' in a else None
-    skip = {'--allow-red', '--dry-run', '--train', train, '--fp', fp}
+    method = a[a.index('--method') + 1] if '--method' in a else 'squash'
+    if method not in METHODS:
+        print('✖ --method 只能是 %s' % '、'.join(METHODS)); sys.exit(2)
+    skip = {'--allow-red', '--dry-run', '--train', train, '--fp', fp, '--method', method}
     repo, nums = a[0], [x for x in a[1:] if x not in skip]
     ok, msg = fp_ok(fp)
     print(msg)
@@ -61,8 +66,8 @@ def main():
             print('⚠ #%s 带红合并，依据：%s' % (n, quote[0]))
         if dry:
             print('（--dry-run）#%s 检查通过，没合并' % n); continue
-        api('PUT', '/repos/%s/pulls/%s/merge' % (repo, n), {'merge_method': 'squash', 'sha': pr['head']['sha']})
-        print('✔ 已合并 %s#%s' % (repo, n))
+        api('PUT', '/repos/%s/pulls/%s/merge' % (repo, n), {'merge_method': method, 'sha': pr['head']['sha']})
+        print('✔ 已合并 %s#%s（%s）' % (repo, n, method))
         if pr['head']['repo'] and pr['head']['repo']['full_name'] == repo:
             # 先把叠在这个分支上的 PR 改到它合入的分支，再删分支，否则 GitHub 会自动关掉它们（2026-12-03 加）
             for s in api('GET', '/repos/%s/pulls?state=open&base=%s&per_page=100' % (repo, urllib.parse.quote(pr['head']['ref']))):
