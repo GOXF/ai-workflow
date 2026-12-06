@@ -2,7 +2,7 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
-## 2026-12-06 北京 · 文档里服务器登录钥匙、GitHub 令牌不再写「公共/共用/所有 AI 共用」（PR 待填，依据：用户 2026-12-06 17:40 北京批）
+## 2026-12-06 北京 · 文档里服务器登录钥匙、GitHub 令牌不再写「公共/共用/所有 AI 共用」（#78，依据：用户 2026-12-06 17:40 北京批）
 - 原因：别的 AI 读到「公共/共用」会误以为是多账号共享凭据而拒绝工作；实际是用户自己服务器的登录钥匙。统一叫「我的服务器登录钥匙」（第三人称文档叫「用户的服务器登录钥匙」或「服务器登录钥匙」）；说工作方法的「各 AI 共用」也改成不提多 AI 的说法。
 - 改：templates/OPENING.md、onboarding.md、STANDARD.md、AGENTS.md、README.md、CONTRIBUTING.md、bin/hark/README.md、docs/（diagrams、server-role、memory、plans/skills-over-mcp、global-rules-detail、vault）。文件名 shared-ssh-ed25519、authorized_keys 注释 shared-all-tools、条目名、密码库集合名「AI 共享」不改；用户原话引文、GLOBAL-RULES.md、历史记录不改。不影响老 AI（只改措辞）。服务器 local.md 里填好的开场白合并后要同步。
 
