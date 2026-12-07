@@ -1,12 +1,12 @@
 ---
-title: 公众号文章《别瞎猜Bug在哪了！Trace+Skills+MCP全流程实战》
+title: 公众号「夏愿678」2026-12-04 文章《别瞎猜Bug在哪了！Trace+Skills+MCP全流程实战》
 url: https://mp.weixin.qq.com/s/HY2uVLOj8Bf2TDynVTrtcw
 type: 文章
 license:
 seen: 2026-12-05
 tags: [测试, 排障, playwright, 证据包]
 status: 借鉴
-snapshot:
+snapshot: server:projects/ai-workflow/ref-snapshots/trace-skills-mcp.md
 ---
 
 ## 摘要

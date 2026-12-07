@@ -89,6 +89,25 @@ def main():
         r = subprocess.run([sys.executable, os.path.join(HERE, '..', 'bin', 'ref'), 'new', 'x-test', '--no-snapshot'],
                            capture_output=True, text=True, env=env, cwd=t)
         ok(r.returncode == 0 and os.path.exists(os.path.join(t, 'references', 'items', 'x-test.md')), 'ref new：克隆里正常生成')
+    # snapshot：server: 放行、别的协议拒；health 在服务器上查文件
+    with tempfile.TemporaryDirectory() as t:
+        items = os.path.join(t, 'items'); os.makedirs(items)
+        mk(items, 'a', 'A', '2026-12-07', 'x', 's')
+        mk(items, 'b', 'B', '2026-12-07', 'x', 's')
+        for slug, snap in (('a', 'server:snap/a.md'), ('b', 'ftp://x')):
+            f = os.path.join(items, slug + '.md')
+            txt = open(f, encoding='utf-8').read().replace('snapshot:\n', 'snapshot: %s\n' % snap)
+            open(f, 'w', encoding='utf-8').write(txt)
+        probs = R.check(R.load(items), os.path.join(t, 'README.md'))
+        ok(not any('a.md：snapshot' in p for p in probs), 'snapshot：server: 放行')
+        ok(any('b.md：snapshot' in p for p in probs), 'snapshot：ftp:// 拒绝')
+        os.makedirs(os.path.join(t, 'ops'))
+        os.environ['AIW_OPS'] = os.path.join(t, 'ops')
+        w = R.health(R.load(items), max_links=0)
+        ok(any('快照文件不在' in x and 'a' in x for x in w), 'health：server: 文件不在就报')
+        os.makedirs(os.path.join(t, 'ops', 'snap')); open(os.path.join(t, 'ops', 'snap', 'a.md'), 'w').write('x')
+        ok(not any('快照文件不在' in x for x in R.health(R.load(items), max_links=0)), 'health：server: 文件在就不报')
+        del os.environ['AIW_OPS']
     # 仓库里的真实条目
     r = subprocess.run([sys.executable, os.path.join(HERE, '..', 'bin', 'ref'), 'check'], capture_output=True, text=True)
     ok(r.returncode == 0, '仓库 ref check：' + r.stdout.strip().splitlines()[-1])

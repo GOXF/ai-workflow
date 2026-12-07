@@ -1,12 +1,12 @@
 ---
-title: 公众号文章《Agent 记忆到底怎么做？一文讲透 8 种 Memory 策略，从窗口到 Memory OS》
+title: 公众号「智能体AI」2026-10-02 文章《Agent 记忆到底怎么做？一文讲透 8 种 Memory 策略，从窗口到 Memory OS》
 url: https://mp.weixin.qq.com/s/KHXvhFMVdyyy3sV2VciYyw
 type: 文章
 license:
 seen: 2026-12-01
 tags: [记忆, 上下文]
 status: 借鉴
-snapshot:
+snapshot: server:projects/ai-workflow/ref-snapshots/memory-8-strategies.md
 ---
 
 ## 摘要

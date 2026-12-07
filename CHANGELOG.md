@@ -2,6 +2,9 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
+## 2026-12-07 北京 · 参考快照支持存服务器（server:），补齐 3 篇微信文章（依据：用户 2026-12-07 11:49 北京「要」）
+- archive.org 存微信文章只得到验证码页；改用浏览器过验证取全文，存服务器 projects/ai-workflow/ref-snapshots/（全文不进公开仓库）。bin/reflib.py：snapshot 允许 `server:<相对 /root/ops 的路径>`，体检在服务器上查文件在不在；references/README 字段说明同步。3 条补公众号名和发布日期、快照。不影响老 AI。
+
 ## 2026-12-07 北京 · 工具：教训效果回查识别「已修订」、体检按位置查私密说明、ref new 防呆、参考快照补齐（#84，依据：用户 2026-12-07 派发）
 - bin/lesson_effect.py：命中的教训本身修订了同一节 → 记「已修订」并从修订日重新计时；同一节多次升格合成一条报；节名不再只取第一个词（「GitHub 401」不再截成「GitHub」）。bin/audit.py 只在有「无效」时警告。用服务器现有教训数据跑：「无效 7」→「无效 0、已修订 3」。
 - bin/audit.py 查项目私密说明改用 bin/auditlib.py：按 projects.md 最后一列写的位置找，不用显示名拼路径；写「仓库 AGENTS.md」这类非服务器位置的不报缺失。新增 tests/test_auditlib.py（CI 跑）。

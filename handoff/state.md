@@ -22,6 +22,8 @@
 - 密码库组织改名（#80，合并提交 77228ed，用户 2026-12-06 18:12 北京定）：组织「AI 共享」→「GOXF 服务器」，集合「AI 可读」「AI 新建」不改名；只改文字 4 处（secret_catalog、secret_files 附件说明、docs/vault.md、onboarding），代码按集合名和条目名查找，无需兼容。
 - 参考资料库新增 Reverse API Engineer 及其介绍文章（#82，合并提交 0f6680b，用户 2026-12-06 18:06 北京要求）：状态「参考」，暂未借鉴，原因写在条目里。
 - 教训第五批（#83，合并提交 489330c，用户 2026-12-07 约 11:07 北京「都按推荐」）：onboarding「推代码」提交作者条补开发机已有克隆默认作者是个人邮箱、GH007 被拒后 --amend --reset-author 再推（同类 3 次）；GLOBAL-RULES 不动（指纹仍 9a4c7f52dc3c）。长对话跨天续接旧指纹保留（副本核对 + merge.py --fp 已覆盖）；共用检出目录、rerun 旧正文、按关键词杀进程杀到自己不升格继续观察；4 条转项目待办。收件箱本批 9 条归档（#87）。
+- 周体检 9 条（用户 2026-12-07 约 11:07 北京「都按推荐」）：#84 合并提交 d49715b（lesson_effect 识别「已修订」、同节多次升格合一、节名取全；audit 按 projects.md 最后一列找私密说明；ref new 在 /root/ops 拒绝；参考快照补 8 条）；#85 cc2beab（onboarding 沙箱「放哪里」表 + bin/hark/sandbox-check；WORKFLOW ⑤2 改走仓库；AGENTS 交接指 ③4；bin/bridge/windows/stop-proc.ps1；bin/lesson-add.py）；#86 35754d6（codex-host 参考入库，服务器 /root/ops 恢复快进拉取）。
+- 参考快照支持 server:（本 PR）：archive.org 存不到正文的微信文章，用浏览器取全文存服务器 projects/ai-workflow/ref-snapshots/，3 条已补。服务器 secret 命令用 /usr/local/lib/aiw-vault 安装副本，合并改 bin/vault/* 的 PR 后要按 docs/vault.md 重装（教训收件箱已记，待处理）。
 - 老机器文件桥名字去掉 hark（用户 2026-12-06 16:42 北京批方案 A）：两台机器目录、exe、计划任务改 aiw 前缀，程序 HarkBridge v1.4.1 和对外链接、密钥不变；写死的 hark-bridge-config.json、hark-bridge-commands.log、HARK_BRIDGE_* 保留；细节和回滚在服务器私密文档。
 - 下一步：各私有项目按 CI.md 把流程 runs-on 改成「私有用自建、公开用 GitHub」并在服务器私密配置登记 overflow，由各项目自己做；溢出仓库要关 issue 或令牌加 Issues 只读。
 - 定时：Hark 每小时查教训收件箱，满 3 条（或有安全类、ALERTS 非空、最早超 24 小时）即处理（2026-12-06 改，取代 2026-12-01 每日 21:00 汇总；依据：用户 2026-12-06 11:37 北京）；每周一 9:00 北京体检。
