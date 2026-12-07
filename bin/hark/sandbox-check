@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Hark 沙箱跑重活前的资源检查（2026-12-07 加，规则见 onboarding【Hark】「沙箱资源·放哪里」）。
+打印：可用内存、/tmp 占用、正在跑的重活进程（只打印 /proc/<pid>/comm 里的截断进程名、PID、内存，
+不读不打印完整命令行，免得把凭据带进上下文）。
+超阈值退出码 1：可用内存低于 --min-avail-mb、/tmp 占用高于 --max-tmp-mb、重活进程数多于 --max-heavy。
+用法：python3 bin/hark/sandbox-check [--min-avail-mb 3072] [--max-tmp-mb 2048] [--max-heavy 0] [--tmp /tmp]
+阈值也可用环境变量 SANDBOX_MIN_AVAIL_MB、SANDBOX_MAX_TMP_MB、SANDBOX_MAX_HEAVY 改。"""
+import argparse, os, sys
+
+# 重活进程名（comm，最长 15 字符）。vue-tsc、vite、vitest 都跑在 node 里，所以看 node。
+HEAVY = ('node', 'chromium', 'chrome', 'headless_shell', 'chrome_crashpad',
+         'go', 'compile', 'link', 'cargo', 'rustc', 'zig', 'esbuild', 'tsc', 'vitest',
+         'java', 'gcc', 'g++', 'cc1', 'cc1plus', 'ld', 'ld.lld', 'clang', 'ffmpeg', 'pwsh')
+
+
+def avail_mb(proc='/proc'):
+    for line in open(os.path.join(proc, 'meminfo')):
+        if line.startswith('MemAvailable:'):
+            return int(line.split()[1]) // 1024
+    return -1
+
+
+def dir_mb(path):
+    total = 0
+    for d, dirs, files in os.walk(path, onerror=lambda e: None):
+        for f in files:
+            try:
+                total += os.lstat(os.path.join(d, f)).st_blocks * 512
+            except OSError:
+                pass
+    return total // (1024 * 1024)
+
+
+def ancestors(proc='/proc', pid=None):
+    """自身和祖先 PID（检查脚本自己、调用它的 shell 不算重活）。"""
+    out, pid = set(), pid or os.getpid()
+    while pid and pid not in out:
+        out.add(pid)
+        try:
+            stat = open(os.path.join(proc, str(pid), 'stat')).read()
+            pid = int(stat.rsplit(')', 1)[1].split()[1])
+        except (OSError, ValueError, IndexError):
+            break
+    return out
+
+
+def heavy(proc='/proc', skip=()):
+    found = []
+    for name in os.listdir(proc):
+        if not name.isdigit() or int(name) in skip:
+            continue
+        try:
+            comm = open(os.path.join(proc, name, 'comm')).read().strip()[:15]
+        except OSError:
+            continue
+        if comm in HEAVY:
+            try:
+                rss = int(open(os.path.join(proc, name, 'statm')).read().split()[1]) * os.sysconf('SC_PAGE_SIZE') // (1024 * 1024)
+            except (OSError, ValueError, IndexError):
+                rss = -1
+            found.append((int(name), comm, rss))
+    return sorted(found)
+
+
+def main(argv=None, proc='/proc'):
+    env = os.environ.get
+    ap = argparse.ArgumentParser(description='沙箱跑重活前的资源检查，超阈值退出码 1')
+    ap.add_argument('--min-avail-mb', type=int, default=int(env('SANDBOX_MIN_AVAIL_MB', 3072)))
+    ap.add_argument('--max-tmp-mb', type=int, default=int(env('SANDBOX_MAX_TMP_MB', 2048)))
+    ap.add_argument('--max-heavy', type=int, default=int(env('SANDBOX_MAX_HEAVY', 0)))
+    ap.add_argument('--tmp', default='/tmp')
+    a = ap.parse_args(argv)
+    bad = []
+    mem = avail_mb(proc)
+    print('可用内存 %d MB（下限 %d）' % (mem, a.min_avail_mb))
+    if mem < a.min_avail_mb:
+        bad.append('可用内存不足')
+    tmp = dir_mb(a.tmp)
+    print('%s 占用 %d MB（上限 %d；/tmp 吃内存，用完的构建缓存先清）' % (a.tmp, tmp, a.max_tmp_mb))
+    if tmp > a.max_tmp_mb:
+        bad.append('/tmp 占用过高')
+    hv = heavy(proc, ancestors(proc))
+    print('在跑的重活进程 %d 个（上限 %d）' % (len(hv), a.max_heavy))
+    for pid, comm, rss in hv:
+        print('  %7d  %-15s  %s MB' % (pid, comm, rss))
+    if len(hv) > a.max_heavy:
+        bad.append('已有重活在跑（一次只跑一个）')
+    print(('✖ ' + '；'.join(bad)) if bad else '✔ 可以开跑')
+    return 1 if bad else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
