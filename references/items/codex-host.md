@@ -6,7 +6,7 @@ license: LGPL-3.0
 seen: 2026-12-06
 tags: [github, 上下文, 工作流, 项目相关]
 status: 参考
-snapshot: 
+snapshot: https://web.archive.org/web/20261207032054/https://github.com/BytePioneer-AI/codex-host
 ---
 
 ## 摘要
