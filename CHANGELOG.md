@@ -2,6 +2,12 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
+## 2026-12-07 北京 · 工具：教训效果回查识别「已修订」、体检按位置查私密说明、ref new 防呆、参考快照补齐（#84，依据：用户 2026-12-07 派发）
+- bin/lesson_effect.py：命中的教训本身修订了同一节 → 记「已修订」并从修订日重新计时；同一节多次升格合成一条报；节名不再只取第一个词（「GitHub 401」不再截成「GitHub」）。bin/audit.py 只在有「无效」时警告。用服务器现有教训数据跑：「无效 7」→「无效 0、已修订 3」。
+- bin/audit.py 查项目私密说明改用 bin/auditlib.py：按 projects.md 最后一列写的位置找，不用显示名拼路径；写「仓库 AGENTS.md」这类非服务器位置的不报缺失。新增 tests/test_auditlib.py（CI 跑）。
+- references：8 条补 archive.org 快照链接（7 条 GitHub 仓库新存，含 codex-host、reverse-api-engineer 用已有快照）；3 篇微信公众号文章（memory-8-strategies、rae-article、trace-skills-mcp）存档时被微信跳到验证码页，存不到正文，快照仍留空。
+- bin/ref new：当前目录或目标仓库根在 /root/ops 里就拒绝，提示在自己的克隆或 worktree 里跑、走 PR；AGENTS.md「参考项目」同步一句。不影响老 AI（只加防呆和一句说明，不新增步骤）。
+
 ## 2026-12-07 北京 · 沙箱「放哪里」表、⑤2 改走仓库、交接认领指向、安全停进程、lesson-add（#85，用户 2026-12-07「都按推荐」批）
 - onboarding【Hark】「沙箱资源」整段重写成「放哪里」小表，取代原来的「TMPDIR 和工具链放 /workspace、不放 /tmp」加多条例外（前后打架）：小工具链 /workspace/tools；大压缩包工具链（Go）和要 mmap 的构建缓存放 /tmp、用完就清；/tmp 吃内存；重活一次只跑一个。新脚本 bin/hark/sandbox-check（可用内存、/tmp 占用、重活进程名，只读 comm 不读命令行，超阈值退出 1）+ tests/test_sandbox_check.py。
 - WORKFLOW ⑤2：取代原来的「改 /root/ops 对应文件」，改为「改本仓库、开 PR、记 CHANGELOG.md（服务器自动拉；不在 /root/ops 直接改）」，与「规则只在仓库」一节一致。⑤4 点名 bin/lesson-add.py。

@@ -6,7 +6,7 @@ license: 无开源许可
 seen: 2026-12-01
 tags: [项目相关, 客服, 工作台]
 status: 借鉴
-snapshot:
+snapshot: https://web.archive.org/web/20261207031634/https://github.com/darren00111/ai-customer-service-workbench
 ---
 
 ## 摘要

@@ -6,7 +6,7 @@ license: MIT
 seen: 2026-12-01
 tags: [技能, 界面, 术语]
 status: 借鉴
-snapshot:
+snapshot: https://web.archive.org/web/20261207031633/https://github.com/mouse-lin/finesse-term
 ---
 
 ## 摘要

@@ -176,6 +176,24 @@ def check(items=None, readme=None):
     return probs
 
 
+OPS = '/root/ops'
+
+
+def ops_guard(cwd=None, root=None, ops=OPS):
+    """ref new 防呆（2026-12-07 加）：当前目录或目标仓库根在服务器方法克隆 /root/ops 里就拒绝，
+    返回提示文字；不在就返回 ''。/root/ops 由 cron 拉 main，直接在那里建条目会变成「未提交的改动」。"""
+    def under(p):
+        p = os.path.realpath(p)
+        return p == ops or p.startswith(ops.rstrip('/') + '/')
+    cwd = os.getcwd() if cwd is None else cwd
+    root = ROOT if root is None else root
+    if under(cwd) or under(root):
+        return ('不在 %s 里建参考条目（那是服务器的方法克隆，只跟仓库 main）。'
+                '在自己的克隆或 worktree 里跑：cd <克隆> && python3 bin/ref new …（或 AIW_ROOT=<克隆> ref new …），'
+                '再 ref index、ref check，走 PR。' % ops)
+    return ''
+
+
 def template(slug, title='', url='', typ='项目', tags=''):
     tag_list = ', '.join(t.strip() for t in re.split(r'[,，、]', tags) if t.strip())
     return ('---\ntitle: %s\nurl: %s\ntype: %s\nlicense: \nseen: %s\ntags: [%s]\nstatus: 参考\nsnapshot: \n---\n\n'

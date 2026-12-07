@@ -6,7 +6,7 @@ license: MIT
 seen: 2026-12-01
 tags: [项目相关, 上游]
 status: 参考
-snapshot:
+snapshot: https://web.archive.org/web/20261207031431/https://github.com/qybaihe/botark
 ---
 
 ## 摘要

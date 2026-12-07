@@ -6,7 +6,7 @@ license: MIT
 seen: 2026-12-01
 tags: [技能, 界面, 动效]
 status: 备用
-snapshot:
+snapshot: https://web.archive.org/web/20261207031655/https://github.com/mouse-lin/finesse-skill
 ---
 
 ## 摘要
