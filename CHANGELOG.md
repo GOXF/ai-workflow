@@ -2,6 +2,14 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
+## 2026-12-07 北京 · 沙箱「放哪里」表、⑤2 改走仓库、交接认领指向、安全停进程、lesson-add（#85，用户 2026-12-07「都按推荐」批）
+- onboarding【Hark】「沙箱资源」整段重写成「放哪里」小表，取代原来的「TMPDIR 和工具链放 /workspace、不放 /tmp」加多条例外（前后打架）：小工具链 /workspace/tools；大压缩包工具链（Go）和要 mmap 的构建缓存放 /tmp、用完就清；/tmp 吃内存；重活一次只跑一个。新脚本 bin/hark/sandbox-check（可用内存、/tmp 占用、重活进程名，只读 comm 不读命令行，超阈值退出 1）+ tests/test_sandbox_check.py。
+- WORKFLOW ⑤2：取代原来的「改 /root/ops 对应文件」，改为「改本仓库、开 PR、记 CHANGELOG.md（服务器自动拉；不在 /root/ops 直接改）」，与「规则只在仓库」一节一致。⑤4 点名 bin/lesson-add.py。
+- AGENTS「交接」：取代原来的「开工先 bin/claim.py 认领」，改为「开工按 WORKFLOW ③4 认领（Hark 不跑 claim.py）」。
+- 新增 bin/bridge/windows/stop-proc.ps1（Stop-ProcessByPath：只按完整路径匹配、排除 $PID 及上级进程、先列再停、支持 -WhatIf）；onboarding「停进程」指向它。pwsh 7.7 语法检查 0 错，Linux 沙箱实测 -WhatIf / 拒绝只写名字 / 排除自身 / 真停；未上 Windows 真机。
+- lessons/README「何时处理」：不以「- [ ]」开头的非空条目行也算未处理，处理时补成标准格式。新增 bin/lesson-add.py（按参数拼标准一行追加，LESSONS_FILE 可改路径，--dry-run）+ tests/test_lesson_add.py；CI check.yml 加这两个测试。
+- GLOBAL-RULES 不改，指纹不变；不影响老 AI（只调整顺序或措辞，新脚本可选用）。onboarding.md、WORKFLOW.md 指纹会变。
+
 ## 2026-12-07 北京 · 参考资料库补录 CodexHost（12-06 在服务器 /root/ops 直接 ref new 留下未提交，挡住快进拉取；依据：用户 2026-12-06 11:21 北京提）
 - references/items/codex-host.md 原样入库，ref index 重生成索引；不影响老 AI。
 
