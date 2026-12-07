@@ -6,7 +6,7 @@ license: MIT
 seen: 2026-12-06
 tags: [逆向接口, 抓包, 自动化, 项目相关]
 status: 参考
-snapshot: 
+snapshot: https://web.archive.org/web/20261204095954/https://github.com/kalil0321/reverse-api-engineer
 ---
 
 ## 摘要

@@ -6,7 +6,7 @@ license: MIT
 seen: 2026-11-30
 tags: [工作流, 流程, 验证]
 status: 借鉴
-snapshot:
+snapshot: https://web.archive.org/web/20261207031716/https://github.com/MageByte-Zero/spec-superflow
 ---
 
 ## 摘要

@@ -6,7 +6,7 @@ license: MIT
 seen: 2026-12-01
 tags: [技能, 工作台, 规格]
 status: 借鉴
-snapshot:
+snapshot: https://web.archive.org/web/20261207031456/https://github.com/mouse-lin/finesse-brief
 ---
 
 ## 摘要
