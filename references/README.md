@@ -26,7 +26,7 @@ front matter（键用英文，方便脚本）：
 ## 索引
 
 <!-- 索引开始：由 bin/ref index 生成，勿手改 -->
-共 26 条。
+共 27 条。
 
 | 短名 | 标题 | 类型 | 状态 | 标签 | 看的日期 |
 |---|---|---|---|---|---|
@@ -49,6 +49,7 @@ front matter（键用英文，方便脚本）：
 | [teamai-cli](items/teamai-cli.md) | [Tencent/teamai-cli](https://github.com/Tencent/teamai-cli) | 项目 | 借鉴 | 工作流、规则管理、技能、经验 | 2026-12-01 |
 | [trace-skills-mcp](items/trace-skills-mcp.md) | [公众号文章《别瞎猜Bug在哪了！Trace+Skills+MCP全流程实战》](https://mp.weixin.qq.com/s/HY2uVLOj8Bf2TDynVTrtcw) | 文章 | 借鉴 | 测试、排障、playwright、证据包 | 2026-12-05 |
 | [botark](items/botark.md) | [qybaihe/botark](https://github.com/qybaihe/botark) | 项目 | 参考 | 项目相关、上游 | 2026-12-01 |
+| [codex-host](items/codex-host.md) | [CodexHost（多编程 Agent 工作台：群聊、交接、委派）](https://github.com/BytePioneer-AI/codex-host) | 项目 | 参考 | github、上下文、工作流、项目相关 | 2026-12-06 |
 | [mattpocock-skills](items/mattpocock-skills.md) | [mattpocock/skills](https://github.com/mattpocock/skills) | 项目 | 参考 | 技能、编码 | 2026-12-01 |
 | [rae-article](items/rae-article.md) | [公众号文章《别再手扒 F12 了！这个开源神器把任意网站直接“逆向”成现成 API 客户端》](https://mp.weixin.qq.com/s/BySGSRQe7mrzgjPcaIvbTw) | 文章 | 参考 | 逆向接口、抓包、自动化、项目相关 | 2026-12-06 |
 | [reverse-api-engineer](items/reverse-api-engineer.md) | [kalil0321/reverse-api-engineer（rae：录浏览器流量，AI 生成接口客户端）](https://github.com/kalil0321/reverse-api-engineer) | 项目 | 参考 | 逆向接口、抓包、自动化、项目相关 | 2026-12-06 |
