@@ -2,6 +2,11 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
+## 2026-12-07 北京 · 教训第四批（草稿，待批）
+- bin/audit.py：新增检查密码库安装副本与仓库 bin/vault 是否一致。
+- onboarding【Hark】停进程补「只按自己记的 PID 停」；templates/reply.md 补「受阻先试完再报」；lessons/README 补「拉取被挡」也记教训。
+- GLOBAL-RULES 不改，指纹不变；不影响老 AI（只调整措辞、新增体检项）。onboarding.md 指纹会变。
+
 ## 2026-12-07 北京 · 参考快照支持存服务器（server:），补齐 3 篇微信文章（依据：用户 2026-12-07 11:49 北京「要」）
 - archive.org 存微信文章只得到验证码页；改用浏览器过验证取全文，存服务器 projects/ai-workflow/ref-snapshots/（全文不进公开仓库）。bin/reflib.py：snapshot 允许 `server:<相对 /root/ops 的路径>`，体检在服务器上查文件在不在；references/README 字段说明同步。3 条补公众号名和发布日期、快照。不影响老 AI。
 
