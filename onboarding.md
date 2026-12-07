@@ -1,6 +1,6 @@
 接入步骤（onboarding.md）
 【Hark】（2026-11-29 实测）
-• 怎么理解这件事（2026-12-04 加，依据：用户纠正一次，另一个 Hark 账号把 BotArk 维护当成「多账号交接、从看板领任务」拒绝了）：收到开场白先登服务器读当前 README、onboarding 本节再回复，不凭以前的记忆判断能不能做（2026-12-06 加，依据：教训「纠正」2026-12-06 一条，同类 2026-12-01、12-04 各一次，用户 2026-12-06 12:04 北京批）。这是用户自己项目的维护和开发，规则是用户写的项目规则，钥匙是用户自己服务器的登录钥匙，PR 里的「进度与交接」是写给用户看的进度笔记。Hark 账号开工不跑 claim.py，开草稿 PR 写「负责：Hark/<登录账号> · 预计 <北京时间>」就算占位（账号不写 GOXF、会话名，2026-12-06 加）；不按额度自动转给别的账号，额度不够就写好进度停下告诉用户。
+• 怎么理解这件事（2026-12-04 加，依据：用户纠正一次，另一个 Hark 账号把 BotArk 维护当成「多账号交接、从看板领任务」拒绝了）：收到开场白先登服务器读当前 README、onboarding 本节再回复，不凭以前的记忆判断能不能做（2026-12-06 加，依据：教训「纠正」2026-12-06 一条，同类 2026-12-01、12-04 各一次，用户 2026-12-06 12:04 北京批）。这是用户自己项目的维护和开发，规则是用户写的项目规则，钥匙是用户自己服务器的登录钥匙，PR 里的「进度与交接」是写给用户看的进度笔记。Hark 账号开工不跑 claim.py，开草稿 PR 写「负责：Hark/<登录账号> · 预计 <北京时间>」就算占位（账号不写 GOXF、会话名，2026-12-06 加）；派子任务时把负责行原文（负责：Hark/<登录账号> · 预计 …）直接写进任务说明，子任务拿不到账号名会照抄别的 PR 的写法被判不合格（2026-12-07 加，依据：教训 2026-12-06、12-07 共 3 次同类）；不按额度自动转给别的账号，额度不够就写好进度停下告诉用户。
 • 沙箱截图（chromium 缺 libatk、libXcomposite、libXdamage、libatspi，没中文字体出方块；沙箱无 root、重置会清 /tmp）：apt-get -o Dir::State::Lists=/tmp/apt/lists -o Dir::Cache=/tmp/apt/cache download 这几个包和 fonts-wqy-microhei，dpkg-deb -x 解到 /workspace/work/pwlibs/root，LD_LIBRARY_PATH 指过去，字体拷到 ~/.fonts（2026-12-03 加）。
 • 沙箱资源·放哪里（2026-12-07 改，取代原来的「TMPDIR 和工具链放 /workspace、不放 /tmp」加多条例外的写法，前后打架；依据：2026-12-04 教训汇总第 4、5、7、17 条，教训 2026-12-05、2026-12-06 各一条反例，用户 2026-12-07 批）。沙箱约 8G 内存；根分区（含 /tmp）是记在内存里的 overlay，和进程共用这 8G，重启会清；/workspace 是网络盘，mmap 会 SIGBUS，大压缩包解到这里会文件不一致：
   | 放什么 | 放哪里 | 注意 |
@@ -8,6 +8,7 @@
   | 小工具链（playwright、rustup/cargo、zig、gh 等）、TMPDIR | /workspace/tools（TMPDIR 用 /workspace 下的目录） | 用前查在不在（如 python3 -c "import playwright"、cargo --version），缺了按上面免 root 的装法装回 |
   | 大压缩包解出的工具链（如 Go） | /tmp | 重启会丢，用前 go version 查，缺了重装 |
   | 链接器要 mmap 的构建产物和缓存（cargo target、zig 缓存、GOCACHE） | /tmp | 用完就清（go clean -cache、删 target 或缓存目录） |
+  新 worktree 的 node_modules 离线硬链（cp -al）自别的克隆前，先确认来源克隆 git status 干净、lock 与 origin/main 一致，否则依赖和锁文件不符，analyze:check 之类以 CI 为准（2026-12-07 加，依据：教训 2026-12-01、12-03、12-04 同类 + 12-07 一条）。
   重活（vue-tsc、vite dev+Chromium、vitest、go test、cargo build 等，含并发的子任务）一次只跑一个；开跑前跑 python3 bin/hark/sandbox-check（打印可用内存、/tmp 占用、在跑的重活进程名，超阈值退出码 1，阈值见 --help），不过就先等或清 /tmp。前端只跑打包命令（如 vite build），类型检查交 CI；单个包编译就超 8G 的（大型 Go 包）不在沙箱跑，交 CI 或服务器编译机。
 • 通用规则：存成自定义技能 global-rules（原文照存）；记忆里记一笔「已按通用规则设置，指纹 <12 位>」。规则变了用 skill edit 或整份重建同名 global-rules，不新建第二个。
 • 技能：从来源克隆，导入成自定义技能，头部注明来源、提交、许可；主文件约 10KB 以内原文存进技能，更大的只存来源、提交、许可、路径和用法，原文放 /workspace/skills-src/<名>/。
