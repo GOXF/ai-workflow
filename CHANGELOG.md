@@ -2,6 +2,9 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
+## 2026-12-07 北京 · 教训第五批（待批）：onboarding 提交作者一条补开发机已有克隆和 GH007 处理（依据：教训「踩坑」同类 3 次：2026-12-01 两次、2026-12-07 一次）
+- 只改按需文件 onboarding.md 第 55 行同一条，不动 GLOBAL-RULES，指纹不变；不影响老 AI（原规则已要求匿名邮箱，只补症状和补救）。
+
 ## 2026-12-06 北京 · 参考资料库新增 Reverse API Engineer 及其介绍文章（#82，依据：用户 2026-12-06 18:06 北京要求收集）
 - references/items/rae-article.md、reverse-api-engineer.md，状态「参考」，未借鉴原因写在条目里；不影响老 AI。
 
