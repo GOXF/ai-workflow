@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""体检（bin/audit.py）用的小函数，拆出来好写离线测试（tests/test_auditlib.py）。"""
+import os, re
+
+# 服务器路径：projects/… 或 /root/… 开头；前面紧跟「仓库」两字的是仓库里的文件，不算
+_PATH = re.compile(r'(?<![\w/.\-])((?:/root/[\w.\-/]+|projects/[\w.\-/]+)\.md)')
+
+
+def note_paths(cell, ops='/root/ops'):
+    """projects.md 最后一列「私密说明」→ 要在服务器上存在的文件绝对路径列表。
+    按这一列写的位置找，不用项目显示名拼（显示名可能带「（青史）」之类）；
+    写的是「仓库 AGENTS.md」这类非服务器位置时返回 []，不报缺失（2026-12-07 加）。"""
+    out = []
+    for m in _PATH.finditer(cell):
+        if cell[:m.start()].rstrip().endswith('仓库'):
+            continue
+        p = m.group(1)
+        out.append(p if p.startswith('/') else os.path.join(ops, p))
+    return out
+
+
+def check_notes(rows, ops='/root/ops', exists=os.path.exists):
+    """[(级别, 消息)]：级别 warn/ok。rows 是 projects.md 拆好的列。"""
+    res = []
+    for c in rows:
+        name, paths = c[0], note_paths(c[-1], ops)
+        if not paths:
+            res.append(('ok', '项目 %s 私密说明不在服务器（%s）' % (name, c[-1][:30])))
+            continue
+        miss = [p for p in paths if not exists(p)]
+        for p in miss:
+            res.append(('warn', '项目 %s 没有私密说明 %s' % (name, os.path.relpath(p, ops) if p.startswith(ops) else p)))
+        if not miss:
+            res.append(('ok', '项目 %s 私密说明在' % name))
+    return res

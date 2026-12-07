@@ -21,3 +21,4 @@ bin/vault/vaultlib.py         # secret 的公共库
 bin/bridge/server/setup.sh    # 新手建桥脚本，入口在 docs/bridge.md（按需读，由 onboarding 本地通道一步引到）
 bin/bridge/windows/install.ps1   # 同上
 bin/bridge/windows/uninstall.ps1 # 同上
+bin/auditlib.py               # bin/audit.py 的小函数库（私密说明位置），测试 tests/test_auditlib.py

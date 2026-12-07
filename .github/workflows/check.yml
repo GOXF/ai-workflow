@@ -37,7 +37,7 @@ jobs:
       - name: 参考资料库离线测试与索引校验
         run: python3 tests/test_ref.py && python3 bin/ref check
       - name: 常驻预算与引用检查（含离线测试）
-        run: python3 tests/test_rules_check.py && python3 tests/test_lesson_effect.py && python3 bin/rules-check.py
+        run: python3 tests/test_rules_check.py && python3 tests/test_lesson_effect.py && python3 tests/test_auditlib.py && python3 bin/rules-check.py
       - name: 修改记录检查
         if: github.event_name == 'pull_request'
         run: python3 bin/changelog-check.py origin/${{ github.base_ref }}

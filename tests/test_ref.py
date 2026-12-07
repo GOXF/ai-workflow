@@ -77,6 +77,18 @@ def main():
         ok(d['tags'] == ['测试', '工具'] and d['type'] == '文章' and d['seen'] == R.today(), '模板字段')
         R.write_index(its, readme)
         ok(R.check(its, readme) == [], '模板生成的条目能过 check')
+    # ref new 防呆：当前目录或目标仓库根在 /root/ops 里就拒绝
+    ok('走 PR' in R.ops_guard('/root/ops', '/home/me/clone'), 'ref new：当前目录是 /root/ops 拒绝')
+    ok('走 PR' in R.ops_guard('/root/ops/references', '/home/me/clone'), 'ref new：当前目录在 /root/ops 下拒绝')
+    ok('走 PR' in R.ops_guard('/home/me/clone', '/root/ops'), 'ref new：目标仓库根是 /root/ops 拒绝')
+    ok(R.ops_guard('/home/me/clone', '/home/me/clone') == '', 'ref new：自己的克隆放行')
+    ok(R.ops_guard('/root/ops-wt/x', '/root/ops-wt/x') == '', 'ref new：/root/ops-wt 这类相邻目录不误拦')
+    with tempfile.TemporaryDirectory() as t:
+        os.makedirs(os.path.join(t, 'references', 'items'))
+        env = dict(os.environ, AIW_ROOT=t)
+        r = subprocess.run([sys.executable, os.path.join(HERE, '..', 'bin', 'ref'), 'new', 'x-test', '--no-snapshot'],
+                           capture_output=True, text=True, env=env, cwd=t)
+        ok(r.returncode == 0 and os.path.exists(os.path.join(t, 'references', 'items', 'x-test.md')), 'ref new：克隆里正常生成')
     # 仓库里的真实条目
     r = subprocess.run([sys.executable, os.path.join(HERE, '..', 'bin', 'ref'), 'check'], capture_output=True, text=True)
     ok(r.returncode == 0, '仓库 ref check：' + r.stdout.strip().splitlines()[-1])

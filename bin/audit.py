@@ -62,11 +62,8 @@ for line in open(OPS + '/projects.md'):
     c = [x.strip() for x in line.strip().strip('|').split('|')]
     if len(c) >= 6 and c[1].startswith('GOXF/'):
         rows.append(c)
-for c in rows:
-    name = c[0]
-    if not os.path.exists('%s/projects/%s.md' % (OPS, name)):
-        warn('项目 %s 没有私密说明 projects/%s.md' % (name, name))
-    else: ok('项目 %s 私密说明在' % name)
+sys.path.insert(0, OPS + '/bin'); import auditlib   # 按最后一列给的位置找私密说明（2026-12-07 改，原来用显示名拼路径）
+for lv, m in auditlib.check_notes(rows, OPS): (warn if lv == 'warn' else ok)(m)
 mach = open(OPS + '/machines.md').read()
 if '待登记' in mach: warn('machines.md 还有「待登记」项')
 alltext = ''.join(open(f).read() for f in glob.glob(OPS + '/*.md') + glob.glob(OPS + '/projects/*.md'))
@@ -84,8 +81,8 @@ if os.path.exists(lessons):
 try:
     sys.path.insert(0, OPS + '/bin'); import lesson_effect
     ls = lesson_effect.report(lesson_effect.main([]))
-    (warn if len(ls) > 1 else ok)(ls[0])
-    for l in ls[1:9]: warn(l[:160])
+    (warn if any(l.startswith('无效') for l in ls) else ok)(ls[0])   # 已修订只是告知，不算警告（2026-12-07）
+    for l in ls[1:9]: (warn if l.startswith('无效') else ok)(l[:160])
 except Exception as e:
     warn('教训效果回查没跑完：%s' % type(e).__name__)
 for f in glob.glob(OPS + '/projects/*.md'):
