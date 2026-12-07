@@ -1,12 +1,12 @@
 ---
-title: 公众号文章《别再手扒 F12 了！这个开源神器把任意网站直接“逆向”成现成 API 客户端》
+title: 公众号「野生码匠」2026-12-05 文章《别再手扒 F12 了！这个开源神器把任意网站直接“逆向”成现成 API 客户端》
 url: https://mp.weixin.qq.com/s/BySGSRQe7mrzgjPcaIvbTw
 type: 文章
 license: 
 seen: 2026-12-06
 tags: [逆向接口, 抓包, 自动化, 项目相关]
 status: 参考
-snapshot: 
+snapshot: server:projects/ai-workflow/ref-snapshots/rae-article.md
 ---
 
 ## 摘要

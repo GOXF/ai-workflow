@@ -19,7 +19,7 @@ front matter（键用英文，方便脚本）：
 | seen | 看的日期 YYYY-MM-DD（复看改成最近一次，正文写历次） | 是 |
 | tags | 标签，[a, b] | 是 |
 | status | 借鉴（用上了）/ 参考（只看或跟踪）/ 备用（装了不默认用）/ 弃用 | 是 |
-| snapshot | archive.org 快照链接，能取则写，取不到留空（ref new 会自动问） | 否 |
+| snapshot | archive.org 快照链接，能取则写；archive.org 存不到正文的（如微信公众号文章跳验证页），用浏览器过验证取全文，存服务器 /root/ops/projects/ai-workflow/ref-snapshots/<短名>.md（全文不进公开仓库），写 `server:projects/ai-workflow/ref-snapshots/<短名>.md`；都取不到才留空 | 否 |
 
 正文三节：`## 摘要`（最多三行）、`## 借鉴了`（每点写落在哪个文件 / PR；没有写「暂无」）、`## 没借鉴`（点 + 原因）。CI 跑 `ref check`：必填字段齐、取值合法、索引和文件一致。
 
@@ -42,16 +42,16 @@ front matter（键用英文，方便脚本）：
 | [harness2](items/harness2.md) | [google-research/harness2（Harness²）](https://github.com/google-research/harness2) | 项目 | 借鉴 | 规则预算、教训、效果回查、提示注入、交付自查 | 2026-12-05 |
 | [hindsight](items/hindsight.md) | [vectorize-io/hindsight](https://github.com/vectorize-io/hindsight) | 项目 | 借鉴 | 记忆、经验、冲突检测 | 2026-12-03 |
 | [i-have-adhd](items/i-have-adhd.md) | [ayghri/i-have-adhd](https://github.com/ayghri/i-have-adhd) | 项目 | 借鉴 | 技能、输出、沟通 | 2026-12-01 |
-| [memory-8-strategies](items/memory-8-strategies.md) | [公众号文章《Agent 记忆到底怎么做？一文讲透 8 种 Memory 策略，从窗口到 Memory OS》](https://mp.weixin.qq.com/s/KHXvhFMVdyyy3sV2VciYyw) | 文章 | 借鉴 | 记忆、上下文 | 2026-12-01 |
+| [memory-8-strategies](items/memory-8-strategies.md) | [公众号「智能体AI」2026-10-02 文章《Agent 记忆到底怎么做？一文讲透 8 种 Memory 策略，从窗口到 Memory OS》](https://mp.weixin.qq.com/s/KHXvhFMVdyyy3sV2VciYyw) | 文章 | 借鉴 | 记忆、上下文 | 2026-12-01 |
 | [ponytail](items/ponytail.md) | [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | 项目 | 借鉴 | 技能、编码、精简 | 2026-12-01 |
 | [spec-superflow](items/spec-superflow.md) | [MageByte-Zero/spec-superflow](https://github.com/MageByte-Zero/spec-superflow) | 项目 | 借鉴 | 工作流、流程、验证 | 2026-11-30 |
 | [stitch-skills](items/stitch-skills.md) | [google-labs-code/stitch-skills](https://github.com/google-labs-code/stitch-skills) | 项目 | 借鉴 | 技能、设计、界面 | 2026-12-01 |
 | [teamai-cli](items/teamai-cli.md) | [Tencent/teamai-cli](https://github.com/Tencent/teamai-cli) | 项目 | 借鉴 | 工作流、规则管理、技能、经验 | 2026-12-01 |
-| [trace-skills-mcp](items/trace-skills-mcp.md) | [公众号文章《别瞎猜Bug在哪了！Trace+Skills+MCP全流程实战》](https://mp.weixin.qq.com/s/HY2uVLOj8Bf2TDynVTrtcw) | 文章 | 借鉴 | 测试、排障、playwright、证据包 | 2026-12-05 |
+| [trace-skills-mcp](items/trace-skills-mcp.md) | [公众号「夏愿678」2026-12-04 文章《别瞎猜Bug在哪了！Trace+Skills+MCP全流程实战》](https://mp.weixin.qq.com/s/HY2uVLOj8Bf2TDynVTrtcw) | 文章 | 借鉴 | 测试、排障、playwright、证据包 | 2026-12-05 |
 | [botark](items/botark.md) | [qybaihe/botark](https://github.com/qybaihe/botark) | 项目 | 参考 | 项目相关、上游 | 2026-12-01 |
 | [codex-host](items/codex-host.md) | [CodexHost（多编程 Agent 工作台：群聊、交接、委派）](https://github.com/BytePioneer-AI/codex-host) | 项目 | 参考 | github、上下文、工作流、项目相关 | 2026-12-06 |
 | [mattpocock-skills](items/mattpocock-skills.md) | [mattpocock/skills](https://github.com/mattpocock/skills) | 项目 | 参考 | 技能、编码 | 2026-12-01 |
-| [rae-article](items/rae-article.md) | [公众号文章《别再手扒 F12 了！这个开源神器把任意网站直接“逆向”成现成 API 客户端》](https://mp.weixin.qq.com/s/BySGSRQe7mrzgjPcaIvbTw) | 文章 | 参考 | 逆向接口、抓包、自动化、项目相关 | 2026-12-06 |
+| [rae-article](items/rae-article.md) | [公众号「野生码匠」2026-12-05 文章《别再手扒 F12 了！这个开源神器把任意网站直接“逆向”成现成 API 客户端》](https://mp.weixin.qq.com/s/BySGSRQe7mrzgjPcaIvbTw) | 文章 | 参考 | 逆向接口、抓包、自动化、项目相关 | 2026-12-06 |
 | [reverse-api-engineer](items/reverse-api-engineer.md) | [kalil0321/reverse-api-engineer（rae：录浏览器流量，AI 生成接口客户端）](https://github.com/kalil0321/reverse-api-engineer) | 项目 | 参考 | 逆向接口、抓包、自动化、项目相关 | 2026-12-06 |
 | [silverbullet](items/silverbullet.md) | [silverbulletmd/silverbullet](https://github.com/silverbulletmd/silverbullet) | 项目 | 参考 | 知识库、笔记、markdown | 2026-12-05 |
 | [ui-ux-pro-max-skill](items/ui-ux-pro-max-skill.md) | [nextlevelbuilder/ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) | 项目 | 参考 | 技能、设计、界面、无障碍 | 2026-12-01 |

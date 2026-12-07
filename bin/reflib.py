@@ -154,9 +154,10 @@ def check(items=None, readme=None):
             probs.append('%s：status 只能是 %s' % (p, '/'.join(STATUSES)))
         if it['seen'] and not re.match(r'^\d{4}-\d{2}(-\d{2})?$', it['seen']):
             probs.append('%s：seen 写 YYYY-MM-DD（或 YYYY-MM）' % p)
-        for k in ('url', 'snapshot'):
-            if it[k] and not it[k].startswith(('http://', 'https://')):
-                probs.append('%s：%s 要以 http(s):// 开头' % (p, k))
+        if it['url'] and not it['url'].startswith(('http://', 'https://')):
+            probs.append('%s：url 要以 http(s):// 开头' % p)
+        if it['snapshot'] and not it['snapshot'].startswith(('http://', 'https://', 'server:')):
+            probs.append('%s：snapshot 要以 http(s):// 或 server: 开头' % p)
         if it['extra']:
             probs.append('%s：不认识的字段 %s' % (p, ', '.join(it['extra'])))
         for s in SECTIONS:
@@ -239,6 +240,12 @@ def health(items=None, max_links=20, timeout=5, budget=40):
     items = load() if items is None else items
     warns = []
     nosnap = [it['slug'] for it in items if not it['snapshot']]
+    ops = os.environ.get('AIW_OPS', '/root/ops')
+    if os.path.isdir(ops):   # 在服务器上才查 server: 快照文件在不在
+        lost = [it['slug'] for it in items if it['snapshot'].startswith('server:')
+                and not os.path.isfile(os.path.join(ops, it['snapshot'][len('server:'):]))]
+        if lost:
+            warns.append('参考资料 server: 快照文件不在：%s' % '、'.join(lost))
     if nosnap:
         warns.append('参考资料 %d 条没有快照链接：%s' % (len(nosnap), '、'.join(nosnap[:8]) + ('…' if len(nosnap) > 8 else '')))
     deadline = time.time() + budget
