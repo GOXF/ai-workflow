@@ -219,7 +219,7 @@ def warn_pending(alljobs):
         if info.get("age", 0) > PENDING_WARN and jid not in _pending_warned:
             _pending_warned.add(jid)
             pr = f" PR #{info['pr']}" if info.get("pr") else ""
-            alert(f"{repo}{pr} 任务 {jid} 已排队 {int(info['age'] // 60)} 分钟")
+            alert(f"{repo}{pr} 任务 {jid} 已排队 {int(info['age'] // 60)} 分钟（别的编译机若空着，项目可改 runs-on 标签，见 CI.md）")
 
 def run_one(repo, job_id, light):
     base = ["self-hosted", "linux", "x64" if ARCH == "x64" else "ARM64"]

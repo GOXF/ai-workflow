@@ -69,6 +69,7 @@
 • 资源上限（bin/ci/a1/limits.sh，每次服务启动按当前硬件算）：内存留 6G 给系统和 keepalive，MemoryMax = 总内存-6G、MemoryHigh 再少 1G、不用虚拟内存；CPU = 核数×100%-50%；低优先级、IO idle；单任务最长 3 小时。/data/ci 是 25GB 稀疏镜像（/data/ci.img），用到 80% 清缓存。
 • 放在哪：调度程序是本仓库的只读克隆 /opt/goxf-ci（公开仓库，不用令牌），更新 goxf-ci-update（git pull，有任务在跑就不重启）；设定 /etc/goxf-ci/settings.json；令牌运行副本 /root/keys/github-pat.txt（600 root，库里条目 ai-workflow/github.com/github-pat）；提醒只写 /data/ci/alerts.md 和 journalctl -u goxf-ci（东京没有 /root/ops）。
 • 安装 / 卸载：root 跑 bin/ci/a1/install.sh [分支]（装前状态存 /root/ci-preinstall/）；卸载 bin/ci/a1/uninstall.sh（停服务、删 /data/ci、ci 用户、软链；系统包加 --purge-packages 才删）。不碰实例规格、不停 keepalive.service（用户 2026-12-08 10:08 北京：升级配置不用 AI 做、别碰）。
+• 新增或变更共享基础设施（编译机、调度、通用脚本）的 PR，完成条件加一条：列出受影响项目，各开切换 PR 或在服务器 projects.md 记待切；项目开工时核对自己 ci.yml 的 runs-on 和本文件现有编译机（2026-12-08 加，依据：教训「纠正」12-08，A1 合并后 feige-qwen-bot 仍排队 22 分钟）。
 • 回滚：东京 systemctl disable --now goxf-ci；项目任务标签 goxf-a1 改回 goxf-server。
 • 注意：项目改用 goxf-a1 前，主服务器要先跑上本版调度（合并后空闲时 systemctl restart goxf-ci）：老版本会把排队的 goxf-a1 运行当成「看不见」，15 分钟后 cancel+rerun。
 
