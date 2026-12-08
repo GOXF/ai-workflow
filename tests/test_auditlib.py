@@ -20,4 +20,8 @@ have = {O + '/projects/annals.md', O + '/projects/proxy-vps.md'}
 res = al.check_notes(rows, O, exists=lambda p: p in have)
 assert [r[0] for r in res] == ['ok', 'ok', 'ok', 'warn'], res          # 按最后一列找，不用显示名拼
 assert res[3][1] == '项目 gone 没有私密说明 projects/gone.md', res
-print('✔ auditlib 离线测试 8 项通过')
+fs = {'machines.md': '| a | 只能 WebSSH |\n| b | 只能 WebSSH：原因 22 端口超时 · 2026-12-08 北京 |\n| c | SSH 直连 |',
+      'projects/x.md': '默认用网页控制台登录\n只用 WebSSH，因为没有公网 IP'}
+assert al.slow_only(fs) == [('machines.md', 1, '| a | 只能 WebSSH |'), ('projects/x.md', 1, '默认用网页控制台登录')], al.slow_only(fs)
+assert al.slow_only({'m.md': 'WebSSH 只用来取钥匙'}) == []           # 讲用途的句子不算
+print('✔ auditlib 离线测试 10 项通过')

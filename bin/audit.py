@@ -66,6 +66,12 @@ sys.path.insert(0, OPS + '/bin'); import auditlib   # 按最后一列给的位�
 for lv, m in auditlib.check_notes(rows, OPS): (warn if lv == 'warn' else ok)(m)
 mach = open(OPS + '/machines.md').read()
 if '待登记' in mach: warn('machines.md 还有「待登记」项')
+try:   # 只能 WebSSH 却没写原因（onboarding「直连优先」，2026-12-08 加）
+    notes = {os.path.relpath(f, OPS): open(f).read() for f in [OPS + '/machines.md'] + glob.glob(OPS + '/projects/*.md')}
+    for f, n, _ in auditlib.slow_only(notes)[:8]:
+        warn('%s 第 %d 行写了只能/默认用 WebSSH 等慢通道却没写原因（按 onboarding「直连优先」补原因或改回直连）' % (f, n))
+except Exception as e:
+    warn('慢通道原因检查没跑完：%s' % type(e).__name__)
 alltext = ''.join(open(f).read() for f in glob.glob(OPS + '/*.md') + glob.glob(OPS + '/projects/*.md'))
 for f in sorted(os.listdir('/root/keys')):
     if '.bak' in f or f.endswith('.pub') or f == 'README.txt': continue
