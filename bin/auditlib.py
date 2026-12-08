@@ -33,3 +33,18 @@ def check_notes(rows, ops='/root/ops', exists=os.path.exists):
         if not miss:
             res.append(('ok', '项目 %s 私密说明在' % name))
     return res
+
+
+# 只能走慢通道却没写原因（2026-12-08 加，依据：用户 2026-12-08 10:14 北京纠正，见 onboarding「直连优先」）
+_SLOW = re.compile(r'(只能|只用|只走|默认用?)\s*(WebSSH|网页控制台|网页终端|慢通道)', re.I)
+_WHY = re.compile(r'原因|因为|报错|拒绝|refused|timed? ?out|超时|不通', re.I)
+
+
+def slow_only(files):
+    """[(文件名, 行号, 行首)]：写了只能/默认 WebSSH 等慢通道、同一行却没写原因的行。files: {名字: 文本}。"""
+    res = []
+    for name, text in sorted(files.items()):
+        for i, line in enumerate(text.splitlines(), 1):
+            if _SLOW.search(line) and not _WHY.search(line):
+                res.append((name, i, line.strip()[:40]))
+    return res

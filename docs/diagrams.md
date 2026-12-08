@@ -21,9 +21,9 @@ flowchart TB
 flowchart TD
   O[用户发开场白] --> K{有服务器登录钥匙<br/>且能跑 SSH?}
   K -->|有| SSH[直接 SSH 登录]
-  K -->|没有 / 不确定| WS[WebSSH 登录<br/>密码走安全输入] --> GET[能跑命令就顺手取私钥存好]
+  K -->|没有 / 不确定| WS[WebSSH 登录<br/>密码走安全输入] --> GET[当次取私钥存好<br/>立刻改直连 SSH 验证]
   SSH --> AUD[跑 audit.py --brief]
-  GET --> AUD
+  GET --> SSH
   AUD --> FP{指纹和副本一样?}
   FP -->|一样| PJ
   FP -->|不一样 / 第一次| READ[读 README → onboarding<br/>存规则副本 + 指纹] --> PJ
@@ -35,7 +35,7 @@ flowchart TD
   KEY --> CH[连本地机器通道，实测一次]
   CH --> CL[clone → 读 AGENTS.md、state.md、PR]
   CL --> REP[汇报：能力档 · 通了哪些 · 状态 · 体检里的 ✖ → 等需求]
-  SSH -.登不上.-> WS
+  SSH -.登不上.-> WHY[记原因：教训 + 机器私密说明] -.-> WS
 ```
 
 ## 3. 做需求到合并
