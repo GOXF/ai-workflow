@@ -2,6 +2,11 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
+## 2026-12-08 北京 · 教训批（依据：收件箱 7 条，纠正 3 条）
+- GLOBAL-RULES 甲·一：等 CI/子任务/部署时建定时检查、出结果立即报（字数净增已用缩写抵消，12000 字节内）。
+- CI.md：共享基础设施 PR 完成条件加「列受影响项目」；dispatch.py 排队提醒加换标签提示。templates/reply.md：回复开头标「项目 · PR/任务」、不揽别的项目的活。
+- 不改：GH_TOKEN 401（onboarding 已覆盖）、secret 多候选（docs/vault.md 已写 --user）、双 lint（转 douyin-console 项目待办）。
+
 ## 2026-12-08 北京 · 二开同步上游（fork-sync）（依据：用户 2026-12-08 12:36 北京「可以」；出处：公众号「道拾叁」2026-12-06《LunaCode v1.0.1 开源发布》，references/items/lunacode-fork.md）
 - docs/fork-sync.md（新）：main = 上游只读镜像（每 6 小时 force 同步），定制分支 goxf 设默认分支，上游合进 goxf 走 PR「同步上游 <短 sha>」（merge.py --method merge，不 squash），冲突开 Issue；定制台账 CUSTOMIZATIONS.md（GX-001…）；身份隔离；已有项目迁移步骤（在该项目自己的对话里做）；不用套的情形；fork 定时工作流 60 天无活动自动停用的坑。
 - templates/fork-sync/（新）：sync-upstream.yml（顶部 env 填上游，GITHUB_TOKEN，可选 SYNC_PAT）、CUSTOMIZATIONS.md 台账模板。
