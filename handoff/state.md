@@ -1,4 +1,4 @@
-# 当前状态（2026-12-07 12:00 北京）
+# 当前状态（2026-12-08 09:00 北京）
 - 已合并 #1–#27（明细见 CHANGELOG.md）。#22 调度程序进仓库 + 开发机离线改派/提醒；#23 溢出层（排队超时临时转公开、跑完转回）；#25/#26 溢出实测修正；#24 开 PR/合并前也对指纹；#27 体检提速（--fp、GitHub 检查限时）。
 - 溢出层已实测（测试仓库，转公开→GitHub 机器跑绿→40 秒后转回私有并核对）。服务器调度在等空闲自动重启换上 #25/#26 代码（旧代码遇到同样情况只报错不转公开）。
 - 开编即报时（#36，用户 2026-12-03 16:03 北京要）：服务器服务 goxf-eta 在 PR 下写预计编完时间（北京），编完改成结果；见 CI.md。
@@ -23,7 +23,8 @@
 - 参考资料库新增 Reverse API Engineer 及其介绍文章（#82，合并提交 0f6680b，用户 2026-12-06 18:06 北京要求）：状态「参考」，暂未借鉴，原因写在条目里。
 - 教训第五批（#83，合并提交 489330c，用户 2026-12-07 约 11:07 北京「都按推荐」）：onboarding「推代码」提交作者条补开发机已有克隆默认作者是个人邮箱、GH007 被拒后 --amend --reset-author 再推（同类 3 次）；GLOBAL-RULES 不动（指纹仍 9a4c7f52dc3c）。长对话跨天续接旧指纹保留（副本核对 + merge.py --fp 已覆盖）；共用检出目录、rerun 旧正文、按关键词杀进程杀到自己不升格继续观察；4 条转项目待办。收件箱本批 9 条归档（#87）。
 - 周体检 9 条（用户 2026-12-07 约 11:07 北京「都按推荐」）：#84 合并提交 d49715b（lesson_effect 识别「已修订」、同节多次升格合一、节名取全；audit 按 projects.md 最后一列找私密说明；ref new 在 /root/ops 拒绝；参考快照补 8 条）；#85 cc2beab（onboarding 沙箱「放哪里」表 + bin/hark/sandbox-check；WORKFLOW ⑤2 改走仓库；AGENTS 交接指 ③4；bin/bridge/windows/stop-proc.ps1；bin/lesson-add.py）；#86 35754d6（codex-host 参考入库，服务器 /root/ops 恢复快进拉取）。
-- 参考快照支持 server:（本 PR）：archive.org 存不到正文的微信文章，用浏览器取全文存服务器 projects/ai-workflow/ref-snapshots/，3 条已补。服务器 secret 命令用 /usr/local/lib/aiw-vault 安装副本，合并改 bin/vault/* 的 PR 后要按 docs/vault.md 重装（教训收件箱已记，待处理）。
+- 参考快照支持 server:（#88，合并提交 efa6378）：archive.org 存不到正文的微信文章，用浏览器取全文存服务器 projects/ai-workflow/ref-snapshots/，3 条已补。服务器 secret 命令用 /usr/local/lib/aiw-vault 安装副本，合并改 bin/vault/* 的 PR 后要按 docs/vault.md 重装（教训收件箱已记，待处理）。
+- 教训第四至六批（用户 2026-12-08 08:38 北京「全部按推荐」）：#89 合并提交 bb9ffb6（audit 比对密码库安装副本、lessons/README 拉取被挡记教训、onboarding 停进程按 PID、templates/reply 受阻先试完）；#90 54de8d6（第五批 4 条归档，不改规则）；#91 cc348c3（onboarding【Hark】派子任务写负责行原文、硬链 node_modules 先核对）；平台状态判断一条转 douyin-console 待办。GLOBAL-RULES 未改，指纹 9a4c7f52dc3c。
 - 老机器文件桥名字去掉 hark（用户 2026-12-06 16:42 北京批方案 A）：两台机器目录、exe、计划任务改 aiw 前缀，程序 HarkBridge v1.4.1 和对外链接、密钥不变；写死的 hark-bridge-config.json、hark-bridge-commands.log、HARK_BRIDGE_* 保留；细节和回滚在服务器私密文档。
 - 下一步：各私有项目按 CI.md 把流程 runs-on 改成「私有用自建、公开用 GitHub」并在服务器私密配置登记 overflow，由各项目自己做；溢出仓库要关 issue 或令牌加 Issues 只读。
 - 定时：Hark 每小时查教训收件箱，满 3 条（或有安全类、ALERTS 非空、最早超 24 小时）即处理（2026-12-06 改，取代 2026-12-01 每日 21:00 汇总；依据：用户 2026-12-06 11:37 北京）；每周一 9:00 北京体检。
