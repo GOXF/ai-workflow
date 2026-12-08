@@ -16,6 +16,8 @@ DEFAULTS = {
     "role": "primary",
     "peer_labels": "goxf-server,goxf-a1",  # 各编译机的标签：别台的任务排队不算「调度看不见」
     "arch": "auto",                      # x64 / arm64；auto 按本机
+    "alerts": "/root/ops/ALERTS.md",     # 提醒写哪
+    "runner_env": {},                    # 追加进编译机 .env 的变量（东京放工具链路径），只能写在设定文件里
 }
 
 
@@ -36,6 +38,7 @@ def load(env=None, cpus=None, machine=None):
     if path and os.path.exists(path):
         with open(path) as f: file = json.load(f)
     s = {k: env.get("GOXF_CI_" + k.upper(), file.get(k, d)) for k, d in DEFAULTS.items()}
+    s["runner_env"] = dict(file.get("runner_env", {}))
     n = cpus or cpu_count()
     heavy = max(1, n - 1) if str(s["max_heavy"]) == "auto" else int(s["max_heavy"])
     s["max_heavy"] = heavy

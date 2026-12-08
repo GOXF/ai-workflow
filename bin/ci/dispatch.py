@@ -26,7 +26,7 @@ TOKEN_FILE = S["token_file"]
 POLL = 60
 STATUS = f"{BASE}/status.json"   # 给 ci 用户读的排队状态（不含令牌），仓库流程里的「选编译机」读它
 CONFIG = S["config"]
-ALERTS = "/root/ops/ALERTS.md"
+ALERTS = S["alerts"]
 OFFLINE_AFTER = 600   # 开发机离线超过这么多秒才改派
 def load_config():
     try:
@@ -184,6 +184,7 @@ def ensure_dist():
         f.write(f"RUNNER_TOOL_CACHE={CACHE}/toolcache\nXDG_CACHE_HOME={CACHE}/xdg\n"
                 f"npm_config_cache={CACHE}/npm\nnpm_config_store_dir={CACHE}/pnpm-store\n"
                 f"HOME={BASE}/home\nLANG=C.UTF-8\n")
+        f.write("".join(f"{k}={v}\n" for k, v in S["runner_env"].items()))   # 默认没有，主服务器 .env 不变
     shutil.rmtree(DIST, ignore_errors=True); os.rename(tmp, DIST)
     subprocess.run(["chown", "-R", "ci:ci", DIST])
 

@@ -1,0 +1,22 @@
+{
+  "label": "goxf-a1",
+  "role": "secondary",
+  "name_prefix": "a1",
+  "max_heavy": "auto",
+  "max_total": "auto",
+  "config": "/data/ci/config.json",
+  "token_file": "/root/keys/github-pat.txt",
+  "alerts": "/data/ci/alerts.md",
+  "runner_env": {
+    "RUSTUP_HOME": "/data/ci/cache/rustup",
+    "CARGO_HOME": "/data/ci/cache/cargo",
+    "XWIN_CACHE_DIR": "/data/ci/cache/xwin",
+    "XWIN_ACCEPT_LICENSE": "1",
+    "GOPATH": "/data/ci/cache/gopath",
+    "GOCACHE": "/data/ci/cache/gocache",
+    "GOMODCACHE": "/data/ci/cache/gopath/pkg/mod",
+    "NUGET_PACKAGES": "/data/ci/cache/nuget",
+    "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
+    "DOTNET_NOLOGO": "1"
+  }
+}

@@ -23,3 +23,7 @@ try: settings.load(env={'GOXF_CI_ROLE': 'x'}); assert False
 except ValueError: pass
 os.remove(f)
 print('test_ci_settings 通过')
+assert settings.load(env={})['runner_env'] == {} and settings.load(env={})['alerts'] == '/root/ops/ALERTS.md'
+f = tempfile.mktemp(); json.dump({'runner_env': {'CARGO_HOME': '/x'}}, open(f, 'w'))
+assert settings.load(env={'GOXF_CI_SETTINGS': f})['runner_env'] == {'CARGO_HOME': '/x'}; os.remove(f)
+print('test_ci_settings runner_env 通过')
