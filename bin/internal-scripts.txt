@@ -10,6 +10,13 @@ bin/ci/owner.py              # 「负责」行检查库，CI 工作流 owner、m
 bin/ci/prwatch.py            # goxf-eta 顺带盯 PR，说明在 CI.md「负责行」
 bin/ci/overflow.py            # 服务器服务（溢出层），说明在 CI.md
 bin/ci/stuck.py               # 服务器定时（排队卡住），说明在 CI.md
+bin/ci/settings.py            # 调度程序机器设定（标签、并发、角色），说明在 CI.md「东京 A1 编译机」
+bin/ci/a1/install.sh          # 东京 A1 编译机安装，说明在 CI.md「东京 A1 编译机」
+bin/ci/a1/uninstall.sh        # 同上（卸载）
+bin/ci/a1/limits.sh           # 同上（资源上限，服务启动时跑）
+bin/ci/a1/update.sh           # 同上（更新调度程序）
+bin/ci/a1/goxf-ci.service     # 同上（systemd 单元）
+bin/ci/a1/settings.json       # 同上（东京机器设定）
 bin/vault/secret_catalog.py   # secret 命令的子模块（secret catalog）
 bin/vault/secret_files.py     # secret 命令的子模块（附件）
 bin/vault/secret_manifest.py  # secret 命令的子模块（secret manifest）

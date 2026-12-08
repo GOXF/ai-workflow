@@ -1,0 +1,21 @@
+# 东京 A1（ARM）编译机调度：同一份 bin/ci/dispatch.py，机器设定见 /etc/goxf-ci/settings.json（CI.md「东京 A1 编译机」）
+[Unit]
+Description=GOXF 编译机调度（东京 A1，标签 goxf-a1，/data/ci）
+After=network-online.target data-ci.mount
+Requires=data-ci.mount
+
+[Service]
+Environment=GOXF_CI_SETTINGS=/etc/goxf-ci/settings.json
+ExecStart=/usr/bin/python3 /opt/goxf-ci/bin/ci/dispatch.py
+# 资源上限按本机当前核数、内存算（limits.sh），升配后 systemctl restart goxf-ci 即重算；下面是算不出时的保底值
+ExecStartPost=+/opt/goxf-ci/bin/ci/a1/limits.sh apply
+MemoryHigh=8G
+MemoryMax=10G
+CPUQuota=200%
+Nice=10
+IOSchedulingClass=idle
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

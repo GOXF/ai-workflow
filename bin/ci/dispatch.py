@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""服务器编译机调度：每分钟看 GOXF 所有私有仓库，有等 goxf-server 编译机的任务，就临时注册一次性编译机去跑，跑完自动注销、删工作目录。
+"""服务器编译机调度：每分钟看 GOXF 所有私有仓库，有等本机标签（主服务器 goxf-server，东京 A1 goxf-a1，见 settings.py）编译机的任务，就临时注册一次性编译机去跑，跑完自动注销、删工作目录。
 令牌读 /root/keys/github-pat.txt（只在内存里用）；任务以 ci 用户运行，读不到 /root。重任务一次只跑一个。
 开发机改派（2026-12-02，计划见仓库 docs/plans/scheduler.md）：项目登记的开发机编译机连续离线超过 10 分钟，
 服务器临时起一次性编译机、带上开发机的标签把排给它的任务接走；标了 windows 的任务接不了，只提醒。
@@ -9,33 +9,37 @@
 提醒写 /root/ops/ALERTS.md（不弹窗，Hark 教训检查发现非空即处理时带给用户）。"""
 import json, os, shutil, subprocess, sys, threading, time, urllib.request, urllib.error, tarfile, calendar
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import overflow, stuck
+import overflow, stuck, settings
+S = settings.load()   # 机器设定：标签、并发、私密配置路径、架构（见 settings.py，默认 = 主服务器原值）
 
 BASE = "/data/ci"
 DIST = f"{BASE}/runner-dist"
 JOBS = f"{BASE}/jobs"
 CACHE = f"{BASE}/cache"
-LABEL = "goxf-server"
+LABEL = S["label"]
+PEERS = S["peer_labels"]   # 别台编译机的标签
+PRIMARY = S["role"] == "primary"
+ARCH = S["arch"]          # x64 / arm64：决定下载哪个编译机程序、编译机带哪个架构标签
 PICK = "ci-pick"   # 只做几秒判断的任务（如「选编译机」）：编译机只带这个标签，接不走重任务，所以不用等同仓库重任务先派
 OWNER = "GOXF"
-TOKEN_FILE = "/root/keys/github-pat.txt"
+TOKEN_FILE = S["token_file"]
 POLL = 60
 STATUS = f"{BASE}/status.json"   # 给 ci 用户读的排队状态（不含令牌），仓库流程里的「选编译机」读它
-CONFIG = f"{BASE}/config.json"
-ALERTS = "/root/ops/ALERTS.md"
+CONFIG = S["config"]
+ALERTS = S["alerts"]
 OFFLINE_AFTER = 600   # 开发机离线超过这么多秒才改派
 def load_config():
     try:
         with open(CONFIG) as f: return json.load(f)
     except FileNotFoundError: return {}
 CFG = load_config()
-DEV_RUNNERS = CFG.get("dev_runners", {})   # 仓库 -> 它自有常驻编译机（开发机）
+DEV_RUNNERS = CFG.get("dev_runners", {}) if PRIMARY else {}   # 仓库 -> 它自有常驻编译机（开发机）
 def dev_label(repo):
     v = DEV_RUNNERS.get(repo); return v.get("label") if isinstance(v, dict) else v
 def dev_reassign(repo):
     v = DEV_RUNNERS.get(repo); return isinstance(v, dict) and v.get("reassign") is True
-MAX_TOTAL = 3   # 同时最多 3 个任务
-MAX_HEAVY = 1   # 吃内存的任务（没标 light 的）一次只跑 1 个
+MAX_TOTAL = S["max_total"]   # 同时最多几个任务（主服务器 3）
+MAX_HEAVY = S["max_heavy"]   # 吃内存的任务（没标 light 的）一次最多几个（主服务器 1）
 log = lambda *a: print(time.strftime("%Y-%m-%d %H:%M:%S"), *a, flush=True)
 
 def alert(msg):
@@ -122,6 +126,7 @@ watch = DevWatch()
 JOBINFO = {}   # job_id -> {"age", "event", "run", "pr"}：给溢出层用
 DEV_QUEUED = []   # [(仓库, job_id)]：排给开发机、服务器不接的任务
 QUEUED_RUNS = []  # [(仓库, run)]：本轮看到的排队中的运行，给 stuck 查卡住的
+PEER_RUNS = set() # 有任务排给别台编译机的运行：stuck 不当它「看不见」
 RECENT_N = 20     # 另看最近这么多条运行（不带 status 筛选）
 
 def candidate_runs(repo):
@@ -143,6 +148,7 @@ def waiting_jobs(repo):
     for run in candidate_runs(repo):
         for j in api("GET", f"/repos/{OWNER}/{repo}/actions/runs/{run['id']}/jobs?filter=latest")["jobs"]:
             if j["status"] == "queued":
+                if PEERS & set(j["labels"]): PEER_RUNS.add(run["id"])
                 kind = classify(repo, j, watch)
                 mine = dev_label(repo) in j["labels"]   # 排给开发机、服务器这轮不接的：开发机忙或离线，也给溢出层看
                 if kind is not None or mine:
@@ -165,7 +171,7 @@ def ensure_dist():
     ver = rel["tag_name"].lstrip("v")
     cur = open(f"{DIST}/.version").read().strip() if os.path.exists(f"{DIST}/.version") else ""
     if cur == ver: return
-    url = f"https://github.com/actions/runner/releases/download/v{ver}/actions-runner-linux-x64-{ver}.tar.gz"
+    url = f"https://github.com/actions/runner/releases/download/v{ver}/actions-runner-linux-{ARCH}-{ver}.tar.gz"
     log("下载编译机程序", ver)
     tmp = f"{BASE}/runner-new"
     shutil.rmtree(tmp, ignore_errors=True); os.makedirs(tmp)
@@ -178,6 +184,7 @@ def ensure_dist():
         f.write(f"RUNNER_TOOL_CACHE={CACHE}/toolcache\nXDG_CACHE_HOME={CACHE}/xdg\n"
                 f"npm_config_cache={CACHE}/npm\nnpm_config_store_dir={CACHE}/pnpm-store\n"
                 f"HOME={BASE}/home\nLANG=C.UTF-8\n")
+        f.write("".join(f"{k}={v}\n" for k, v in S["runner_env"].items()))   # 默认没有，主服务器 .env 不变
     shutil.rmtree(DIST, ignore_errors=True); os.rename(tmp, DIST)
     subprocess.run(["chown", "-R", "ci:ci", DIST])
 
@@ -215,12 +222,12 @@ def warn_pending(alljobs):
             alert(f"{repo}{pr} 任务 {jid} 已排队 {int(info['age'] // 60)} 分钟")
 
 def run_one(repo, job_id, light):
-    base = ["self-hosted", "linux", "x64"]
+    base = ["self-hosted", "linux", "x64" if ARCH == "x64" else "ARM64"]
     if isinstance(light, tuple):   # 改派：带上任务要的全部标签（含开发机标签）
-        labels = base + [l for l in light[1] if l.lower() not in base]
+        labels = base + [l for l in light[1] if l.lower() not in [b.lower() for b in base]]
     else:
         labels = base + ([PICK] if light == PICK else [LABEL] + (["light"] if light else []))
-    cfg = jitconfig(repo, f"server-{repo}-{job_id}", labels)
+    cfg = jitconfig(repo, f"{S['name_prefix']}-{repo}-{job_id}", labels)
     d = f"{JOBS}/{job_id}"
     shutil.rmtree(d, ignore_errors=True)
     subprocess.run(["cp", "-a", DIST, d], check=True)
@@ -293,11 +300,12 @@ def overflow_step(ov, alljobs):
         threading.Thread(target=one, args=(repo, w), daemon=True).start()
     try: ov.tick()
     except Exception as e: log("溢出转回出错", repr(e))
-    JOBINFO.clear(); DEV_QUEUED.clear(); QUEUED_RUNS.clear()
+    JOBINFO.clear(); DEV_QUEUED.clear(); QUEUED_RUNS.clear(); PEER_RUNS.clear()
 
 def main():
     ov = overflow.Overflow(api, OWNER, alert, CFG, f"{BASE}/overflow", TOKEN_FILE)
     sk = stuck.Stuck(api, OWNER, alert, f"{BASE}/stuck.json")
+    log("启动", LABEL, S["role"], ARCH, f"重任务 {MAX_HEAVY} / 共 {MAX_TOTAL}")
     # 启动时没有任务在跑：清掉上次被中断（重启、被杀）留下的任务目录
     shutil.rmtree(JOBS, ignore_errors=True)
     os.makedirs(JOBS, exist_ok=True)
@@ -331,11 +339,14 @@ def main():
                 threading.Thread(target=worker, args=(repo, jid, light), daemon=True).start()
             # 2026-12-05 改：提醒和卡住检查放在 overflow_step 前面，它会清空 JOBINFO（原来 warn_pending 在后面，读到的是空表，从没提醒过）
             warn_pending(alljobs)
-            try:
-                sk.check(QUEUED_RUNS, {i["run"] for i in JOBINFO.values()})
-            except Exception as e:
-                log("卡住检查出错", repr(e))
-            overflow_step(ov, alljobs)
+            if PRIMARY:   # 卡住检查、溢出只由主服务器做（secondary 不碰别人的运行）
+                try:
+                    sk.check(QUEUED_RUNS, {i["run"] for i in JOBINFO.values()} | PEER_RUNS)
+                except Exception as e:
+                    log("卡住检查出错", repr(e))
+                overflow_step(ov, alljobs)
+            else:
+                JOBINFO.clear(); DEV_QUEUED.clear(); QUEUED_RUNS.clear(); PEER_RUNS.clear()
             try:
                 write_status(alljobs, devs)
             except Exception as e:
