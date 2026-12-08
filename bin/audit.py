@@ -267,6 +267,18 @@ try:
     else: ok('密码库 API 在跑、只绑 %s、已解锁、%d 秒前同步' % (','.join(st['listen']), st['sync_age_seconds']))
 except Exception as e:
     warn('密码库 API 检查没跑完：%s' % type(e).__name__)
+# 4g2 密码库安装副本与仓库一致（2026-12-07 加，依据：教训「pull 不更新 /usr/local/lib/aiw-vault」）
+try:
+    import filecmp
+    names = {'vault_api_serve.py': 'vault-api'}
+    stale = []
+    for f in sorted(glob.glob(OPS + '/bin/vault/*.py')) + [OPS + '/bin/vault/secret']:
+        dst = '/usr/local/lib/aiw-vault/' + names.get(os.path.basename(f), os.path.basename(f))
+        if not os.path.exists(dst) or not filecmp.cmp(f, dst, shallow=False): stale.append(os.path.basename(f))
+    if stale: warn('密码库安装副本与仓库不一致：%s（按 docs/vault.md 的 install 命令重装）' % ','.join(stale)[:100])
+    else: ok('密码库安装副本与仓库一致')
+except Exception as e:
+    warn('密码库安装副本检查没跑完：%s' % type(e).__name__)
 # 4h 密码库目录过期（有目录才查；可选）
 if os.path.exists(OPS + '/vault-catalog.md'):
     try:
