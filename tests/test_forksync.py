@@ -78,4 +78,9 @@ ok(levels(r) == ['warn'] and '同步没跟上' in r[0][1] and 'up/x@dev' in r[0]
 # 不是 fork 也没台账 → 不查
 ok(fs.check_repo(fake({'/repos/GOXF/y': {'default_branch': 'main'}, '/repos/GOXF/y/contents/?ref=main': [{'name': 'README.md'}]}),
                  'GOXF/y', False, NOW) == [])
+# 定制分支不是默认分支：靠开着的 PR 目标分支找到
+ok(fs.busiest_base([{'base': {'ref': 'goxf/portable'}}, {'base': {'ref': 'goxf/portable'}}, {'base': {'ref': 'main'}}, {'base': {'ref': 'x'}}], 'main') == 'goxf/portable')
+ok(fs.busiest_base([{'base': {'ref': 'main'}}], 'main') is None)
+r = fs.judge('GOXF/b', has_ledger=False, has_workflow=False, default_ahead=0, custom_branch='goxf/portable', custom_ahead=480, upstream='q/b@main', now=NOW)
+ok(levels(r) == ['warn'] and 'goxf/portable' in r[0][1] and '480' in r[0][1], r)
 print('✔ forksync 离线测试 %d 项通过' % n)

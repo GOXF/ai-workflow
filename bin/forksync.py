@@ -50,7 +50,8 @@ def days_between(iso, now):
 
 
 def judge(name, *, has_ledger, has_workflow, wf_state=None, main_behind=None,
-          upstream_date=None, default_ahead=None, upstream=None, now=None):
+          upstream_date=None, default_ahead=None, upstream=None, now=None,
+          custom_branch=None, custom_ahead=None):
     """一个仓库的结论 → [(级别 warn/ok, 消息)]。None 表示没查到（不下结论）。"""
     now = now or datetime.datetime.now(datetime.timezone.utc)
     res = []
@@ -64,6 +65,9 @@ def judge(name, *, has_ledger, has_workflow, wf_state=None, main_behind=None,
     if default_ahead and not has_ledger:
         res.append(('warn', '%s 二开无台账：默认分支比 %s 多 %d 个自己的提交，没有 %s（按 docs/fork-sync.md 补；不跟上游的写一句原因）' % (
             name, up, default_ahead, LEDGER)))
+    elif custom_ahead and not has_ledger:
+        res.append(('warn', '%s 二开无台账：%s 分支（开着的 PR 多以它为目标）比 %s 多 %d 个自己的提交，没有 %s（按 docs/fork-sync.md 定为定制分支并补台账）' % (
+            name, custom_branch, up, custom_ahead, LEDGER)))
     if not res:
         bits = ['有台账' if has_ledger else '无台账', '有同步工作流' if has_workflow else '无同步工作流']
         if wf_state: bits.append('工作流 ' + wf_state)
@@ -98,6 +102,15 @@ def make_get(token=None, deadline=None, timeout=10):
         except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
             raise NetErr(type(e).__name__)
     return get
+
+
+def busiest_base(pulls, default):
+    """开着的 PR 里最常见的目标分支（不算默认分支）；没有返回 None。定制分支不是默认分支时靠它找到。"""
+    cnt = {}
+    for p in pulls:
+        b = (p.get('base') or {}).get('ref')
+        if b and b != default: cnt[b] = cnt.get(b, 0) + 1
+    return max(sorted(cnt), key=cnt.get) if cnt else None
 
 
 def _q(s): return urllib.parse.quote(s, safe='')
@@ -148,6 +161,12 @@ def check_repo(get, full, is_fork, now=None):
                     kw['upstream_date'] = cm and cm['commit']['committer']['date']
         c = compare(get, full, base, '%s:%s' % (full.split('/')[0], default))
         if c: kw['default_ahead'] = c[0]
+        if not kw.get('default_ahead') and not has_ledger:
+            cb = busiest_base(get('/repos/%s/pulls?state=open&per_page=50' % full) or [], default)
+            if cb:
+                c = compare(get, full, base, '%s:%s' % (full.split('/')[0], cb))
+                if c and c[0]:
+                    kw['custom_branch'], kw['custom_ahead'] = cb, c[0]
     elif '不跟上游' in text:
         return [('ok', '%s 台账写了不跟上游' % full)]
     else:
