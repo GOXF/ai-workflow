@@ -4,7 +4,7 @@
 ① 新建项目（一句话启动）
 1. 用户说「新项目 XX，照规范搭」→ AI 一次问完六个问题，每题带推荐，用户答「好」（不来回问）
 2. 从 /root/ops/templates/ 建仓库骨架：AGENTS.md、handoff/、skills/、docs/、CI（每个项目长一样）
-3. /root/ops/projects.md 登记一行；私密内容写 projects/<名>.md（公开仓库不漏隐私）
+3. /root/ops/projects.md 登记一行；私密内容写 projects/<名>.md（公开仓库不漏隐私）；登记 fork/二开项目时按 docs/fork-sync.md（main 镜像上游、定制在 goxf、台账 CUSTOMIZATIONS.md；体检 bin/forksync.py 盯同步，2026-12-08 加）
 4. 用到本地机器就给它分身份，配该身份的红线（机器不写死用途）
 5. 验收：新 AI 只发开场白，10 分钟内能汇报状态
 

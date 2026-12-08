@@ -2,6 +2,12 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
+## 2026-12-08 北京 · 二开同步上游（fork-sync）（依据：用户 2026-12-08 12:36 北京「可以」；出处：公众号「道拾叁」2026-12-06《LunaCode v1.0.1 开源发布》，references/items/lunacode-fork.md）
+- docs/fork-sync.md（新）：main = 上游只读镜像（每 6 小时 force 同步），定制分支 goxf 设默认分支，上游合进 goxf 走 PR「同步上游 <短 sha>」（merge.py --method merge，不 squash），冲突开 Issue；定制台账 CUSTOMIZATIONS.md（GX-001…）；身份隔离；已有项目迁移步骤（在该项目自己的对话里做）；不用套的情形；fork 定时工作流 60 天无活动自动停用的坑。
+- templates/fork-sync/（新）：sync-upstream.yml（顶部 env 填上游，GITHUB_TOKEN，可选 SYNC_PAT）、CUSTOMIZATIONS.md 台账模板。
+- bin/forksync.py（新）+ bin/audit.py 4j：GOXF 下 fork 或带台账的仓库，报同步被停用、main 落后上游且上游最新提交超 7 天、二开无台账；网络错误只报一行。tests/test_forksync.py（CI 跑）。
+- WORKFLOW ①3 加一句指向 docs/fork-sync.md。GLOBAL-RULES 不改，指纹不变；不影响老 AI（只在登记 fork 项目时用）。WORKFLOW.md 指纹会变。
+
 ## 2026-12-08 北京 · 东京 A1（ARM）编译机 goxf-a1（#93，依据：主对话 2026-12-08 派发）
 - bin/ci/settings.py（新）：调度程序标签、并发、重任务数、私密配置路径、角色、架构、提醒路径、编译机环境变量可由环境变量或设定文件设，默认 = 主服务器原值；dispatch.py 改读它，编译机程序按架构下 linux-x64 / linux-arm64；别台编译机的排队运行不算「调度看不见」（不再被卡住检查 cancel）。
 - bin/ci/a1/（新）：东京安装、卸载、资源上限（按当前核数、内存算）、更新脚本、systemd 单元、设定；tests/test_ci_settings.py（CI 跑）。
