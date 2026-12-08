@@ -64,6 +64,7 @@
 ## 东京 A1 编译机（ARM）（2026-12-08 北京 加，计划 docs/plans/a1-runner.md）
 • 是什么：东京 Oracle A1（aarch64），和主服务器同一份调度程序 bin/ci/dispatch.py，只认标签 goxf-a1（light 规则一样：runs-on: [self-hosted, goxf-a1, light] 可并行）。两台标签分开，同一任务不会两台都注册。地址、登录见服务器私密说明 machines.md。
 • 机器设定（bin/ci/settings.py）：标签、并发、重任务数、私密配置路径、角色、架构可由环境变量 GOXF_CI_<键大写> 或设定文件（GOXF_CI_SETTINGS 指的 JSON）设；什么都不设 = 主服务器原值（goxf-server、共 3、重任务 1、primary），所以主服务器行为不变。东京用 bin/ci/a1/settings.json：role secondary（只接自己标签，不做溢出、卡住重跑、开发机改派），重任务 = 核数-1、共 = 重任务+2（auto，升配后重启服务即重算），编译机程序按架构下 linux-arm64，编译机带 ARM64 标签。
+• 优先用 A1（2026-12-08 加，依据：用户 2026-12-08 18:51 北京「那就这样做吧，合理的利用上他」；A1 升到 4 核 24G，编译可用约 17G、同时 5 个，主服务器只有 7G 且跑着服务）：自托管编译的任务，凡是下面「能接」的，默认 runs-on 用 goxf-a1（轻任务加 light）；主服务器 goxf-server 只接「不能接」的 x86 专属任务（x86 Docker、只有 x64 预编译包的步骤等）。拿不准先在 A1 跑一次，失败再写明原因改回 goxf-server。项目改 runs-on 由项目自己做。
 • 能接：Rust 用 cargo-xwin 出 Windows exe（--target x86_64-pc-windows-msvc）；Go 设 GOOS=windows GOARCH=amd64；前端 TS/Vue（pnpm build）；.NET dotnet publish -r win-x64（不含 AOT）；Python 脚本检查。工具链路径与主服务器相同（/data/ci/cache/rustup、cargo、xwin），项目流程只改 runs-on 标签。
 • 不能接：C# WinUI、要在 Windows 上跑的测试、x86 Docker 镜像（ARM 机器构建出来不对架构）、用了只有 x64 预编译包的步骤（实测为准）。
 • 资源上限（bin/ci/a1/limits.sh，每次服务启动按当前硬件算）：内存留 6G 给系统和 keepalive，MemoryMax = 总内存-6G、MemoryHigh 再少 1G、不用虚拟内存；CPU = 核数×100%-50%；低优先级、IO idle；单任务最长 3 小时。/data/ci 是 25GB 稀疏镜像（/data/ci.img），用到 80% 清缓存。
