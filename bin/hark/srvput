@@ -1,3 +1,19 @@
 #!/bin/bash
-# srvput 本地文件 服务器路径：把文件传到服务器（base64 拼进命令，srv 不转发标准输入）
-b=$(base64 -w0 "$1"); exec /workspace/work/bin/srv "echo $b | base64 -d > '$2' && wc -c '$2'"
+# srvput 本地文件 服务器路径：把文件传到服务器并核对 sha256
+# ≤90KB：base64 拼进命令（srv 不转发标准输入）；更大：paramiko SFTP（单个命令参数上限约 128KB，超了报 Argument list too long）
+f="$1"; d="$2"
+if [ "$(stat -c %s "$f")" -le 90000 ]; then
+  b=$(base64 -w0 "$f"); exec /workspace/work/bin/srv "echo $b | base64 -d > '$d' && wc -c '$d' && sha256sum '$d' | cut -c1-12"
+fi
+python3 - "$f" "$d" <<'PY'
+import sys, hashlib; sys.path.insert(0, '/workspace/work/pylib')
+import paramiko
+f, d = sys.argv[1:3]
+k = paramiko.Ed25519Key.from_private_key_file('/workspace/.ssh/shared-ssh-ed25519')
+c = paramiko.SSHClient(); c.load_host_keys('/workspace/.ssh/known_hosts'); c.set_missing_host_key_policy(paramiko.RejectPolicy())
+c.connect(open('/workspace/.ssh/srv-host').read().strip(), 22, 'root', pkey=k, timeout=15, look_for_keys=False, allow_agent=False)
+s = c.open_sftp(); s.put(f, d)
+h = hashlib.sha256(open(f, 'rb').read()).hexdigest()[:12]
+_, o, _ = c.exec_command(f"sha256sum '{d}' | cut -c1-12"); r = o.read().decode().strip()
+print(s.stat(d).st_size, d, 'sha256', r, '一致' if r == h else f'不一致！本地 {h}'); sys.exit(0 if r == h else 1)
+PY
