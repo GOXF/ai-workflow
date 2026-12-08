@@ -17,7 +17,7 @@ jobs:
       - name: 脚本语法检查
         run: python3 -m py_compile bin/*.py bin/ci/*.py bin/vault/*.py bin/ref
       - name: merge-check 离线测试
-        run: python3 tests/test_merge_check.py
+        run: python3 tests/test_merge_check.py && python3 tests/test_merge_reread.py
       - name: 调度程序离线测试
         run: python3 tests/test_dispatch.py && python3 tests/test_ci_settings.py
       - name: 排队卡住离线测试
