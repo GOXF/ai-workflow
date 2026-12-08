@@ -26,7 +26,7 @@ front matter（键用英文，方便脚本）：
 ## 索引
 
 <!-- 索引开始：由 bin/ref index 生成，勿手改 -->
-共 27 条。
+共 28 条。
 
 | 短名 | 标题 | 类型 | 状态 | 标签 | 看的日期 |
 |---|---|---|---|---|---|
@@ -42,6 +42,7 @@ front matter（键用英文，方便脚本）：
 | [harness2](items/harness2.md) | [google-research/harness2（Harness²）](https://github.com/google-research/harness2) | 项目 | 借鉴 | 规则预算、教训、效果回查、提示注入、交付自查 | 2026-12-05 |
 | [hindsight](items/hindsight.md) | [vectorize-io/hindsight](https://github.com/vectorize-io/hindsight) | 项目 | 借鉴 | 记忆、经验、冲突检测 | 2026-12-03 |
 | [i-have-adhd](items/i-have-adhd.md) | [ayghri/i-have-adhd](https://github.com/ayghri/i-have-adhd) | 项目 | 借鉴 | 技能、输出、沟通 | 2026-12-01 |
+| [lunacode-fork](items/lunacode-fork.md) | [公众号「道拾叁」2026-12-06 文章《LunaCode v1.0.1 开源发布》（nidao003/lunacode 基于 pingdotgg/t3code）](https://mp.weixin.qq.com/s/MjYj5Nnu6nZejcqueTtU0A) | 文章 | 借鉴 | fork、二开、上游同步、github | 2026-12-08 |
 | [memory-8-strategies](items/memory-8-strategies.md) | [公众号「智能体AI」2026-10-02 文章《Agent 记忆到底怎么做？一文讲透 8 种 Memory 策略，从窗口到 Memory OS》](https://mp.weixin.qq.com/s/KHXvhFMVdyyy3sV2VciYyw) | 文章 | 借鉴 | 记忆、上下文 | 2026-12-01 |
 | [ponytail](items/ponytail.md) | [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | 项目 | 借鉴 | 技能、编码、精简 | 2026-12-01 |
 | [spec-superflow](items/spec-superflow.md) | [MageByte-Zero/spec-superflow](https://github.com/MageByte-Zero/spec-superflow) | 项目 | 借鉴 | 工作流、流程、验证 | 2026-11-30 |

@@ -302,6 +302,14 @@ try:
 except Exception as e:
     warn('参考资料体检没跑完：%s' % type(e).__name__)
 
+# 4j 二开同步上游（2026-12-08 加，依据：用户 2026-12-08 12:36 北京「可以」，见 docs/fork-sync.md）：同步停用、镜像落后、二开无台账
+try:
+    sys.path.insert(0, OPS + '/bin'); import forksync
+    for lv, m in forksync.run(TOKEN, budget=int(os.environ.get('AUDIT_FORK_BUDGET', '30'))):
+        (warn if lv == 'warn' else ok)(m[:200])
+except Exception as e:
+    warn('二开同步检查没跑完：%s' % type(e).__name__)
+
 # 5 令牌
 if token_exp:
     exp = datetime.datetime.strptime(token_exp[:19], '%Y-%m-%d %H:%M:%S')
