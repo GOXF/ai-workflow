@@ -6,10 +6,11 @@
 
   python3 /root/ops/bin/keylink.py [--file 路径] [--ttl 秒] [--name 存成的文件名]
 
-链接只能下载一次，下载后或到时（默认 300 秒）自动失效；猜错路径超过 20 次也立即失效。
+链接完整发出一次后失效（传到一半断了不算，可在有效期内重下），或到时（默认 300 秒）自动失效；猜错路径超过 20 次也立即失效。
 只绑 127.0.0.1，由 Caddy 站点 <钥匙链接域名>（见服务器 local.md）转发进来。
 """
 import argparse
+import hashlib
 import http.server
 import os
 import secrets
@@ -41,14 +42,19 @@ def main():
     class H(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
             if self.path == "/" + token and not state["done"]:
+                try:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/octet-stream")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    self.wfile.write(data)
+                    self.wfile.flush()
+                except OSError:  # 传到一半断了：不作废，对方可在有效期内重下
+                    print("… 一次下载中断，链接仍有效，可重试", flush=True)
+                    return
                 state["done"] = True
-                self.send_response(200)
-                self.send_header("Content-Type", "application/octet-stream")
-                self.send_header("Content-Length", str(len(data)))
-                self.send_header("Cache-Control", "no-store")
-                self.end_headers()
-                self.wfile.write(data)
-                print("✔ 已被下载一次，链接失效", flush=True)
+                print("✔ 已完整发出一次，链接失效", flush=True)
             else:
                 state["miss"] += 1
                 self.send_response(404)
@@ -69,7 +75,9 @@ def main():
     stop = threading.Timer(a.ttl, lambda: state.update(done=True))
     stop.start()
     print(f"链接 {a.ttl} 秒内有效、只能下载一次。在你那边跑（不要显示文件内容）：", flush=True)
-    print(f"mkdir -p ~/.ssh && curl -fsS -o ~/.ssh/{name} https://{host}/{token} && chmod 600 ~/.ssh/{name} && echo 已存", flush=True)
+    h = hashlib.sha256(data).hexdigest()
+    print(f"mkdir -p ~/.ssh && curl -fsS --retry 3 -o ~/.ssh/{name} https://{host}/{token} && echo '{h}  '$HOME/.ssh/{name} | sha256sum -c --quiet && chmod 600 ~/.ssh/{name} && echo 已存", flush=True)
+    print("没拿到或核对失败：在这里重跑本命令换新链接即可（钥匙一直在服务器上，不会丢）。", flush=True)
     try:
         while not state["done"]:
             srv.handle_request()
