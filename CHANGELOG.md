@@ -2,6 +2,10 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
+## 2026-12-08 北京 · 东京 A1（ARM）编译机 goxf-a1（#93，依据：主对话 2026-12-08 派发）
+- bin/ci/settings.py（新）：调度程序标签、并发、重任务数、私密配置路径、角色、架构、提醒路径、编译机环境变量可由环境变量或设定文件设，默认 = 主服务器原值；dispatch.py 改读它，编译机程序按架构下 linux-x64 / linux-arm64；别台编译机的排队运行不算「调度看不见」（不再被卡住检查 cancel）。
+- bin/ci/a1/（新）：东京安装、卸载、资源上限（按当前核数、内存算）、更新脚本、systemd 单元、设定；tests/test_ci_settings.py（CI 跑）。
+- CI.md 加「东京 A1 编译机（ARM）」一节。不影响老 AI（主服务器默认值不变，只新增一台可选编译机）。
 ## 2026-12-07 北京 · 教训第四批（#89，用户 2026-12-08 08:38 北京批）
 - bin/audit.py：新增检查密码库安装副本与仓库 bin/vault 是否一致。
 - onboarding【Hark】停进程补「只按自己记的 PID 停」；templates/reply.md 补「受阻先试完再报」；lessons/README 补「拉取被挡」也记教训。

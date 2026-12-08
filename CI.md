@@ -61,6 +61,17 @@
 • 彻底删除：停用后 umount /data/ci，删 /etc/fstab 里 /data/ci.img 那行（安装前的备份 /etc/fstab.bak-20261130），删 /data/ci.img 和 /etc/systemd/system/goxf-ci.service，userdel ci
 • 令牌：读 /root/keys/github-pat.txt（需要 Administration、Actions 权限）；令牌换新后无需改这里。
 
+## 东京 A1 编译机（ARM）（2026-12-08 北京 加，计划 docs/plans/a1-runner.md）
+• 是什么：东京 Oracle A1（aarch64），和主服务器同一份调度程序 bin/ci/dispatch.py，只认标签 goxf-a1（light 规则一样：runs-on: [self-hosted, goxf-a1, light] 可并行）。两台标签分开，同一任务不会两台都注册。地址、登录见服务器私密说明 machines.md。
+• 机器设定（bin/ci/settings.py）：标签、并发、重任务数、私密配置路径、角色、架构可由环境变量 GOXF_CI_<键大写> 或设定文件（GOXF_CI_SETTINGS 指的 JSON）设；什么都不设 = 主服务器原值（goxf-server、共 3、重任务 1、primary），所以主服务器行为不变。东京用 bin/ci/a1/settings.json：role secondary（只接自己标签，不做溢出、卡住重跑、开发机改派），重任务 = 核数-1、共 = 重任务+2（auto，升配后重启服务即重算），编译机程序按架构下 linux-arm64，编译机带 ARM64 标签。
+• 能接：Rust 用 cargo-xwin 出 Windows exe（--target x86_64-pc-windows-msvc）；Go 设 GOOS=windows GOARCH=amd64；前端 TS/Vue（pnpm build）；.NET dotnet publish -r win-x64（不含 AOT）；Python 脚本检查。工具链路径与主服务器相同（/data/ci/cache/rustup、cargo、xwin），项目流程只改 runs-on 标签。
+• 不能接：C# WinUI、要在 Windows 上跑的测试、x86 Docker 镜像（ARM 机器构建出来不对架构）、用了只有 x64 预编译包的步骤（实测为准）。
+• 资源上限（bin/ci/a1/limits.sh，每次服务启动按当前硬件算）：内存留 6G 给系统和 keepalive，MemoryMax = 总内存-6G、MemoryHigh 再少 1G、不用虚拟内存；CPU = 核数×100%-50%；低优先级、IO idle；单任务最长 3 小时。/data/ci 是 25GB 稀疏镜像（/data/ci.img），用到 80% 清缓存。
+• 放在哪：调度程序是本仓库的只读克隆 /opt/goxf-ci（公开仓库，不用令牌），更新 goxf-ci-update（git pull，有任务在跑就不重启）；设定 /etc/goxf-ci/settings.json；令牌运行副本 /root/keys/github-pat.txt（600 root，库里条目 ai-workflow/github.com/github-pat）；提醒只写 /data/ci/alerts.md 和 journalctl -u goxf-ci（东京没有 /root/ops）。
+• 安装 / 卸载：root 跑 bin/ci/a1/install.sh [分支]（装前状态存 /root/ci-preinstall/）；卸载 bin/ci/a1/uninstall.sh（停服务、删 /data/ci、ci 用户、软链；系统包加 --purge-packages 才删）。不碰实例规格、不停 keepalive.service（用户 2026-12-08 10:08 北京：升级配置不用 AI 做、别碰）。
+• 回滚：东京 systemctl disable --now goxf-ci；项目任务标签 goxf-a1 改回 goxf-server。
+• 注意：项目改用 goxf-a1 前，主服务器要先跑上本版调度（合并后空闲时 systemctl restart goxf-ci）：老版本会把排队的 goxf-a1 运行当成「看不见」，15 分钟后 cancel+rerun。
+
 ## 合并前查绿的例外
 修主线的 PR（目的就是让红的主线转绿）在标题写「修主线」（或正文单独一行以「修主线」开头；正文顺带提到不算），merge-check 在它自身全绿时放行（用户 2026-12-02 12:29 北京确认保留）。修主线的 PR 单独合，不进打包：主线红时打包永远绿不了。
 
