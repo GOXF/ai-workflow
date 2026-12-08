@@ -1,6 +1,6 @@
 ---
 title: 公众号「道拾叁」2026-12-06 文章《LunaCode v1.0.1 开源发布》（nidao003/lunacode 基于 pingdotgg/t3code）
-url: https://github.com/nidao003/lunacode
+url: https://mp.weixin.qq.com/s/MjYj5Nnu6nZejcqueTtU0A
 type: 文章
 license: MIT
 seen: 2026-12-08
@@ -10,7 +10,7 @@ snapshot: https://web.archive.org/web/20261208044301/https://github.com/nidao003
 ---
 
 ## 摘要
-- 文章介绍 LunaCode：fork pingdotgg/t3code 长期二开的 AI 编程桌面应用；链接写的是仓库（文章原链接未拿到）
+- 文章介绍 LunaCode：fork pingdotgg/t3code 长期二开的 AI 编程桌面应用；开源仓库 https://github.com/nidao003/lunacode
 - 仓库做法：main 是上游只读镜像（Actions 每 6 小时同步），定制在 lunacode 分支（默认分支），AGENTS.fork.md 写合并上游 SOP、冲突裁决和二开台账
 - 我们看它：GOXF 有多个 fork 后二开的仓库（如 DeskBox），缺统一的同步上游和定制登记办法
 
