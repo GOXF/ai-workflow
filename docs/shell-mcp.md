@@ -3,7 +3,7 @@
 2026-12-09 北京加（依据：用户 2026-12-09 16:11 北京「现在是开发机生产机可以，没啥问题啊」，批准服务器开同开发机桥一样的长效网址 MCP）。
 
 ## 用途
-让 AI 工具不经 SSH 也能在服务器上干活：网址本身就是长效钥匙，把网址加进 AI 工具（远程 MCP，streamable HTTP）即用，用法同开发机桥。能 SSH 的工具仍优先直连 SSH。
+让 AI 工具不经 SSH 也能在服务器上干活：网址本身就是长效钥匙，把网址加进 AI 工具（远程 MCP，streamable HTTP）即用，用法同开发机桥。接了就优先用它，没有才 SSH 直连（2026-12-09 改，依据：用户 2026-12-09 16:41 北京「有 mcp 的都优先走 mcp」）。
 工具（都以 root 身份）：
 - `run_command(command, timeout=120)`：跑 bash（工作目录 /root），timeout 上限 600 秒；返回 exit_code、stdout、stderr、timed_out；stdout、stderr 各超过 10 万字符截断，note 里说明；超时结束整个进程组并返回已有输出。
 - `read_file(path, offset=0, max_bytes=200000, encoding=text|base64)`：上限 500 万字节，truncated 表示后面还有。

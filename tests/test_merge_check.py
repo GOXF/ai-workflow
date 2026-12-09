@@ -69,7 +69,7 @@ rf = tempfile.mktemp(); open(rf, 'wb').write('规则'.encode())
 cur = hashlib.sha256('规则'.encode()).hexdigest()[:12]
 assert mg.fp_ok(cur, rf)[0] and mg.fp_ok(cur.upper(), rf)[0]
 assert mg.fp_ok('000000000000', rf) == (False, mg.fp_ok('000000000000', rf)[1]) and '不一致' in mg.fp_ok('000000000000', rf)[1]
-assert mg.fp_ok(None, rf)[0] and '没传 --fp' in mg.fp_ok(None, rf)[1]
+assert not mg.fp_ok(None, rf)[0] and '没传 --fp' in mg.fp_ok(None, rf)[1]
 print('merge --fp 测试：通过')
 
 # merge.py --method：默认 squash，--method merge 传给 GitHub，非法值退出码 2（2026-12-06 加）

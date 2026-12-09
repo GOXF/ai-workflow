@@ -2,6 +2,13 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
+## 2026-12-09 北京 · 全流程走查漏洞 1–4（依据：全流程假设走查，用户 2026-12-09 20:50 北京批「合并」）
+- 命令 MCP 等同 SSH：onboarding「网站账号密码」、docs/vault.md 第 4 条；本地不能跑 git 的在服务器 /root/work/<工具>-<账号>/ 做 git，令牌不离开服务器。
+- MCP 首选补齐：onboarding「登录服务器先判断」改 ①命令 MCP ②SSH ③WebSSH（取代原钥匙 ①② 两档）、【Hark】、docs/shell-mcp.md、WORKFLOW ②1、templates/reply.md。
+- merge.py --fp 改必填，不传拒绝（退出码 3）；docs/fork-sync.md 示例补 --fp。
+- audit.py：密码库 API ✔ 行 --brief 也打印；GitHub 401 不再整体退出，记 ✖ 后其余检查照跑；onboarding 取钥匙加「✖ 按提示处理」。
+- 不影响老 AI：MCP 优先 GLOBAL-RULES 已有（#119）；merge.py 不传 --fp 会直接报错说明。
+
 ## 2026-12-09 北京 · 初始化每步失败都记报错原文（依据：用户 2026-12-09 17:32 北京「不行的有都要求报错吗？不然有时候不清楚是为什么不行」，18:00 批「开」）
 - OPENING 总原则加第 5 条：换下一种前记哪一步、报错原文（去敏）、试过什么；核验 ① 改为逐个列出试过的方式和报错。不影响老 AI（只改新接入步骤）。
 

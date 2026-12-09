@@ -15,8 +15,8 @@ TZ = datetime.timezone(datetime.timedelta(hours=8))
 NOW = datetime.datetime.now(TZ)
 out = []
 
-def ok(m):
-    if not BRIEF: out.append('✔ ' + m)
+def ok(m, always=False):
+    if always or not BRIEF: out.append('✔ ' + m)
 def warn(m): out.append('⚠ ' + m)
 def bad(m): out.append('✖ ' + m)
 
@@ -38,7 +38,10 @@ def gh(path):
             token_exp = r.headers.get('github-authentication-token-expiration') or token_exp
             return json.load(r)
     except urllib.error.HTTPError as e:
-        if e.code == 401: raise SystemExit('✖ GitHub 401：服务器令牌失效，按 onboarding「GitHub 返回 401」处理')
+        if e.code == 401:   # 2026-12-09 改：不再整体退出，记一行后其余检查照跑（密码库 API 等）
+            m = 'GitHub 401：服务器令牌失效，按 onboarding「GitHub 返回 401」处理'
+            if '✖ ' + m not in out: bad(m)
+            raise Skip
         return None
     except (urllib.error.URLError, TimeoutError, OSError):
         raise Skip
@@ -270,7 +273,7 @@ try:
     elif not st.get('local_only'): bad('密码库 API 监听地址不是只有本机：%s' % ','.join(st.get('listen') or ['无']))
     elif st.get('status') != 'unlocked': bad('密码库 API 状态 %s（systemctl restart aiw-vault-api）' % st.get('status'))
     elif st.get('sync_age_seconds', 10 ** 9) > 900: warn('密码库 API 上次同步在 %d 分钟前（看 aiw-vault-api-watch.timer）' % (st['sync_age_seconds'] // 60))
-    else: ok('密码库 API 在跑、只绑 %s、已解锁、%d 秒前同步' % (','.join(st['listen']), st['sync_age_seconds']))
+    else: ok('密码库 API 在跑、只绑 %s、已解锁、%d 秒前同步' % (','.join(st['listen']), st['sync_age_seconds']), always=True)
 except Exception as e:
     warn('密码库 API 检查没跑完：%s' % type(e).__name__)
 # 4g2 密码库安装副本与仓库一致（2026-12-07 加，依据：教训「pull 不更新 /usr/local/lib/aiw-vault」）

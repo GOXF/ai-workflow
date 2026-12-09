@@ -9,7 +9,7 @@
 5. 验收：新 AI 只发开场白，10 分钟内能汇报状态
 
 ② 接手（用户只做两件事）
-1. 发通用开场白（模板 templates/OPENING.md，填好的在服务器 local.md）+ 登录服务器 SSH（不用登 GitHub；所有机器能 SSH 就直连，WebSSH 接入当次取钥匙改直连，退回先记原因，见 onboarding「直连优先」，2026-12-08 加）
+1. 发通用开场白（模板 templates/OPENING.md，填好的在服务器 local.md）+ 连服务器（MCP→SSH→WebSSH；不用登 GitHub；有 MCP 先走 MCP，没有才 SSH 直连，WebSSH 接入当次取网址或钥匙改用前两种，退回先记原因，见 onboarding「登录服务器先判断」，2026-12-09 改）
 2. AI 自己：先跑体检 audit.py --brief（指纹没变的老账号跳过重读，省 token）→ 读 README.md → onboarding.md → 取钥匙（服务器上 secret <条目名>，见 docs/vault.md；用户在密码库网页看） → 连机器 → clone → 读 AGENTS.md、handoff/state.md
 3. 互不依赖的步骤并发做（省时间）
 4. 钥匙一次登录用 secret 取完、直接存进密钥存储，不过聊天（不泄露、不碰限速）；/root/keys/ 等文件是服务运行副本，只在库里取不到时读
