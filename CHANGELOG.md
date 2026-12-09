@@ -2,6 +2,9 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
+## 2026-12-09 北京 · 「初始化」改名「接入指南」（依据：用户 2026-12-09 15:50 北京「还是叫接入指南吧」）
+- templates/OPENING.md、OPENING-SHORT.md、bin/init-publish.py、README 改名；网址仍 /init。不影响老 AI。
+
 ## 2026-12-09 北京 · 初始化步骤措辞（依据：用户 2026-12-09 15:42 北京定名「初始化」）
 - templates/OPENING.md「本开场白」改「本初始化步骤」。不影响老 AI。
 
