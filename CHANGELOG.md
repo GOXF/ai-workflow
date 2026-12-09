@@ -2,6 +2,9 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
+## 2026-12-09 北京 · 服务器命令 MCP（依据：用户 2026-12-09 16:11 北京「现在是开发机生产机可以，没啥问题啊」，批准服务器开同开发机桥一样的长效网址 MCP）
+- 新增 bin/shell-mcp/（aiw-shell-mcp：run_command、read_file、write_file，网址即钥匙，只绑本机，经 Caddy /shell/* 转发；systemd 单元、logrotate）、docs/shell-mcp.md；CI 加自检。不影响老 AI。
+
 ## 2026-12-09 北京 · 「接入指南」改名「初始化步骤」（依据：用户 2026-12-09 16:02 北京「改名初始化步骤可以吗？接入我怕 hark 又来误会」）
 - templates/OPENING.md、OPENING-SHORT.md、bin/init-publish.py、README、internal-scripts.txt：「接入指南」→「初始化步骤」，页标题和正文去掉「接入」二字；网址仍 /init。服务器 local.md 合并后同步。
 

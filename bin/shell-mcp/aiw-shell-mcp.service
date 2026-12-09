@@ -1,0 +1,18 @@
+# 服务器命令 MCP（docs/shell-mcp.md）。只绑本机，经 Caddy /shell/* 转发；钥匙在 /root/keys/aiw-shell-mcp-key.txt。
+[Unit]
+Description=aiw-shell-mcp（服务器命令 MCP，网址即钥匙）
+After=network.target
+
+[Service]
+Type=simple
+User=root
+ExecStart=/opt/aiw-mcp/bin/python /root/ops/bin/shell-mcp/aiw-shell-mcp.py --http 127.0.0.1 8796
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=-/etc/aiw-shell-mcp.env
+Restart=on-failure
+RestartSec=3
+# 停服务时先 SIGTERM 主进程，再 SIGKILL 剩下的（含还在跑的 run_command 子进程）
+KillMode=mixed
+
+[Install]
+WantedBy=multi-user.target
