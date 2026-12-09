@@ -161,3 +161,9 @@
 - [x] 2026-12-09 · Hark · 踩坑 · 前台跑 keylink 会被 Ctrl+C 或关窗口关掉链接，后台跑后直连通了 · 适用情形：经慢通道取钥匙 · 把握：高 · → 修改：onboarding 直连优先第 2 点与开场白改后台跑 --ttl 900（#106）
 - [x] 2026-12-09 · Hark · 踩坑 · 排查路由时 grep 了服务配置原行（未含凭据） · 排查习惯没跟上 · 适用情形：读服务配置排查路由 · 把握：中 · → 保留：GLOBAL-RULES 三·安全已覆盖，不升格（仅 1 次，#106 批次）
 - [x] 2026-12-09 · Hark · 纠正 · 查第三方后台先开浏览器让用户手填登录，没先查密码库目录里的 API 条目 · 适用情形：查第三方控制台或账号信息 · 把握：高 · → 修改：onboarding 取钥匙一条加「先查 vault-catalog」（#106）
+- [x] 2026-12-09 · Hark · 踩坑 · srv 连 22 端口约 1 分钟 NoValidConnections，取令牌失败 · 适用情形：沙箱经 srv 取令牌 · 把握：中 · → 保留：onboarding Hark 已写 git/gh 带 github-pat、srv 拒连冷却（#63 C/E），不升格
+- [x] 2026-12-09 · Hark · 踩坑 · 重跑旧 main 运行被新 push 的 concurrency 取消 · 适用情形：多路并发等 main CI · 把握：高 · → 转 douyin-console 项目待办，不升格（仅 1 次）
+- [x] 2026-12-09 · Hark · 踩坑 · MCP 服务启动横幅与访问日志打印含钥匙路径，logrotate 配置因目录属组被拒 · 适用情形：路径即钥匙的服务 · 把握：高 · → 不升格（仅 1 次，已自行修）
+- [x] 2026-12-09 · Hark · 踩坑 · 开发机 git fetch 走 SSH 无钥匙 · 适用情形：开发机取新分支 · 把握：高 · → 不升格（仅 1 次），转 douyin-console 项目待办
+- [x] 2026-12-09 · Hark · 踩坑 · Windows 编译机性能门槛超限、临时库 EBUSY · 适用情形：写性能门槛与文件库测试 · 把握：高 · → 转 douyin-console 项目待办
+- [x] 2026-12-09 · Hark · 踩坑 · pnpm 11 不认 npm_config_store_dir，store 仍共用 · 适用情形：多实例同盘隔离 pnpm store · 把握：高 · → 转 douyin-console 项目待办
