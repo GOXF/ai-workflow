@@ -6,4 +6,6 @@
 	missingok
 	notifempty
 	create 0600 root root
+	# /var/log 属组 syslog 可写，不写 su 会被 logrotate 拒绝轮转
+	su root root
 }

@@ -2,6 +2,9 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
+## 2026-12-09 北京 · 服务器命令 MCP 日志轮转补 su（依据：同上条用户 2026-12-09 16:11 北京批准；部署后 logrotate -d 报父目录权限不安全）
+- bin/shell-mcp/aiw-shell-mcp.logrotate 加 `su root root`。不影响老 AI。
+
 ## 2026-12-09 北京 · 服务器命令 MCP（依据：用户 2026-12-09 16:11 北京「现在是开发机生产机可以，没啥问题啊」，批准服务器开同开发机桥一样的长效网址 MCP）
 - 新增 bin/shell-mcp/（aiw-shell-mcp：run_command、read_file、write_file，网址即钥匙，只绑本机，经 Caddy /shell/* 转发；systemd 单元、logrotate）、docs/shell-mcp.md；CI 加自检。不影响老 AI。
 
