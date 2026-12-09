@@ -9,7 +9,7 @@
 提醒写 /root/ops/ALERTS.md（不弹窗，Hark 教训检查发现非空即处理时带给用户）。"""
 import json, os, shutil, subprocess, sys, threading, time, urllib.request, urllib.error, tarfile, calendar
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import overflow, stuck, settings
+import overflow, stuck, settings, spare
 S = settings.load()   # 机器设定：标签、并发、私密配置路径、架构（见 settings.py，默认 = 主服务器原值）
 
 BASE = "/data/ci"
@@ -33,7 +33,7 @@ def load_config():
         with open(CONFIG) as f: return json.load(f)
     except FileNotFoundError: return {}
 CFG = load_config()
-DEV_RUNNERS = CFG.get("dev_runners", {}) if PRIMARY else {}   # 仓库 -> 它自有常驻编译机（开发机）
+DEV_RUNNERS = CFG.get("dev_runners", {}) if PRIMARY else {}   # 仓库 -> 它自有常驻编译机（开发机），可带备用机 "spare"（见 spare.py）
 def dev_label(repo):
     v = DEV_RUNNERS.get(repo); return v.get("label") if isinstance(v, dict) else v
 def dev_reassign(repo):
@@ -90,6 +90,8 @@ def classify(repo, job, watch):
     if LABEL in labels: return "light" in labels
     dev = dev_label(repo)
     if dev and dev in labels and dev_reassign(repo) and watch.offline(repo):
+        if any(r["status"] == "online" for r in SPARES.get(repo, [])):
+            return None   # 备用机在线：由它接（spare.py），服务器不起编译机，免得接错任务后空等
         if any(l.lower() == "windows" for l in labels):
             if job["id"] not in watch.warned:
                 watch.warned.add(job["id"]); alert(f"{repo} 任务 {job['id']} 只能在 Windows 跑，开发机离线，接不了，继续等")
@@ -123,6 +125,8 @@ def private_repos():
     return _repos
 
 watch = DevWatch()
+SPARE = spare.Spare(lambda *a, **k: api(*a, **k), OWNER, lambda *a: log(*a))
+SPARES = {}   # 仓库 -> 本轮查到的备用编译机（GitHub 编译机列表里带备用标签的）
 JOBINFO = {}   # job_id -> {"age", "event", "run", "pr"}：给溢出层用
 DEV_QUEUED = []   # [(仓库, job_id)]：排给开发机、服务器不接的任务
 QUEUED_RUNS = []  # [(仓库, run)]：本轮看到的排队中的运行，给 stuck 查卡住的
@@ -248,9 +252,10 @@ def dev_runner_state():
         label = dev_label(repo)
         try:
             rs = api("GET", f"/repos/{OWNER}/{repo}/actions/runners?per_page=100")["runners"]
-            mine = [r for r in rs if label in [l["name"] for l in r["labels"]]]
+            mine, spares = spare.split_runners(rs, label, spare.spare_label(DEV_RUNNERS, repo))   # 备用机带上开发机标签时不算开发机
             out[repo] = {"online": any(r["status"] == "online" for r in mine),
                          "busy": all(r["busy"] for r in mine if r["status"] == "online") if mine else False}
+            SPARES[repo] = spares
         except Exception as e:
             log("查常驻编译机失败", repo, repr(e))
             out[repo] = {"online": False, "busy": False, "unknown": True}
@@ -262,7 +267,7 @@ def write_status(alljobs, devs):
     heavy_waiting = sum(1 for _, _, jid, l in alljobs if is_heavy(l) and jid not in running)
     st = {"at": int(time.time()), "heavy_running": heavy_running, "heavy_waiting": heavy_waiting,
           "dev_runner": next(iter(devs.values()), {}), "dev_runners": devs,
-          "dev_offline": sorted(r for r in devs if watch.offline(r))}
+          "dev_offline": sorted(r for r in devs if watch.offline(r)), "spare": SPARE.state}
     tmp = STATUS + ".tmp"
     with open(tmp, "w") as f:
         json.dump(st, f)
@@ -302,6 +307,14 @@ def overflow_step(ov, alljobs):
     except Exception as e: log("溢出转回出错", repr(e))
     JOBINFO.clear(); DEV_QUEUED.clear(); QUEUED_RUNS.clear(); PEER_RUNS.clear()
 
+def spare_step(devs):
+    """开发机顶不上时让备用机接排给开发机的任务（spare.py）。备用机状态下一轮 classify 才用到。"""
+    for repo in DEV_RUNNERS:
+        label, sp = dev_label(repo), spare.spare_label(DEV_RUNNERS, repo)
+        if not sp or repo not in SPARES or devs.get(repo, {}).get("unknown"): continue
+        ages = [JOBINFO[j]["age"] for r, j in DEV_QUEUED if r == repo and j in JOBINFO]
+        SPARE.step(repo, label, sp, SPARES[repo], devs[repo], ages)
+
 def main():
     ov = overflow.Overflow(api, OWNER, alert, CFG, f"{BASE}/overflow", TOKEN_FILE)
     sk = stuck.Stuck(api, OWNER, alert, f"{BASE}/stuck.json")
@@ -324,6 +337,7 @@ def main():
             for repo in [r for r in private_repos() if r not in ov.public()]:   # 临时公开的仓库不派自建编译机
                 alljobs += waiting_jobs(repo)
             alljobs.sort()
+            spare_step(devs)   # 要在 overflow_step 清空 JOBINFO 之前
             heavy_waiting_repos = {r for _, r, _, l in alljobs if is_heavy(l)}
             for _, repo, jid, light in alljobs:
                 with lock:

@@ -11,6 +11,7 @@ bin/ci/prwatch.py            # goxf-eta 顺带盯 PR，说明在 CI.md「负责�
 bin/ci/overflow.py            # 服务器服务（溢出层），说明在 CI.md
 bin/ci/stuck.py               # 服务器定时（排队卡住），说明在 CI.md
 bin/ci/settings.py            # 调度程序机器设定（标签、并发、角色），说明在 CI.md「东京 A1 编译机」
+bin/ci/spare.py               # dispatch 调用：开发机顶不上时给项目的备用编译机加/去开发机标签，说明见 spare.py 文件头（CI.md 待用户批后补一节）
 bin/ci/a1/install.sh          # 东京 A1 编译机安装，说明在 CI.md「东京 A1 编译机」
 bin/ci/a1/uninstall.sh        # 同上（卸载）
 bin/ci/a1/limits.sh           # 同上（资源上限，服务启动时跑）
