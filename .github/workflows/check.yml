@@ -41,5 +41,7 @@ jobs:
       - name: 修改记录检查
         if: github.event_name == 'pull_request'
         run: python3 bin/changelog-check.py origin/${{ github.base_ref }}
+      - name: 服务器命令 MCP 自检
+        run: AIW_SHELL_CWD=/tmp python3 bin/shell-mcp/aiw-shell-mcp.py --selftest && python3 -m py_compile bin/shell-mcp/aiw-shell-mcp.py
       - name: 规则服务文件齐全
         run: python3 bin/mcp-rules.py --check

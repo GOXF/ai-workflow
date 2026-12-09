@@ -30,3 +30,6 @@ bin/bridge/windows/install.ps1   # 同上
 bin/bridge/windows/uninstall.ps1 # 同上
 bin/auditlib.py               # bin/audit.py 的小函数库（私密说明位置），测试 tests/test_auditlib.py
 bin/init-publish.py           # 服务器 cron 发布初始化步骤页，说明在 templates/OPENING-SHORT.md 与 README「templates」
+bin/shell-mcp/aiw-shell-mcp.py         # 服务器服务 aiw-shell-mcp（服务器命令 MCP），说明在 docs/shell-mcp.md
+bin/shell-mcp/aiw-shell-mcp.service    # 同上（systemd 单元）
+bin/shell-mcp/aiw-shell-mcp.logrotate  # 同上（日志轮转）
