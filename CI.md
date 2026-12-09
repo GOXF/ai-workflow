@@ -71,6 +71,7 @@
 • 放在哪：调度程序是本仓库的只读克隆 /opt/goxf-ci（公开仓库，不用令牌），更新 goxf-ci-update（git pull，有任务在跑就不重启）；设定 /etc/goxf-ci/settings.json；令牌运行副本 /root/keys/github-pat.txt（600 root，库里条目 ai-workflow/github.com/github-pat）；提醒只写 /data/ci/alerts.md 和 journalctl -u goxf-ci（东京没有 /root/ops）。
 • 安装 / 卸载：root 跑 bin/ci/a1/install.sh [分支]（装前状态存 /root/ci-preinstall/）；卸载 bin/ci/a1/uninstall.sh（停服务、删 /data/ci、ci 用户、软链；系统包加 --purge-packages 才删）。不碰实例规格、不停 keepalive.service（用户 2026-12-08 10:08 北京：升级配置不用 AI 做、别碰）。
 • 新增或变更共享基础设施（编译机、调度、通用脚本）的 PR，完成条件加一条：列出受影响项目，各开切换 PR 或在服务器 projects.md 记待切；项目开工时核对自己 ci.yml 的 runs-on 和本文件现有编译机（2026-12-08 加，依据：教训「纠正」12-08，A1 合并后 feige-qwen-bot 仍排队 22 分钟）。
+• A1 离线改派：A1 不报心跳，主服务器调度看 goxf-a1 任务——排队超 3 分钟还没有 A1 自己的编译机在线算离线，连续超 10 分钟在 ALERTS.md 写一条（同一状态只写一次，恢复再写一条），再把排队超 3 分钟的 goxf-a1 任务临时改派服务器（按重任务算；标了 ARM64、Windows 的不接，只提醒），做法同下文「开发机离线」（bin/ci/dispatch.py）（2026-12-09 加，依据：全流程走查，用户 2026-12-09 21:11 北京批）。
 • 回滚：东京 systemctl disable --now goxf-ci；项目任务标签 goxf-a1 改回 goxf-server。
 • 注意：项目改用 goxf-a1 前，主服务器要先跑上本版调度（合并后空闲时 systemctl restart goxf-ci）：老版本会把排队的 goxf-a1 运行当成「看不见」，15 分钟后 cancel+rerun。
 
@@ -84,7 +85,7 @@
 • 门槛拆成并行任务，按重量分：
   - 开发机：最重的那步（通常是测试，含只能在 Windows 跑的测试）。
   - 服务器：其余步骤拆成两三个 light 任务（如 typecheck+lint、build+产物检查），不占「重任务一次只跑 1 个」的名额。
-  - 开发机离线超过 10 分钟：调度程序把重任务改派服务器，并在用户的提醒入口（不弹窗）留一条「开发机编译机离线」。已实现（bin/ci/dispatch.py，2026-12-02）：服务器临时起的编译机带上开发机标签把任务接走；只对私密配置里写了 reassign 的仓库生效，项目要先确认任务在 Linux 也能跑（Windows 专属步骤加 if: runner.os == 'Windows'）；标了 windows 的任务只提醒。提醒入口 = 服务器 /root/ops/ALERTS.md，每天 21:00 汇总带给用户。
+  - 开发机离线超过 10 分钟：调度程序把重任务改派服务器，并在用户的提醒入口（不弹窗）留一条「开发机编译机离线」。已实现（bin/ci/dispatch.py，2026-12-02）：服务器临时起的编译机带上开发机标签把任务接走；只对私密配置里写了 reassign 的仓库生效，项目要先确认任务在 Linux 也能跑（Windows 专属步骤加 if: runner.os == 'Windows'）；标了 windows 的任务只提醒。提醒入口 = 服务器 /root/ops/ALERTS.md，由每小时教训任务报给用户（2026-12-09 改，依据：全流程走查，用户 2026-12-09 21:11 北京批）（取代原来的「每天 21:00 汇总」）。
   - 任务排队超过 10 分钟：在提醒入口留一条「<仓库> PR #<号> 任务 <id> 已排队 N 分钟」，每个任务只留一次；注册编译机报 409（同名残留）时自动删掉同名的离线残留再注册一次（2026-12-04 加，依据：教训 2026-12-03 feige-qwen-bot 两条）。
   - 调度看不见的排队运行（2026-12-05 加，依据：教训 2026-12-04 actions/runs?status=queued 筛选查不到一条排队中的运行）：除筛选外再看最近 20 条运行里没结束的；任务不在等待列表里的排队运行，超 10 分钟提醒，超 15 分钟自动 cancel 再 rerun 一次（bin/ci/stuck.py，做过的记在 /data/ci/stuck.json，每个运行只重跑一次，之后还卡只提醒）；看得见、只是服务器忙在排的不动。顺带修好「排队超 10 分钟提醒」原来读的是已清空的表、从没提醒过。
   - 调度程序代码在本仓库 bin/ci/dispatch.py，服务器直接跑 /root/ops 里的这份；改调度走 PR，合并后在没有任务跑时重启 goxf-ci 生效。

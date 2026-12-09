@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""PR 改了 WORKFLOW.md / onboarding.md 却没改 GLOBAL-RULES.md，且正文没写「不影响老 AI」就失败。
+"""PR 改了 WORKFLOW.md / onboarding.md / CI.md / docs/ / templates/ 却没改 GLOBAL-RULES.md，且正文没写「不影响老 AI」就失败。
 已接入的老 AI 只对 GLOBAL-RULES 指纹，规则文件里的新步骤不在 GLOBAL-RULES 留指向就没人发现（2026-12-05 加）。
+CI.md、docs/、templates/ 也盯（2026-12-09 加，依据：全流程走查，用户 2026-12-09 21:11 北京批）。
 用法：oldai-check.py <基线提交>，PR 正文从环境变量 PR_BODY 读。"""
 import os, subprocess, sys
 
-WATCH = ('WORKFLOW.md', 'onboarding.md')
+WATCH = ('WORKFLOW.md', 'onboarding.md', 'CI.md')
+WATCH_DIRS = ('docs/', 'templates/')
 MARK = '不影响老AI'
 
 
 def check(files, body):
-    hit = [f for f in files if f in WATCH]
+    hit = [f for f in files if f in WATCH or f.startswith(WATCH_DIRS)]
     if not hit or 'GLOBAL-RULES.md' in files:
         return True, '✔ 老 AI 指向检查通过'
     if MARK in (body or '').replace(' ', '').replace('\u3000', ''):

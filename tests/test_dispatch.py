@@ -81,3 +81,32 @@ d.api = list_api; d.QUEUED_RUNS.clear()
 assert sorted(r['id'] for r in d.candidate_runs('app')) == [1, 2]
 assert [(r, x['id']) for r, x in d.QUEUED_RUNS] == [('app', 1)]
 print('test_dispatch 补查最近运行 通过')
+
+# 东京 A1 离线超 10 分钟：只提醒一次，排队超 3 分钟的 goxf-a1 任务改派服务器；ARM64/Windows 不接（2026-12-09 加，依据：全流程走查，用户 2026-12-09 21:11 北京批）
+import time as _t
+assert d.A1 == 'goxf-a1'   # 主服务器默认设定
+iso = lambda ago: _t.strftime('%Y-%m-%dT%H:%M:%SZ', _t.gmtime(_t.time() - ago))
+a1job = lambda i, ago, *l: {'id': i, 'labels': ['self-hosted', 'goxf-a1'] + list(l), 'created_at': iso(ago)}
+d.a1watch = d.DevWatch(now=lambda: clock[0], msgs=('A1 离线', 'A1 恢复'))
+open(d.ALERTS, 'w').close()
+runners = {'app': [{'name': 'server-app-9', 'status': 'online', 'labels': [{'name': 'goxf-a1'}]}], 'other': []}
+rof = lambda r: runners[r]
+d.A1_JOBS[:] = []
+assert d.a1_state(rof) == {'unknown': True}                       # 没有 goxf-a1 任务：不计时
+d.A1_JOBS[:] = [('app', 60)]
+assert d.a1_state(rof) == {'unknown': True}                       # 刚排队：等 A1 来接
+d.A1_JOBS[:] = [('app', 400)]
+assert d.a1_state(rof, ['app', 'other']) == {'online': False}     # 服务器自己的 server- 编译机不算 A1 在线
+for _ in range(3): d.a1watch.update({'goxf-a1': d.a1_state(rof)}); clock[0] += 400
+assert d.a1watch.offline('goxf-a1') and alerts().count('A1 离线') == 1
+assert d.classify('app', a1job(20, 400, 'light'), w) == ('a1', ('self-hosted', 'goxf-a1', 'light'))
+assert d.classify('app', a1job(21, 30), w) is None                # 新排队的先留给 A1（看它恢复没有）
+assert d.classify('app', a1job(22, 400, 'ARM64'), w) is None and d.classify('app', a1job(22, 400, 'ARM64'), w) is None
+assert alerts().count('ARM64/Windows') == 1
+runners['other'] = [{'name': 'a1-other-5', 'status': 'online', 'labels': [{'name': 'goxf-a1'}]}]
+assert d.a1_state(rof, ['app', 'other']) == {'online': True}      # A1 在别的仓库忙也算在线
+d.a1watch.update({'goxf-a1': {'online': True}}); d.a1watch.update({'goxf-a1': {'online': True}})
+assert not d.a1watch.offline('goxf-a1') and alerts().count('A1 恢复') == 1
+assert d.classify('app', a1job(23, 400), w) is None
+d.A1_JOBS[:] = []
+print('test_dispatch A1 离线改派 通过')

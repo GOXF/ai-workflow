@@ -2,6 +2,19 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
+## 2026-12-09 北京 · 全流程走查漏洞 5–12（依据：全流程假设走查，用户 2026-12-09 21:11 北京批「开」）
+- 5 老 AI 指向检查 bin/oldai-check.py 除 WORKFLOW.md、onboarding.md 外再盯 CI.md、docs/、templates/（测试同步）；WORKFLOW ③6 补「私有仓库编译先派东京 A1，离线再派服务器」。
+- 6 onboarding 第 0 步：取代原来的「指纹没变直接跳到第 5 步」，改为列项目（0b）和对指纹每次都做，指纹没变只跳过重读文档。OPENING「每次从第 1 步」保留。
+- 7 onboarding 0b：未登记仓库是 fork 的，按 docs/fork-sync.md 在开发分支补 AGENTS.md 等，main 只做上游镜像。
+- 8 templates/OPENING.md 连接方式 C：取代原来的「我把 MCP 网址或钥匙文件发给你」，改为 MCP 由用户在设置里加或用 keylink 一次性链接传；不在 WebSSH 里看截图抄网址。服务器 local.md 合并后要同步。
+- 9 README：/init 发布的是服务器 local.md 里填好的段落，模板是 templates/OPENING.md；bin/audit.py 加 4k（auditlib.init_drift，复用 bin/init-publish.py 的段落起止和发布路径，模板占位符当通配逐行比对 init.txt），对不上报 ⚠，读不到 ⚠ 不报错。
+- 10 onboarding「登录服务器只读」列出允许写的例外：记教训（LESSONS.md / lesson-add.py）、写交接、secret new/rotate；不能写服务器的（能力档乙）在 PR 正文单独一行「教训：…」。
+- 11 bin/ci/dispatch.py：东京 A1 离线（goxf-a1 任务排队超 3 分钟没有 A1 编译机在线）超 10 分钟写一条 ALERTS（同一状态只写一次，恢复再写一条），排队超 3 分钟的 goxf-a1 任务临时改派服务器（ARM64、Windows 不接），仿开发机离线；补测试。CI.md：A1 一节加这条；「每天 21:00 汇总」改为「每小时教训任务报」。
+- 12 开工占位：WORKFLOW ③4、onboarding【Hark】、claim.py 提示写明先 git commit --allow-empty 再开草稿 PR；能力档 A/B/C 改名甲/乙/丙（onboarding、STANDARD、docs/memory.md、templates/reply.md；连接方式 A/B/C 不变）。
+- 周体检矛盾扫描范围（AGENTS.md 红线）加 README.md、docs/、templates/。
+- handoff/state.md 瘦身到一屏，旧记录挪到新建的 handoff/history.md，补 #111–#124 一行一个。
+- GLOBAL-RULES 甲·一加一句「接手哪些步骤每次都做、登录服务器只读的允许例外，见 onboarding」；为常驻预算把 5 处依据括号挪进 docs/global-rules-detail.md「2026-12-09 挪动」（逐条列出）。
+
 ## 2026-12-09 北京 · 全流程走查漏洞 1–4（依据：全流程假设走查，用户 2026-12-09 20:50 北京批「合并」）
 - 命令 MCP 等同 SSH：onboarding「网站账号密码」、docs/vault.md 第 4 条；本地不能跑 git 的在服务器 /root/work/<工具>-<账号>/ 做 git，令牌不离开服务器。
 - MCP 首选补齐：onboarding「登录服务器先判断」改 ①命令 MCP ②SSH ③WebSSH（取代原钥匙 ①② 两档）、【Hark】、docs/shell-mcp.md、WORKFLOW ②1、templates/reply.md。

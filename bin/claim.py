@@ -55,4 +55,4 @@ slug = re.sub(r'[^\w-]+', '-', '%s__%s' % (repo.replace('/', '_'), '-'.join(word
 fd = os.open(os.path.join(LOCKS, slug + '.txt'), os.O_CREAT | os.O_EXCL | os.O_WRONLY)  # 原子：两人同时抢，只有一个成功
 os.write(fd, ('负责 %s · 预计 %s · 认领于 %s 北京\n' % (opt('--who'), opt('--eta') or '未写', time.strftime('%Y-%m-%d %H:%M', time.gmtime(time.time() + 8 * 3600)))).encode())
 os.close(fd)
-print('✔ 已占位 %s.txt。马上开草稿 PR（正文写「负责：」），PR 开好后 --release 这个占位；没有仓库的任务做完再释放。' % slug)
+print('✔ 已占位 %s.txt。马上开草稿 PR（GitHub 不让开没有提交的 PR，先 git commit --allow-empty 推一个空提交；正文写「负责：」，2026-12-09 加），PR 开好后 --release 这个占位；没有仓库的任务做完再释放。' % slug)

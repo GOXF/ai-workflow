@@ -313,6 +313,17 @@ try:
 except Exception as e:
     warn('二开同步检查没跑完：%s' % type(e).__name__)
 
+# 4k 初始化步骤 /init 与模板比对：复用 bin/init-publish.py 的段落起止和发布路径（2026-12-09 加，依据：全流程走查，用户 2026-12-09 21:11 北京批）
+try:
+    import importlib.util
+    sp = importlib.util.spec_from_file_location('initpub', OPS + '/bin/init-publish.py'); ip = importlib.util.module_from_spec(sp); sp.loader.exec_module(ip)
+    d = auditlib.init_drift(open(OPS + '/templates/OPENING.md', encoding='utf-8').read(), open(ip.DST, encoding='utf-8').read(), ip.START, ip.END)
+    if d is None: warn('初始化步骤比对：模板或 %s 里找不到段落开头或结尾' % ip.DST)
+    elif d: warn('初始化步骤 /init 与模板 templates/OPENING.md 有 %d 行对不上（第一处：%s…）：按模板改 local.md 后跑 bin/init-publish.py' % (len(d), d[0][:30]))
+    else: ok('初始化步骤 /init 与模板 templates/OPENING.md 一致', always=True)
+except Exception as e:
+    warn('初始化步骤比对没跑完：%s' % type(e).__name__)
+
 # 5 令牌
 if token_exp:
     exp = datetime.datetime.strptime(token_exp[:19], '%Y-%m-%d %H:%M:%S')
