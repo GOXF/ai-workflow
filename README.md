@@ -40,7 +40,7 @@ flowchart LR
 | [docs/memory.md](docs/memory.md) | 记忆系统：什么记在哪，各类 AI、bot 怎么读写 | 接手、交接时 |
 | [docs/diagrams.md](docs/diagrams.md) | 全部流程图 | 想看全貌时 |
 | [references/](references/README.md) | 参考过的项目和借鉴了什么 | 想找更好的做法时 |
-| [templates/](templates/) | 新项目骨架、开场白（短版 OPENING-SHORT.md）与初始化步骤（OPENING.md，服务器 bin/init-publish.py 发布到 /init）、回复模板（reply.md） | 新建项目时；给用户回复时 |
+| [templates/](templates/) | 新项目骨架、开场白（短版 OPENING-SHORT.md）与接入指南（OPENING.md，服务器 bin/init-publish.py 发布到 /init）、回复模板（reply.md） | 新建项目时；给用户回复时 |
 | [bin/](bin/) | 体检 audit.py、合并前查绿 merge-check.py、项目列表 list-projects.py、认领 claim.py、参考资料搜索 ref | 接手、开工、合并、每周 |
 
 ## 公开与私密怎么分
