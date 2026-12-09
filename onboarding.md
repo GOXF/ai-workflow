@@ -53,7 +53,7 @@
 限制：同一 IP 30 秒内连接不超过 6 次；root 密码输错 5 次封 1 天。登录服务器只读，改动要用户同意。
 
 二、通用步骤
-0. 先跑 python3 /root/ops/bin/audit.py --brief（几百字：规则指纹、各项目问题、到期项；约 1–2 分钟，指纹最先打印，只要指纹用 --fp，1 秒内）。回头接手、已有副本的：指纹都没变就不用重读 README/onboarding/WORKFLOW，直接跳到第 5 步；变了的只重读变了的那份。第一次接手的：读 /root/ops/README.md（体系入口）再往下。
+0. 先跑 python3 /root/ops/bin/audit.py --brief（几百字：规则指纹、各项目问题、到期项；约 1–2 分钟，指纹最先打印，只要指纹用 --fp，1 秒内；经命令 MCP 跑要把 run_command 的 timeout 设 300，默认 120 秒会被截断）。回头接手、已有副本的：指纹都没变就不用重读 README/onboarding/WORKFLOW，直接跳到第 5 步；变了的只重读变了的那份。第一次接手的：读 /root/ops/README.md（体系入口）再往下。
 0b. 选项目：运行 python3 /root/ops/bin/list-projects.py，把输出原样贴给用户选（一个项目一行、保留编号，不要并成一段），等用户选定再往下做。开场白里已填项目名的不用问，跑一遍脚本核对：在已登记里就直接往下做；在未登记里按「选未登记仓库」做；都没有就问用户是不是新建。选未登记仓库：仓库已存在，按 STANDARD.md 第三节跳过建仓库，只补缺的 AGENTS.md、handoff/state.md；选新建项目：按 STANDARD.md 第三节完整搭建。这两种都要在第 3 步之前经用户同意在 projects.md 加一行。不能跑命令的工具（C 档）：请用户在 WebSSH 运行这条命令，把输出贴给你。
 1. 读 GLOBAL-RULES.md，存成你那边的长期指令（原文照存，不改写）；同时记下指纹（sha256sum /root/ops/GLOBAL-RULES.md | cut -c1-12），以后每个新对话开工对一次，变了就整份覆盖（见规则开头「副本核对」）。
 2. 按 skills.md 装通用技能（已装的跳过）。
