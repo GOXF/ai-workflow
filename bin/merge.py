@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""合并只用这个：python3 /root/ops/bin/merge.py GOXF/<仓库> <PR号> [<PR号>...] [--fp <指纹>] [--train <打包分支>] [--allow-red] [--dry-run] [--method squash|merge] [--reread]
+"""合并只用这个：python3 /root/ops/bin/merge.py GOXF/<仓库> <PR号> [<PR号>...] --fp <指纹> [--train <打包分支>] [--allow-red] [--dry-run] [--method squash|merge] [--reread]
 按顺序：先跑 merge-check.py，通过才合并（默认 squash）并删分支；任何一个不过就停，后面的不合。
---fp：你的通用规则副本记下的 12 位指纹。和服务器当前 GLOBAL-RULES.md 的不一致就拒绝合并（退出码 3），
+--fp（必填，2026-12-09 改，不传拒绝合并）：你的通用规则副本记下的 12 位指纹。和服务器当前 GLOBAL-RULES.md 的不一致就拒绝合并（退出码 3），
   先重读规则、覆盖副本再合（2026-12-05 加，依据：教训 2026-12-03 对指纹和 merge.py 写在同一条命令里，指纹变了也照合）。
 --reread：GLOBAL-RULES.md 最近 24 小时内改过时必须加，表示你已重读全文、覆盖副本；不加就拒绝（退出码 3）。
   （2026-12-08 加，依据：教训 12-03、12-07、12-08 同类 3 次，直接把服务器当前指纹传给 --fp、没先重读副本；用户 2026-12-08 16:19 北京「需要」）
@@ -25,7 +25,7 @@ def fp_ok(given, path=RULES):
     """调用方传的指纹和服务器当前规则一致才放行；不传只提醒。返回 (能否继续, 说明)。"""
     cur = rules_fp(path)
     if given is None:
-        return True, '⚠ 没传 --fp，没核对规则指纹（当前 %s）' % cur
+        return False, '✖ 没传 --fp：填你副本记的 12 位指纹（不是现查的），不一致先重读规则、覆盖副本（当前 %s）' % cur
     if given.strip().lower()[:12] != cur:
         return False, '✖ 规则指纹不一致：你的副本 %s，服务器当前 %s。先重读 GLOBAL-RULES.md、覆盖副本，再合并。' % (given, cur)
     return True, '✔ 规则指纹一致：%s' % cur
