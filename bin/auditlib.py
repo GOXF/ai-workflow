@@ -48,3 +48,27 @@ def slow_only(files):
             if _SLOW.search(line) and not _WHY.search(line):
                 res.append((name, i, line.strip()[:40]))
     return res
+
+
+# 初始化步骤 /init 与模板比对（2026-12-09 加，依据：全流程走查，用户 2026-12-09 21:11 北京批）
+_PH = re.compile(r'<[^<>\n]{1,20}>')
+
+
+def init_drift(template, published, start, end):
+    """模板 templates/OPENING.md 与已发布 init.txt 各取 start..end 段（同 bin/init-publish.py 的取法），
+    模板每个非空行把占位符当通配，在已发布段里找不到同样的行就列出来。返回 [模板行]；找不到段落返回 None。"""
+    def seg(t):
+        i = t.find(start); j = t.find(end, i) if i >= 0 else -1
+        return None if i < 0 or j < 0 else t[i:j + len(end)]
+    a, b = seg(template), seg(published)
+    if a is None or b is None:
+        return None
+    pub = [l.strip() for l in b.splitlines() if l.strip()]
+    out = []
+    for l in (x.strip() for x in a.splitlines()):
+        if not l:
+            continue
+        pat = re.compile('.+?'.join(re.escape(x) for x in _PH.split(l)) + r'\Z')
+        if not any(pat.match(p) for p in pub):
+            out.append(l)
+    return out

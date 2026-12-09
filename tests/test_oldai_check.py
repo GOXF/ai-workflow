@@ -9,4 +9,11 @@ assert not oc.check(['onboarding.md', 'CHANGELOG.md'], '负责：Hark')[0]
 assert oc.check(['WORKFLOW.md', 'GLOBAL-RULES.md'], '')[0]
 assert oc.check(['onboarding.md'], '说明：不影响 老 AI，只改错字')[0]
 assert oc.check(['WORKFLOW.md'], '不影响老AI')[0]
-print('✔ oldai-check 离线测试 6 项通过')
+# CI.md、docs/、templates/ 也盯（2026-12-09 加，依据：全流程走查，用户 2026-12-09 21:11 北京批）
+assert not oc.check(['CI.md'], '')[0]
+assert not oc.check(['docs/vault.md'], '')[0]
+assert not oc.check(['templates/OPENING.md'], '')[0]
+assert oc.check(['docs/vault.md', 'GLOBAL-RULES.md'], '')[0]
+assert oc.check(['templates/reply.md'], '不影响老 AI')[0]
+assert oc.check(['lessons/archive.md', 'references/items/x.md'], '')[0]
+print('✔ oldai-check 离线测试 12 项通过')

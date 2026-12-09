@@ -6,7 +6,10 @@
 仓库 -> 开发机的对应放服务器私密配置 /data/ci/config.json：
 {"dev_runners": {"<仓库>": {"label": "<标签>", "reassign": true}}}。reassign 只在项目确认任务在 Linux 也能跑后才写 true
 （例如 Windows 专属步骤都有 if: runner.os == 'Windows'）；写成字符串 "<标签>" 等于只看在线、不改派。
-提醒写 /root/ops/ALERTS.md（不弹窗，Hark 教训检查发现非空即处理时带给用户）。"""
+提醒写 /root/ops/ALERTS.md（不弹窗，Hark 教训检查发现非空即处理时带给用户）。
+东京 A1 改派（2026-12-09 加，依据：全流程走查，用户 2026-12-09 21:11 北京批）：只有主服务器做。A1 不报心跳，
+看 goxf-a1 任务：排队超 A1_GRACE 秒还没有 A1 自己的编译机在线就算这一轮离线；连续离线超 10 分钟写一条提醒（恢复再写一条），
+然后把排队超 A1_GRACE 的 goxf-a1 任务临时改派服务器（标了 ARM64、Windows 的不接，只提醒）。"""
 import json, os, shutil, subprocess, sys, threading, time, urllib.request, urllib.error, tarfile, calendar
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import overflow, stuck, settings
@@ -66,28 +69,57 @@ def is_heavy(kind):
     return kind is False or isinstance(kind, tuple)
 
 class DevWatch:
-    """记各开发机从什么时候开始离线；离线超过 OFFLINE_AFTER 才算「要改派」，状态变化时提醒一次。"""
-    def __init__(self, now=time.time): self.since, self.now, self.warned = {}, now, set()
+    """记各开发机从什么时候开始离线；离线超过 OFFLINE_AFTER 才算「要改派」，状态变化时提醒一次。
+    msgs=(离线提醒, 恢复提醒) 给东京 A1 用（2026-12-09 加）；不给就是开发机的说法。"""
+    def __init__(self, now=time.time, msgs=None): self.since, self.now, self.warned, self.msgs = {}, now, set(), msgs
     def update(self, states):
         for repo, st in states.items():
             if st.get("unknown"): continue
             if st.get("online"):
                 if repo in self.since and self.since[repo] is None:
-                    alert(f"{repo} 开发机编译机恢复在线，停止改派")
+                    alert(self.msgs[1] if self.msgs else f"{repo} 开发机编译机恢复在线，停止改派")
                 self.since.pop(repo, None)
             else:
                 first = repo not in self.since
                 if first: self.since[repo] = self.now()
                 elif self.since[repo] is not None and self.now() - self.since[repo] >= OFFLINE_AFTER:
-                    alert(f"{repo} 开发机编译机离线超过 {OFFLINE_AFTER // 60} 分钟，" + ("Linux 任务改派服务器" if dev_reassign(repo) else "没登记改派，任务继续等"))
+                    alert(self.msgs[0] if self.msgs else f"{repo} 开发机编译机离线超过 {OFFLINE_AFTER // 60} 分钟，" + ("Linux 任务改派服务器" if dev_reassign(repo) else "没登记改派，任务继续等"))
                     self.since[repo] = None   # None = 已确认离线
     def offline(self, repo): return repo in self.since and self.since[repo] is None
+
+A1 = "goxf-a1" if PRIMARY and "goxf-a1" in PEERS else None   # 东京 A1 的标签；只有主服务器替它接
+A1_GRACE = 180   # A1 空着时 1 分钟内就会接走；排队超过这么久没人接才算它没在干活
+a1watch = DevWatch(msgs=(f"东京 A1 编译机离线超过 {OFFLINE_AFTER // 60} 分钟，goxf-a1 任务临时改派服务器（ARM64、Windows 任务不接）",
+                         "东京 A1 编译机恢复在线，停止改派"))
+A1_JOBS = []   # [(仓库, 排队秒数)]：本轮看到的 goxf-a1 排队任务
+
+def job_age(job):
+    c = job.get("created_at")
+    return time.time() - calendar.timegm(time.strptime(c, "%Y-%m-%dT%H:%M:%SZ")) if c else 0
+
+def a1_state(runners_of, repos=()):
+    """这一轮 A1 在不在：有 A1 自己注册的编译机在线 = 在线；有 goxf-a1 任务排队超 A1_GRACE 却没看到 = 离线；都没有 = 不知道（不计时）。
+    runners_of(仓库) 返回该仓库的编译机列表；只在有 goxf-a1 排队任务时才查，有超时的再查其余私有库（A1 可能在别的仓库忙）。"""
+    if not A1_JOBS: return {"unknown": True}
+    mine, first = S["name_prefix"] + "-", sorted({r for r, _ in A1_JOBS})
+    stale = any(a > A1_GRACE for _, a in A1_JOBS)
+    for repo in first + ([r for r in repos if r not in first] if stale else []):
+        for r in runners_of(repo):
+            if r["status"] == "online" and not r["name"].startswith(mine) and A1 in [l["name"] for l in r["labels"]]:
+                return {"online": True}
+    return {"online": False} if stale else {"unknown": True}
 
 def classify(repo, job, watch):
     """排队中的一个任务该怎么派：返回 kind，或 None 表示服务器不接。"""
     labels = job["labels"]
     if PICK in labels: return PICK
     if LABEL in labels: return "light" in labels
+    if A1 and A1 in labels and a1watch.offline(A1):
+        if any(l.lower() in ("windows", "arm64") for l in labels):
+            if job["id"] not in a1watch.warned:
+                a1watch.warned.add(job["id"]); alert(f"{repo} 任务 {job['id']} 只能在 ARM64/Windows 跑，A1 离线，接不了，继续等")
+            return None
+        return ("a1", tuple(labels)) if job_age(job) > A1_GRACE else None
     dev = dev_label(repo)
     if dev and dev in labels and dev_reassign(repo) and watch.offline(repo):
         if any(l.lower() == "windows" for l in labels):
@@ -149,6 +181,7 @@ def waiting_jobs(repo):
         for j in api("GET", f"/repos/{OWNER}/{repo}/actions/runs/{run['id']}/jobs?filter=latest")["jobs"]:
             if j["status"] == "queued":
                 if PEERS & set(j["labels"]): PEER_RUNS.add(run["id"])
+                if A1 and A1 in j["labels"]: A1_JOBS.append((repo, job_age(j)))
                 kind = classify(repo, j, watch)
                 mine = dev_label(repo) in j["labels"]   # 排给开发机、服务器这轮不接的：开发机忙或离线，也给溢出层看
                 if kind is not None or mine:
@@ -232,7 +265,7 @@ def run_one(repo, job_id, light):
     shutil.rmtree(d, ignore_errors=True)
     subprocess.run(["cp", "-a", DIST, d], check=True)
     log("开跑", repo, job_id, "改派" if isinstance(light, tuple) else "选" if light == PICK else "轻" if light else "重")
-    if isinstance(light, tuple): alert(f"{repo} 任务 {job_id} 已改派服务器（开发机离线）")
+    if isinstance(light, tuple) and light[0] == "dev": alert(f"{repo} 任务 {job_id} 已改派服务器（开发机离线）")   # A1 改派只在状态变化时提醒一次
     try:
         subprocess.run(["runuser", "-u", "ci", "--", f"{d}/run.sh", "--jitconfig", cfg], cwd=d, timeout=3 * 3600)
     except subprocess.TimeoutExpired:
@@ -323,6 +356,10 @@ def main():
             alljobs = []
             for repo in [r for r in private_repos() if r not in ov.public()]:   # 临时公开的仓库不派自建编译机
                 alljobs += waiting_jobs(repo)
+            if A1:   # 这轮的判断下一轮才用（同开发机）
+                try: a1watch.update({A1: a1_state(lambda r: api("GET", f"/repos/{OWNER}/{r}/actions/runners?per_page=100")["runners"], private_repos())})
+                except Exception as e: log("查 A1 状态失败", repr(e))
+                A1_JOBS.clear()
             alljobs.sort()
             heavy_waiting_repos = {r for _, r, _, l in alljobs if is_heavy(l)}
             for _, repo, jid, light in alljobs:

@@ -24,4 +24,9 @@ fs = {'machines.md': '| a | 只能 WebSSH |\n| b | 只能 WebSSH：原因 22 端
       'projects/x.md': '默认用网页控制台登录\n只用 WebSSH，因为没有公网 IP'}
 assert al.slow_only(fs) == [('machines.md', 1, '| a | 只能 WebSSH |'), ('projects/x.md', 1, '默认用网页控制台登录')], al.slow_only(fs)
 assert al.slow_only({'m.md': 'WebSSH 只用来取钥匙'}) == []           # 讲用途的句子不算
-print('✔ auditlib 离线测试 10 项通过')
+# 初始化步骤比对（2026-12-09 加）
+T = '头\n开始 <服务器地址> 端口 22\n\n  B. 用 <WebSSH 地址>\n结束。'
+assert al.init_drift(T, 'x\n开始 srv-a 端口 22\nB. 用 https://w\n结束。\n', '开始', '结束。') == []
+assert al.init_drift(T, '开始 srv-a 端口 2222\nB. 用 https://w\n结束。', '开始', '结束。') == ['开始 <服务器地址> 端口 22']
+assert al.init_drift(T, '没有段落', '开始', '结束。') is None
+print('✔ auditlib 离线测试 13 项通过')
