@@ -2,6 +2,9 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
+## 2026-12-09 北京 · 初始化步骤改为 MCP 首选（依据：用户 2026-12-09 16:21 北京「我现在是优先mcp不是优先ssh。ssh成为了备用了啊」，16:22 批）
+- templates/OPENING.md 第 1 步改为 A MCP（首选）、B SSH 直连（备用）、C WebSSH（最后）；总原则 3、核验①同步。服务器 local.md 合并后同步。不影响老 AI。
+
 ## 2026-12-09 北京 · 服务器命令 MCP 日志轮转补 su（依据：同上条用户 2026-12-09 16:11 北京批准；部署后 logrotate -d 报父目录权限不安全）
 - bin/shell-mcp/aiw-shell-mcp.logrotate 加 `su root root`。不影响老 AI。
 
