@@ -5,7 +5,7 @@
 ## 2026-12-10 北京 · 回复里怎么列 PR（依据：用户 2026-12-10 18:19、18:24 北京）
 - templates/reply.md 加第 5 节：只列要表态或有变化的 PR，其余写「另有 N 个无变化」；每个单独一行「#号 短名：状态」；要用户打开或拍板的才附链接，最多 3 个。影响老AI：GLOBAL-RULES 一、沟通第一条已指向 templates/reply.md。
 ## 2026-12-10 北京 · 计划：调度按谁空谁跑派活（依据：用户 2026-12-10 18:20 北京）
-- docs/plans/dispatch-pick.md：dispatch.py 改派改用 machine-pick 比法，取代开发机离线 10 分钟才改派、A1 优先；本 PR 先只放计划。不影响老AI。
+- docs/plans/dispatch-pick.md：dispatch.py 改派改用 machine-pick 比法，取代开发机离线 10 分钟才改派、A1 优先；实现：bin/pick.py（探测与比法，machines-idle 改用它）、bin/ci/pickwatch.py、dispatch.py 改派（原定机器忙或连不上、排队超 2 分钟接走；清单没写 labels 的退回旧判断）、tests/test_dispatch_pick.py 进 check；CI.md、machine-pick.md、machines.example.json 加 labels。不影响老AI。
 ## 2026-12-10 北京 · 任务开不开 PR（依据：用户 2026-12-10 17:27、17:36 北京）
 - templates/reply.md 通用规则：改仓库文件的任务才开 PR（一确定就开草稿，PR 名即任务名）；不改代码的只在对话标任务名，跨会话或超 30 分钟记服务器项目文件「进行中」；不为跟踪开空 PR。影响老 AI：GLOBAL-RULES 一、沟通第一条已指向 templates/reply.md。
 ## 2026-12-10 北京 · 私密主位置不限服务器（依据：用户 2026-12-10 17:42 北京；17:43 批计划 #133）

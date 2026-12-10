@@ -30,9 +30,9 @@ bin/ci/dispatch.py 的改派与「排队中改派」改用 machine-pick 同一�
 - 误判 A1 离线：A1 只读探测，判不准时按「不知道」处理、不接。
 
 ## 任务清单
-- [ ] bin/pick.py 抽模块，machines-idle 改用它
-- [ ] dispatch.py 改派逻辑换成比法，删 OFFLINE_AFTER/A1_GRACE 旧分支
-- [ ] tests/test_dispatch_pick.py
-- [ ] CI.md、machine-pick.md、CHANGELOG 同步
+- [x] bin/pick.py 抽模块，machines-idle 改用它
+- [x] dispatch.py 改派逻辑换成比法（清单里没写 labels 的机器保留旧判断作退路，未删）
+- [x] tests/test_dispatch_pick.py
+- [x] CI.md、machine-pick.md、CHANGELOG 同步
 - [ ] 测试仓库实测
 - [ ] 用户批准后部署服务器

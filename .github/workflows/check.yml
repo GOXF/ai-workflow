@@ -19,7 +19,7 @@ jobs:
       - name: merge-check 离线测试
         run: python3 tests/test_merge_check.py && python3 tests/test_merge_reread.py
       - name: 调度程序离线测试
-        run: python3 tests/test_dispatch.py && python3 tests/test_ci_settings.py
+        run: python3 tests/test_dispatch.py && python3 tests/test_dispatch_pick.py && python3 tests/test_ci_settings.py
       - name: 排队卡住离线测试
         run: python3 tests/test_stuck.py
       - name: 溢出层离线测试

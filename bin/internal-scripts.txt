@@ -9,6 +9,8 @@ bin/ci/eta.py                 # 服务器服务 goxf-eta，说明在 CI.md「开
 bin/ci/owner.py              # 「负责」行检查库，CI 工作流 owner、merge-check、prwatch 调用，说明在 CI.md「负责行」
 bin/ci/prwatch.py            # goxf-eta 顺带盯 PR，说明在 CI.md「负责行」
 bin/ci/overflow.py            # 服务器服务（溢出层），说明在 CI.md
+bin/pick.py                   # machines-idle 与调度共用的探测和比法，AI 用 machines-idle
+bin/ci/pickwatch.py           # 调度查原定机器空不空，说明在 docs/machine-pick.md
 bin/ci/stuck.py               # 服务器定时（排队卡住），说明在 CI.md
 bin/ci/settings.py            # 调度程序机器设定（标签、并发、角色），说明在 CI.md「东京 A1 编译机」
 bin/ci/a1/install.sh          # 东京 A1 编译机安装，说明在 CI.md「东京 A1 编译机」
