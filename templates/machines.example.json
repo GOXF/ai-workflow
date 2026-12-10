@@ -2,7 +2,7 @@
   {"name": "ai-sandbox", "kind": "sandbox", "note": "AI 自己的云端环境，各 AI 自查，不用连"},
   {"name": "github-public", "kind": "github", "note": "公开库免费；私有库填 paid: true（要问用户）"},
   {"name": "a1", "kind": "ci", "mcp": null, "os": "linux", "arch": "aarch64", "connect": "ssh",
-   "host": "<地址>", "user": "ubuntu", "key": "/root/keys/<钥匙文件>", "max_heavy": 3, "path": "/data",
+   "host": "<地址>", "user": "ubuntu", "key": "/root/keys/<钥匙文件>", "max_heavy": 3, "path": "/data", "labels": ["goxf-a1"],
    "note": "甲骨文死规则：只读查、只派任务，不重启不改配置"},
   {"name": "main-server", "kind": "server", "mcp": "服务器/<规则服务域名>/shell-mcp", "os": "linux", "arch": "x86_64", "connect": "local", "max_heavy": 1, "path": "/data"},
   {"name": "dev-1", "kind": "dev", "mcp": "服务器/<机器名>/shell-mcp", "os": "windows", "connect": "ssh", "host": "<地址>", "user": "<用户>",

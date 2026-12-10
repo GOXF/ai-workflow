@@ -12,7 +12,7 @@
 然后把排队超 A1_GRACE 的 goxf-a1 任务临时改派服务器（标了 ARM64、Windows 的不接，只提醒）。"""
 import json, os, shutil, subprocess, sys, threading, time, urllib.request, urllib.error, tarfile, calendar
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import overflow, stuck, settings
+import overflow, stuck, settings, pickwatch
 S = settings.load()   # 机器设定：标签、并发、私密配置路径、架构（见 settings.py，默认 = 主服务器原值）
 
 BASE = "/data/ci"
@@ -30,7 +30,8 @@ POLL = 60
 STATUS = f"{BASE}/status.json"   # 给 ci 用户读的排队状态（不含令牌），仓库流程里的「选编译机」读它
 CONFIG = S["config"]
 ALERTS = S["alerts"]
-OFFLINE_AFTER = 600   # 开发机离线超过这么多秒才改派
+OFFLINE_AFTER = 600   # 原定机器不在机器清单里时的旧判断：离线超过这么多秒才改派
+GRACE = 120   # 谁空谁跑（2026-12-10 用户批 #134）：排队超过这么多秒、原定机器忙或连不上就接走
 def load_config():
     try:
         with open(CONFIG) as f: return json.load(f)
@@ -88,9 +89,10 @@ class DevWatch:
     def offline(self, repo): return repo in self.since and self.since[repo] is None
 
 A1 = "goxf-a1" if PRIMARY and "goxf-a1" in PEERS else None   # 东京 A1 的标签；只有主服务器替它接
-A1_GRACE = 180   # A1 空着时 1 分钟内就会接走；排队超过这么久没人接才算它没在干活
+A1_GRACE = 180   # 旧判断用：A1 空着时 1 分钟内就会接走；排队超过这么久没人接才算它没在干活
 a1watch = DevWatch(msgs=(f"东京 A1 编译机离线超过 {OFFLINE_AFTER // 60} 分钟，goxf-a1 任务临时改派服务器（ARM64、Windows 任务不接）",
                          "东京 A1 编译机恢复在线，停止改派"))
+PW = pickwatch.PickWatch(enabled=PRIMARY)   # 原定机器空不空（谁空谁跑，#134）
 A1_JOBS = []   # [(仓库, 排队秒数)]：本轮看到的 goxf-a1 排队任务
 
 def job_age(job):
@@ -114,14 +116,14 @@ def classify(repo, job, watch):
     labels = job["labels"]
     if PICK in labels: return PICK
     if LABEL in labels: return "light" in labels
-    if A1 and A1 in labels and a1watch.offline(A1):
+    if A1 and A1 in labels and PW.take(A1, a1watch.offline(A1) and job_age(job) > A1_GRACE, job_age(job), GRACE):
         if any(l.lower() in ("windows", "arm64") for l in labels):
             if job["id"] not in a1watch.warned:
                 a1watch.warned.add(job["id"]); alert(f"{repo} 任务 {job['id']} 只能在 ARM64/Windows 跑，A1 离线，接不了，继续等")
             return None
-        return ("a1", tuple(labels)) if job_age(job) > A1_GRACE else None
+        return ("a1", tuple(labels))
     dev = dev_label(repo)
-    if dev and dev in labels and dev_reassign(repo) and watch.offline(repo):
+    if dev and dev in labels and dev_reassign(repo) and PW.take(dev, watch.offline(repo), job_age(job), GRACE):
         if any(l.lower() == "windows" for l in labels):
             if job["id"] not in watch.warned:
                 watch.warned.add(job["id"]); alert(f"{repo} 任务 {job['id']} 只能在 Windows 跑，开发机离线，接不了，继续等")
