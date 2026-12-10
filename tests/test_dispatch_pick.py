@@ -17,7 +17,8 @@ pw = pickwatch.PickWatch(cfg, probe=probe, now=lambda: clock[0])
 
 assert pw.busy("app-dev") is False                    # 空闲：不接
 assert pw.busy("nope") is None and pw.busy("goxf-amd") is None   # 清单没有 / 规则禁止连：说不准
-assert pw.take("app-dev", True, 999, 120) is False     # 清单查得到就不看旧的离线判断
+assert pw.take("app-dev", True, 999, 120) is True      # 机器空闲但编译机离线（旧判断成立）：仍接走（#136）
+assert pw.take("app-dev", False, 999, 120) is False    # 空闲且编译机在：不抢
 state["dev-1"]["BUSY"] = 1
 assert pw.busy("app-dev") is False and calls.count("dev-1") == 1   # 60 秒内用缓存，不重复连
 clock[0] += 61

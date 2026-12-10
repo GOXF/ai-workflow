@@ -58,5 +58,5 @@
 
 1. 已做：`bin/machines-idle.py`（只读查空闲、按比法排序）、`templates/machines.example.json`、测试 `tests/test_machines_idle.py`。
 2. 后续 PR：machines-idle 先走 MCP 查（现在走 SSH），MCP 不通退 SSH。
-3. 已做（#134）：`bin/ci/dispatch.py` 改派用同一套比法（`bin/ci/pickwatch.py`，探测共用 `bin/pick.py`，每台缓存 60 秒）：机器清单里给机器写 `labels`（它编译机的标签），原定机器忙或连不上、任务排队超 2 分钟，服务器就接走（仍只接写了 reassign 的仓库，Windows、ARM64 任务只提醒）；原定机器空闲不抢。清单里没写的机器退回旧判断（离线 10 分钟、A1 排队 3 分钟）。取代「开发机离线 10 分钟才改派」「A1 优先」。
+3. 已做（#134）：`bin/ci/dispatch.py` 改派用同一套比法（`bin/ci/pickwatch.py`，探测共用 `bin/pick.py`，每台缓存 60 秒）：机器清单里给机器写 `labels`（它编译机的标签），原定机器忙或连不上、任务排队超 2 分钟，服务器就接走（仍只接写了 reassign 的仓库，Windows、ARM64 任务只提醒）；原定机器空闲不抢；但旧的离线判断成立（机器空着、编译机程序挂了）仍接走（#136）。清单里没写的机器退回旧判断（离线 10 分钟、A1 排队 3 分钟）。取代「开发机离线 10 分钟才改派」「A1 优先」。
 4. 后续：各项目 CI 的 runs-on 改为调度可改派的写法，由项目自己做；本仓库开计划 PR。
