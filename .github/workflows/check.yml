@@ -35,7 +35,7 @@ jobs:
       - name: 教训命令与沙箱检查离线测试
         run: python3 tests/test_lesson_add.py && python3 tests/test_sandbox_check.py
       - name: 参考资料库离线测试与索引校验
-        run: python3 tests/test_ref.py && python3 bin/ref check
+        run: python3 tests/test_ref.py && python3 tests/test_machines_idle.py && python3 bin/ref check
       - name: 常驻预算与引用检查（含离线测试）
         run: python3 tests/test_rules_check.py && python3 tests/test_lesson_effect.py && python3 tests/test_auditlib.py && python3 tests/test_forksync.py && python3 bin/rules-check.py
       - name: 修改记录检查

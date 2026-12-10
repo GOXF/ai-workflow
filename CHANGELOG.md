@@ -2,6 +2,12 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
+## 2026-12-10 北京 · 谁空谁跑：比法、录入、查空闲命令（依据：用户 2026-12-10 12:33、12:36 北京；待用户批）
+- docs/machine-pick.md：取代原来的固定七级顺序，改为每次按「能不能跑 → 是否空闲 → 风险 → 快和省」比；加「新增机器怎么录入」（私密 /root/ops/machines.json，栏位表）。
+- 新增 bin/machines-idle.py（只读查各机在线、负载、内存、磁盘、在跑任务并排序）、templates/machines.example.json、tests/test_machines_idle.py；.gitignore 加 machines.json。
+- 新机器默认开长效固定钥匙的命令 MCP（Linux 用 aiw-shell-mcp、Windows 用桥），网址录密码库「服务器/<机器名>/shell-mcp」，MCP 为主、SSH 备用；甲骨文没放开前不装（依据：用户 2026-12-10 12:37 北京）。
+- WORKFLOW ③6 补一句查空闲用 machines-idle。不影响老 AI 的做法（③6 已要求先查空闲，这里只给命令）。
+
 ## 2026-12-10 北京 · 谁空谁跑（依据：用户 2026-12-10 12:28、12:30 北京；待用户批）
 - 新增 docs/machine-pick.md：测试、编译、打包、跑脚本不认准一台，派活前查所有能跑的机器（AI 云端环境、A1、主服务器、开发机、生产机、本地电脑、GitHub 自带机器），空闲直接跑、能拆就并行、排队中发现空闲就改派。
 - WORKFLOW ③6 取代原来的「私有库服务器与开发机分工、先派 A1」；GLOBAL-RULES「写代码」第一条改为指向本文。影响老 AI：老 AI 派活也要先查空闲。
