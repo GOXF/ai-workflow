@@ -1,6 +1,7 @@
 服务器编译机（2026-11-30 北京建立）
 
 先看这条（2026-12-01 用户定）
+• 派哪台机器：谁空谁跑，见 docs/machine-pick.md（2026-12-10 用户定，取代下文「私有仓库多机分工」「优先用 A1」里的派活顺序；资源上限、改派实现照旧，调度程序改完前仍按下文跑）。
 • 公开仓库：默认用 GitHub 自带机器（ubuntu-latest、ubuntu-24.04-arm、windows-latest、macos-latest），公开库这些都免费、不计分钟。
   GitHub 自带机器做不了或很吃力的情况：单个任务超过 6 小时；磁盘不够（Linux 机器空余约 14GB）；需要 GPU 或更大内存；依赖缓存超过 10GB 反复下载很慢；需要连服务器内网或读服务器上的东西。
   磁盘不够不用问，先自己腾：在流程开头加一步删掉机器上预装但用不到的东西（Linux 上如 /usr/share/dotnet、/usr/local/lib/android、/opt/ghc、/opt/hostedtoolcache/CodeQL，以及 docker image prune -af），一般能多出 20GB 以上。每个任务都是一台全新的临时机器，删的只是这台，任务结束整台作废，不影响别的任务和仓库，下次任务又是完整的。删前确认本流程确实用不到（例如要 .NET 就别删 dotnet）。Windows、Mac 机器空间本来较大，一般不用删。腾了还不够，再按下面问用户。
