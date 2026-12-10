@@ -9,6 +9,7 @@
 """
 import json, os, sys, time, urllib.request
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ci'))
+import walkcheck   # 规则类改动要有五种身份走查（2026-12-11 加）
 import owner   # 「负责」行检查（2026-12-06 加，依据：用户 2026-12-06 12:23 北京）
 
 
@@ -58,6 +59,15 @@ def check(gh, repo, num, train=None):
     if not owner.is_bot(u.get('login'), u.get('type', '')):
         ok, msg, _ = owner.check(pr.get('body'), time.gmtime(time.time() + 8 * 3600).tm_year)
         if not ok: why.append('「负责」行不合格：' + msg)
+    if not train:
+        files, page = [], 1
+        while True:
+            got = gh('/repos/%s/pulls/%s/files?per_page=100&page=%d' % (repo, num, page))
+            files += [f['filename'] for f in got]
+            if len(got) < 100: break
+            page += 1
+        ok, msg = walkcheck.check(files, pr.get('body'))
+        if not ok: why.append(msg.lstrip('✖ '))
     # 只认标题，或正文里单独一行以「修主线」开头（正文顺带提到这个词不算）
     fixmain = '修主线' in pr['title'] or any(l.strip().startswith('修主线') for l in (pr.get('body') or '').splitlines())
     if train:

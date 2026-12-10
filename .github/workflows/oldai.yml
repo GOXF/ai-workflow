@@ -15,4 +15,4 @@ jobs:
       - name: 老 AI 指向检查
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
-        run: python3 tests/test_oldai_check.py && python3 bin/oldai-check.py origin/${{ github.base_ref }}
+        run: python3 tests/test_oldai_check.py && python3 bin/oldai-check.py origin/${{ github.base_ref }} && python3 tests/test_walkcheck.py && python3 bin/ci/walkcheck.py origin/${{ github.base_ref }}
