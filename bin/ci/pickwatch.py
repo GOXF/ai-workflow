@@ -40,6 +40,8 @@ class PickWatch:
         return not ok
 
     def take(self, label, old_offline, age, grace):
-        """原定机器的任务该不该接走：清单查得到按谁空谁跑（忙或连不上且排队超 grace 秒），查不到退回旧的离线判断。"""
+        """原定机器的任务该不该接走：旧的离线判断成立就接（机器空着但编译机程序挂了，探测看不出，#136）；
+        否则清单查得到按谁空谁跑（忙或连不上且排队超 grace 秒）。"""
+        if old_offline: return True
         v = self.busy(label)
-        return old_offline if v is None else (v and age > grace)
+        return bool(v) and age > grace
