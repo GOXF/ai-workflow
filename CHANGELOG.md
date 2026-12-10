@@ -2,6 +2,10 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
+## 2026-12-10 北京 · 多任务回复标任务名（依据：用户 2026-12-10 17:11、17:22 北京；待用户批）
+- templates/reply.md 通用规则：取代原来的「多件事或多个项目时开头写「项目 · PR/任务」」，改为同时做两个以上任务才在每条回复开头写〔任务名〕、一条一个任务或分段各带标签；命名顺序 PR「仓库#号 短名」> 用户起的名 > 自己起（首次说明、之后不改）。只做一个任务不写。
+- GLOBAL-RULES 一、沟通第一条加一句指向。影响老 AI：老 AI 多任务时也要标任务名（已在 GLOBAL-RULES 加指向句）。
+
 ## 2026-12-10 北京 · 谁空谁跑：比法、录入、查空闲命令（依据：用户 2026-12-10 12:33、12:36 北京；待用户批）
 - docs/machine-pick.md：取代原来的固定七级顺序，改为每次按「能不能跑 → 是否空闲 → 风险 → 快和省」比；加「新增机器怎么录入」（私密 /root/ops/machines.json，栏位表）。
 - 新增 bin/machines-idle.py（只读查各机在线、负载、内存、磁盘、在跑任务并排序）、templates/machines.example.json、tests/test_machines_idle.py；.gitignore 加 machines.json。
