@@ -2,7 +2,7 @@
 遵守通用规则（GLOBAL-RULES.md）。私密信息见服务器 /root/ops/projects/ai-workflow.md。本文件与通用规则冲突时先问用户。
 
 ## 目标与范围
-维护项目的工作方法：规则、接入流程、脚本（bin/）、模板（templates/）、教训归档（lessons/）。服务器 /root/ops 是本仓库的克隆。
+维护项目的工作方法：规则、接入流程、脚本（bin/）、模板（templates/）、教训归档（lessons/）。服务器 /root/ops 是本仓库的克隆（私密主机不限服务器，路径可用 AIW_OPS 改，见 docs/private-home.md）。
 不做：替各项目仓库修 bug。体检查到项目问题，写进服务器 projects/<项目>.md「待办（体检转来）」，由该项目的 AI 处理。
 
 ## 门槛

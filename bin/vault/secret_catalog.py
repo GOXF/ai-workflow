@@ -13,7 +13,7 @@ import hashlib, os, re, sys
 from collections import defaultdict
 import vaultlib as V
 
-DEFAULT_OUT = os.environ.get('SECRET_CATALOG', '/root/ops/vault-catalog.md')
+DEFAULT_OUT = os.environ.get('SECRET_CATALOG', os.path.join(os.environ.get('AIW_OPS', '/root/ops'), 'vault-catalog.md'))
 TYPES = {1: '登录', 2: '安全笔记', 3: '卡片', 4: '身份', 5: 'SSH 密钥'}
 NOTE_KEYS = ('用途', '来源', '日期')
 

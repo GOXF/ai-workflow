@@ -25,7 +25,7 @@ jobs:
       - name: 溢出层离线测试
         run: python3 tests/test_overflow.py
       - name: 开编报时离线测试
-        run: python3 tests/test_eta.py
+        run: python3 tests/test_eta.py && python3 tests/test_ops_path.py
       - name: 负责行与盯 PR 离线测试
         run: python3 tests/test_owner.py
       - name: 密码库命令离线测试

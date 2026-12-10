@@ -8,7 +8,7 @@
 import argparse, json, os, subprocess, sys
 from datetime import datetime, timedelta, timezone
 
-CONFIG = os.environ.get("AIW_MACHINES", "/root/ops/machines.json")
+CONFIG = os.environ.get("AIW_MACHINES", os.path.join(os.environ.get("AIW_OPS", "/root/ops"), "machines.json"))
 BJ = timezone(timedelta(hours=8))
 # 风险从低到高：同分时风险低的先用（用户 2026-12-10 12:33 北京定的比法：能跑→空闲→风险→快和省）
 RISK = {"sandbox": 0, "github": 0, "ci": 1, "server": 2, "dev": 3, "local": 4, "prod": 5}

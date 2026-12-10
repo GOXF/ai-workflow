@@ -18,7 +18,7 @@ import sys
 import threading
 
 PORT = int(os.environ.get("KEYLINK_PORT", "8099"))
-HOST_FILE = "/root/ops/keylink-host"  # 一行：钥匙链接域名（私密，不进仓库）
+HOST_FILE = os.path.join(os.environ.get("AIW_OPS", "/root/ops"), "keylink-host")  # 一行：钥匙链接域名（私密，不进仓库）
 DEFAULT_FILE = "/root/keys/shared-ssh-ed25519"
 
 
