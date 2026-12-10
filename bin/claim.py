@@ -9,7 +9,7 @@
 退出码：0 已占位；1 有人在做（打印是谁）；2 用法错误。
 占位超过 1 小时没续算过期，体检会报，可以接手但要先在 PR 或占位里留言。"""
 import json, os, re, sys, time, urllib.request
-OPS = os.environ.get('OPS', '/root/ops')
+OPS = os.environ.get('OPS') or os.environ.get('AIW_OPS', '/root/ops')
 LOCKS = OPS + '/locks'
 os.makedirs(LOCKS, exist_ok=True)
 a = sys.argv[1:]

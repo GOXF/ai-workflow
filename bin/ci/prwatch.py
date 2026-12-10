@@ -11,7 +11,7 @@ import owner
 WATCH_EVERY = 600
 STALE = 45 * 60
 ACTIVE = 6 * 3600
-ALERTS = os.environ.get("ETA_ALERTS", "/root/ops/ALERTS.md")
+ALERTS = os.environ.get("ETA_ALERTS", os.path.join(os.environ.get("AIW_OPS", "/root/ops"), "ALERTS.md"))
 MARK = "<!-- goxf-watch -->"
 Q = """query($o:String!){repositoryOwner(login:$o){repositories(first:100,orderBy:{field:PUSHED_AT,direction:DESC}){nodes{
 name isArchived pullRequests(states:OPEN,first:50){nodes{number isDraft body url createdAt lastEditedAt

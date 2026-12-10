@@ -177,7 +177,7 @@ def check(items=None, readme=None):
     return probs
 
 
-OPS = '/root/ops'
+OPS = os.environ.get('AIW_OPS', '/root/ops')
 
 
 def ops_guard(cwd=None, root=None, ops=OPS):

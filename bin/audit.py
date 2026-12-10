@@ -6,7 +6,7 @@
 """
 import time, json, os, re, subprocess, sys, hashlib, datetime, urllib.request, urllib.error, glob
 
-OPS = '/root/ops'
+OPS = os.environ.get('AIW_OPS', '/root/ops')
 BRIEF = '--brief' in sys.argv
 PRS = '--prs' in sys.argv
 DEADLINE = time.time() + int(os.environ.get('AUDIT_DEADLINE', '80'))

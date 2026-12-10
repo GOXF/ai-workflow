@@ -16,7 +16,7 @@ DEFAULTS = {
     "role": "primary",
     "peer_labels": "goxf-server,goxf-a1",  # 各编译机的标签：别台的任务排队不算「调度看不见」
     "arch": "auto",                      # x64 / arm64；auto 按本机
-    "alerts": "/root/ops/ALERTS.md",     # 提醒写哪
+    "alerts": os.path.join(os.environ.get("AIW_OPS", "/root/ops"), "ALERTS.md"),     # 提醒写哪
     "runner_env": {},                    # 追加进编译机 .env 的变量（东京放工具链路径），只能写在设定文件里
 }
 

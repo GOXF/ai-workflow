@@ -5,7 +5,7 @@
 内容没变就不写。服务器 cron 每 5 分钟跑一次；改完 local.md 也可手动跑。2026-12-09 建（用户 15:42 北京「可以」）。
 """
 import os, sys
-SRC = "/root/ops/local.md"
+SRC = os.path.join(os.environ.get("AIW_OPS", "/root/ops"), "local.md")
 DST = os.environ.get("AIW_INIT_OUT", "/var/www/aiw-init/init.txt")
 START, END = "这是我（GOXF）", "5. 汇报完等我说需求。"
 

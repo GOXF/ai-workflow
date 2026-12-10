@@ -9,6 +9,7 @@
 同一文件同一节的多次升格合成一条报（日期取最早那次，2026-12-07 加）。
 「同类」是粗筛：同一文件名 + 同一节名（「」里的字，或节号/节名整段，不只取第一个词）。体检只报，结论由人看原文定。
 用法：python3 bin/lesson_effect.py [archive.md] [后来的教训文件…]（默认服务器 /root/ops 的 archive、LESSONS-done、LESSONS）"""
+import os
 import datetime, re, sys
 
 WINDOW = 14
@@ -133,7 +134,7 @@ def report(res):
 
 
 def main(argv):
-    ops = '/root/ops'
+    ops = os.environ.get('AIW_OPS', '/root/ops')
     arch = argv[0] if argv else ops + '/lessons/archive.md'
     rest = argv[1:] or [ops + '/LESSONS-done.md', ops + '/LESSONS.md']
     lessons = []

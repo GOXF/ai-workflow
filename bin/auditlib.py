@@ -6,7 +6,8 @@ import os, re
 _PATH = re.compile(r'(?<![\w/.\-])((?:/root/[\w.\-/]+|projects/[\w.\-/]+)\.md)')
 
 
-def note_paths(cell, ops='/root/ops'):
+def note_paths(cell, ops=None):
+    ops = ops or os.environ.get('AIW_OPS', '/root/ops')
     """projects.md 最后一列「私密说明」→ 要在服务器上存在的文件绝对路径列表。
     按这一列写的位置找，不用项目显示名拼（显示名可能带「（青史）」之类）；
     写的是「仓库 AGENTS.md」这类非服务器位置时返回 []，不报缺失（2026-12-07 加）。"""
@@ -19,7 +20,8 @@ def note_paths(cell, ops='/root/ops'):
     return out
 
 
-def check_notes(rows, ops='/root/ops', exists=os.path.exists):
+def check_notes(rows, ops=None, exists=os.path.exists):
+    ops = ops or os.environ.get('AIW_OPS', '/root/ops')
     """[(级别, 消息)]：级别 warn/ok。rows 是 projects.md 拆好的列。"""
     res = []
     for c in rows:
