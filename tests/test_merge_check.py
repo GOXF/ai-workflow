@@ -3,8 +3,10 @@ import importlib.util, os, re
 spec = importlib.util.spec_from_file_location('mc', os.path.join(os.path.dirname(__file__), '..', 'bin', 'merge-check.py'))
 mc = importlib.util.module_from_spec(spec); spec.loader.exec_module(mc)
 
+files = {}
 def fake(prs, runs, contains, main_after, commit_prs, mb='M0', train_sha='T1'):
     def gh(p):
+        if '/files?' in p: return files.get(re.search(r'pulls/(\d+)', p).group(1), [])
         if m := re.match(r'/repos/r/pulls/(\d+)$', p): return prs[m.group(1)]
         if m := re.search(r'head_sha=(\w+)', p): return {'workflow_runs': runs.get(m.group(1), [])}
         if 'runs?branch=' in p: return {'workflow_runs': runs.get('main', [])}
@@ -89,3 +91,10 @@ c, code = run_merge([]); assert code == 0 and [b for m, p, b in c if m == 'PUT']
 c, code = run_merge(['--method', 'merge']); assert code == 0 and [b for m, p, b in c if m == 'PUT'][0]['merge_method'] == 'merge'
 c, code = run_merge(['--method', 'rebase']); assert code == 2 and not [1 for m, p, b in c if m == 'PUT']
 print('merge --method 测试：通过')
+
+# 规则类改动没写走查就拦（2026-12-11）
+files['1'] = [{'filename': 'AGENTS.md'}]
+why, _ = mc.check(fake(prs, {'H1': G, 'main': G}, [], [], {}), 'r', '1')
+assert any('走查' in x for x in why), why
+files['1'] = []
+print('test_merge_check 走查 通过')
