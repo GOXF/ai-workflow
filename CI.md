@@ -18,6 +18,7 @@
 怎么用（仓库的流程文件里）
 • Linux 能做的（脚本检查、类型检查、lint、测试、前端构建、用 cargo-xwin 交叉编译 Windows exe）：runs-on: [self-hosted, goxf-server]
 • 很轻的任务（脚本语法检查这类几秒钟、几乎不占内存的）再加 light：runs-on: [self-hosted, goxf-server, light]，可以和别的任务并行。
+• 没代码的仓库（纯文档、只同步上游的 fork、刚建的新仓库）不用写完整 CI，复制 templates/ci-min/min-check.yml 即可，见 docs/ci-min.md（2026-12-11 加，依据：用户 2026-12-11 11:28 北京「要」）。有代码的项目仍要完整 CI。
 • 并行规则：同时最多 3 个任务；没标 light 的算吃内存的任务，一次只跑 1 个。
 • 必须 Windows 的（exe 编译）：runs-on: windows-latest（占 GitHub 额度，私有仓库每月免费额度有限）
 • 本地电脑默认不编译（用户 2026-11-30 定：本地空间不够；只有很耗资源或要加速时才在本地编译）。

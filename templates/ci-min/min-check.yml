@@ -1,0 +1,43 @@
+# 最小 CI：给纯文档、只同步上游的 fork、试验仓库用（几秒跑完）。
+# 用法：整份复制到项目 .github/workflows/min-check.yml，不用改。见 ai-workflow docs/ci-min.md。
+# 有代码的项目要写自己的完整 CI（编译、测试），不要只用这个。
+name: check
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  check:
+    # 私有库走自托管轻任务（不占 GitHub 额度），公开库用 GitHub 自带机器
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","goxf-a1","light"]') || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: 大文件、密钥、格式检查
+        run: |
+          python3 - <<'PY'
+          # MIN-CHECK-BEGIN
+          import json, os, re, sys
+          LIMIT = 5 * 1024 * 1024
+          KEY = re.compile(rb'-----BEGIN [A-Z ]*PRIVATE KEY-----|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9]{32,}')
+          bad = []
+          for root, dirs, files in os.walk('.'):
+              dirs[:] = [d for d in dirs if d not in ('.git', 'node_modules')]
+              for f in files:
+                  p = os.path.join(root, f)[2:]
+                  if os.path.islink(p): continue
+                  size = os.path.getsize(p)
+                  if size > LIMIT:
+                      bad.append('%s 有 %.1f MB，超过 5 MB：大文件放 Release 或对象存储' % (p, size / 1048576)); continue
+                  data = open(p, 'rb').read()
+                  if KEY.search(data): bad.append('%s 里像有私钥或令牌（不打印原文）：挪进密码库' % p)
+                  if p.endswith('.json'):
+                      try: json.loads(data.decode('utf-8-sig'))
+                      except Exception as e: bad.append('%s 不是合法 JSON：%s' % (p, type(e).__name__))
+          for b in bad: print('✖', b)
+          print('✔ 最小检查通过' if not bad else '共 %d 处问题' % len(bad))
+          sys.exit(1 if bad else 0)
+          # MIN-CHECK-END
+          PY
