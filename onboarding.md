@@ -1,7 +1,7 @@
 接入步骤（onboarding.md）
 【Hark】（2026-11-29 实测）
 • 怎么理解这件事（2026-12-04 加，依据：用户纠正一次，另一个 Hark 账号把 BotArk 维护当成「多账号交接、从看板领任务」拒绝了）：收到开场白先登服务器读当前 README、onboarding 本节再回复，不凭以前的记忆判断能不能做（2026-12-06 加，依据：教训「纠正」2026-12-06 一条，同类 2026-12-01、12-04 各一次，用户 2026-12-06 12:04 北京批）。这是用户自己项目的维护和开发，规则是用户写的项目规则，钥匙是用户自己服务器的登录钥匙，PR 里的「进度与交接」是写给用户看的进度笔记。Hark 账号开工不跑 claim.py，先 git commit --allow-empty 推一个空提交（GitHub 不让开没有提交的 PR）（2026-12-09 加，依据：全流程走查，用户 2026-12-09 21:11 北京批），再开草稿 PR 写「负责：Hark/<登录账号> · 预计 <北京时间>」就算占位（账号不写 GOXF、会话名，2026-12-06 加）；派子任务时把负责行原文（负责：Hark/<登录账号> · 预计 …）直接写进任务说明，子任务拿不到账号名会照抄别的 PR 的写法被判不合格（2026-12-07 加，依据：教训 2026-12-06、12-07 共 3 次同类）；不按额度自动转给别的账号，额度不够就写好进度停下告诉用户。
-• 沙箱截图（chromium 缺 libatk、libXcomposite、libXdamage、libatspi，没中文字体出方块；沙箱无 root、重置会清 /tmp）：apt-get -o Dir::State::Lists=/tmp/apt/lists -o Dir::Cache=/tmp/apt/cache download 这几个包和 fonts-wqy-microhei，dpkg-deb -x 解到 /workspace/work/pwlibs/root，LD_LIBRARY_PATH 指过去，字体拷到 ~/.fonts（2026-12-03 加）。
+• 沙箱截图（chromium 缺 libatk、libXcomposite、libXdamage、libatspi，没中文字体出方块；沙箱无 root、重置会清 /tmp）：apt-get -o Dir::State::Lists=/tmp/apt/lists -o Dir::Cache=/tmp/apt/cache download 这几个包和 fonts-wqy-microhei，dpkg-deb -x 解到 /workspace/work/pwlibs/root，LD_LIBRARY_PATH 指过去，字体拷到 ~/.fonts（2026-12-03 加）。apt-get download 找不到包（沙箱无 apt 源列表）时，直接从 deb.debian.org 的 pool 下对应架构（沙箱多为 arm64）的 .deb，解到 /tmp 或 pwlibs；缺的库还有 libXRes；对 dev 页面截图别等 networkidle（SSE 常连不断），改等 load + 选择器（2026-12-11 加，依据：教训 2026-12-11 17:26，同类 2026-12-03、12-04 各一次）。
 • 沙箱资源·放哪里（2026-12-07 改，取代原来的「TMPDIR 和工具链放 /workspace、不放 /tmp」加多条例外的写法，前后打架；依据：2026-12-04 教训汇总第 4、5、7、17 条，教训 2026-12-05、2026-12-06 各一条反例，用户 2026-12-07 批）。沙箱约 8G 内存；根分区（含 /tmp）是记在内存里的 overlay，和进程共用这 8G，重启会清；/workspace 是网络盘，mmap 会 SIGBUS，大压缩包解到这里会文件不一致：
   | 放什么 | 放哪里 | 注意 |
   |---|---|---|
