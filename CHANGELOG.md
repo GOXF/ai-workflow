@@ -2,6 +2,11 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
+## 2026-12-11 北京 · 没代码的仓库用最小 CI（依据：用户 2026-12-11 11:28 北京「要」）
+- 新增 templates/ci-min/min-check.yml（大文件、密钥、JSON 三项检查，几秒跑完；私有库走 A1 轻任务，公开库用 GitHub 机器）、docs/ci-min.md、tests/test_ci_min.py。
+- CI.md 加一句指向；本仓库 check 跑模板测试。
+- 不影响老AI：只加模板与指向，不改已有步骤；有代码的项目照旧要完整 CI。
+
 ## 2026-12-11 北京 · 规则类改动合并前五种身份走查（依据：用户 2026-12-11 01:39、01:55 北京「项目规则也要」）
 - 新增 docs/rule-walkthrough.md、bin/ci/walkcheck.py、tests/test_walkcheck.py：改规则类文件（本仓库和项目仓库的 AGENTS、技能等）时，PR 正文要有「## 走查」，五种身份（有服务器 MCP、能 SSH 直连、SSH 被代理堵、只有浏览器、只能聊天）各一行；只改错别字的写「不涉及走查：原因」。
 - merge-check 调用 walkcheck（GOXF 所有仓库合并前都拦，项目仓库不用加文件）；oldai 工作流也跑。WORKFLOW ④2 加一句。
