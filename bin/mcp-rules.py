@@ -55,6 +55,13 @@ def skill_files(name):
     return {'SKILL.md': head + note + body}
 
 
+# 接上 MCP 时，不少平台会把 instructions 和工具描述自动放进 AI 上下文，相当于开会话的提醒（近似钩子）。
+START_HINT = ('GOXF/ai-workflow 工作流规则，只读，永远是仓库最新版。'
+              '每个新对话开工第一件事：调 fingerprint，和你存的规则副本指纹比；'
+              '没有副本或指纹不同，就调 get_rule 取 global-rules 全文，整份覆盖副本并记下新指纹；'
+              '同一对话里开 PR 前、合并前各再比一次。选型或借鉴新东西前先调 ref_search。')
+
+
 def build():
     from fastmcp import FastMCP, Skill
     from fastmcp.skills.provider import SkillCatalogProvider
@@ -70,7 +77,7 @@ def build():
         auth = StaticTokenVerifier(tokens={token: {'client_id': 'aiw', 'sub': 'aiw', 'scopes': []}})
 
     mcp = FastMCP('ai-workflow 规则', auth=auth, providers=[RuleSkills([])],
-                  instructions='GOXF/ai-workflow 工作流规则，只读，永远是仓库最新版。开工先读 global-rules。')
+                  instructions=START_HINT)
 
     @mcp.tool
     def list_rules() -> list[dict]:
@@ -80,7 +87,7 @@ def build():
 
     @mcp.tool
     def get_rule(name: str) -> dict:
-        """按名字取规则全文（如 global-rules），附指纹。"""
+        """按名字取规则全文（如 global-rules），附指纹。没有副本或 fingerprint 显示过期时调，取回后整份覆盖副本。"""
         if name not in available():
             raise ValueError('没有这条规则：%s；可选 %s' % (name, ', '.join(sorted(available()))))
         data = _read(RULES[name][0])
@@ -88,7 +95,7 @@ def build():
 
     @mcp.tool
     def fingerprint() -> dict:
-        """各规则当前指纹，用来核对本地副本是否过期。"""
+        """各规则当前指纹，用来核对本地副本是否过期。每个新对话开工先调这个；与副本不同就 get_rule 重取。"""
         return {n: fp(_read(rel)) for n, (rel, _) in sorted(available().items())}
 
     @mcp.tool
