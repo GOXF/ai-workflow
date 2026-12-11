@@ -12,6 +12,9 @@
 - WORKFLOW ③1a：存储、备份、同步、迁移类方案出方案前先盘点现有做法；⑤2 指向 ops-pull.py。
 - CI.md 编译机查进程示例改 pgrep -l Runner（和 #142 对齐，原示例仍带 -a）。
 - 不影响老AI：只改服务器定时脚本和按需文件，不改接入步骤。合并后要在服务器把 cron 那一行换成 python3 /root/ops/bin/ops-pull.py（先备份 crontab，经用户同意）。
+## 2026-12-11 北京 · 短开场白记下不能用来初始化的平台（依据：用户 2026-12-11 14:03 北京「这是muse的」、14:17「他还是这样回」）
+- templates/OPENING-SHORT.md 说明行加一句：Muse 网址技能、/init、贴完整版都拒，先在别的 AI 初始化再发具体任务给它。不影响老AI：只改给用户看的说明行，不改发给 AI 的内容。
+
 ## 2026-12-11 北京 · 规则服务接上即提醒开工取规则（依据：用户 2026-12-11 12:22 北京「要」）
 - bin/mcp-rules.py：instructions 写明开工先调 fingerprint、过期或没副本就 get_rule 整份覆盖、开 PR 前与合并前再比、选型先 ref_search；fingerprint、get_rule 工具描述同步。不少平台接上 MCP 会自动读这些，相当于开会话提醒。
 - 新增 tests/test_mcp_hint.py 进 check。
