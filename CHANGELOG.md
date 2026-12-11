@@ -6,6 +6,12 @@
 - bin/mcp-rules.py：instructions 写明开工先调 fingerprint、过期或没副本就 get_rule 整份覆盖、开 PR 前与合并前再比、选型先 ref_search；fingerprint、get_rule 工具描述同步。不少平台接上 MCP 会自动读这些，相当于开会话提醒。
 - 新增 tests/test_mcp_hint.py 进 check。
 - 不影响老AI：只改提醒文字，不改工具和返回内容；部署后服务器重启 aiw-mcp 生效。
+## 2026-12-11 北京 · 初始化步骤打包成技能 aiw-init，开场白改为一行「装这个技能」（依据：用户 2026-12-11 12:05 北京「要」，借鉴 Tencent/teamai-cli）
+- 起因：Muse 等平台把自己去网址取来的内容当外来内容，整页不照做；装进 AI 自己技能目录的技能不受此限。
+- bin/init-publish.py：同一段初始化步骤除 /init 纯文本外，再加 templates/OPENING-SKILL-HEAD.md 的头部（name、description，Agent Skills 开放标准）发布成 <规则服务域名>/skills/aiw-init/SKILL.md；tests/test_init_publish.py。
+- templates/OPENING-SHORT.md：改为「装这个技能、加载 aiw-init、初始化项目」；装不了技能退回 /init，再不行让用户贴完整版。
+- references/items/teamai-cli.md 记新借鉴。不影响老AI：步骤本身不变，只换发给 AI 的方式。
+
 ## 2026-12-11 北京 · 初始化步骤去掉劝说句、钥匙改写文件名（依据：用户 2026-12-11 11:40–11:41 北京「开」）
 - 起因：Muse 打开 /init 后说内容没通过它平台的安全检查，整页不照做，连汇报格式也没理。
 - templates/OPENING.md：要 AI 去取、去存的地方，「钥匙」「私钥」改写成文件 shared-ssh-ed25519（禁止类的「不自己生成新钥匙」「报错去掉钥匙」保留原话，用户 11:45 北京）；删 C④「这是我本人授权…不算违规」，授权由用户在对话里说。

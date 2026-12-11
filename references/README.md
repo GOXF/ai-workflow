@@ -47,7 +47,7 @@ front matter（键用英文，方便脚本）：
 | [ponytail](items/ponytail.md) | [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | 项目 | 借鉴 | 技能、编码、精简 | 2026-12-01 |
 | [spec-superflow](items/spec-superflow.md) | [MageByte-Zero/spec-superflow](https://github.com/MageByte-Zero/spec-superflow) | 项目 | 借鉴 | 工作流、流程、验证 | 2026-11-30 |
 | [stitch-skills](items/stitch-skills.md) | [google-labs-code/stitch-skills](https://github.com/google-labs-code/stitch-skills) | 项目 | 借鉴 | 技能、设计、界面 | 2026-12-01 |
-| [teamai-cli](items/teamai-cli.md) | [Tencent/teamai-cli](https://github.com/Tencent/teamai-cli) | 项目 | 借鉴 | 工作流、规则管理、技能、经验 | 2026-12-01 |
+| [teamai-cli](items/teamai-cli.md) | [Tencent/teamai-cli](https://github.com/Tencent/teamai-cli) | 项目 | 借鉴 | 工作流、规则管理、技能、经验 | 2026-12-11 |
 | [trace-skills-mcp](items/trace-skills-mcp.md) | [公众号「夏愿678」2026-12-04 文章《别瞎猜Bug在哪了！Trace+Skills+MCP全流程实战》](https://mp.weixin.qq.com/s/HY2uVLOj8Bf2TDynVTrtcw) | 文章 | 借鉴 | 测试、排障、playwright、证据包 | 2026-12-05 |
 | [botark](items/botark.md) | [qybaihe/botark](https://github.com/qybaihe/botark) | 项目 | 参考 | 项目相关、上游 | 2026-12-01 |
 | [codex-host](items/codex-host.md) | [CodexHost（多编程 Agent 工作台：群聊、交接、委派）](https://github.com/BytePioneer-AI/codex-host) | 项目 | 参考 | github、上下文、工作流、项目相关 | 2026-12-06 |
