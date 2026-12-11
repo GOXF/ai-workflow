@@ -3,7 +3,7 @@ title: Tencent/teamai-cli
 url: https://github.com/Tencent/teamai-cli
 type: 项目
 license: MIT
-seen: 2026-12-01
+seen: 2026-12-11
 tags: [工作流, 规则管理, 技能, 经验]
 status: 借鉴
 snapshot: https://web.archive.org/web/20261010090522/https://github.com/Tencent/teamai-cli
@@ -22,6 +22,7 @@ snapshot: https://web.archive.org/web/20261010090522/https://github.com/Tencent/
 - 接任务前先判断相关性再检索 → 分层读
 - 提交前统一扫密钥 → 隐私检查 CI（bin/privacy-check.py）
 - 从合并请求评审里提炼经验 → 体检建议
+- 一行装技能再初始化（2026-12-11，用户 12:05 北京「要」）：初始化步骤打包成技能 aiw-init，开场白改为「装这个技能」。起因：Muse 等平台把自己去网址取来的内容当外来内容不照做，装进 AI 自己技能目录的技能不受此限 → templates/OPENING-SHORT.md、OPENING-SKILL-HEAD.md、bin/init-publish.py
 
 ## 没借鉴
 - 不整体装：只管规则和技能，不管钥匙、服务器、本地机器、交接
