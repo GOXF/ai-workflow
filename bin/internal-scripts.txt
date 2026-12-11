@@ -4,6 +4,7 @@
 bin/changelog-check.py        # 只在 CI「修改记录检查」里跑
 bin/privacy-check.py          # 只在 CI「隐私检查」里跑
 bin/reflib.py                 # bin/ref 的库，AI 用 ref 命令
+bin/ops-pull.py              # 服务器 cron 每 30 分钟拉 /root/ops，说明在 WORKFLOW ⑤2
 bin/ci/dispatch.py            # 服务器服务（调度），说明在 CI.md
 bin/ci/eta.py                 # 服务器服务 goxf-eta，说明在 CI.md「开编即报时」
 bin/ci/owner.py              # 「负责」行检查库，CI 工作流 owner、merge-check、prwatch 调用，说明在 CI.md「负责行」
