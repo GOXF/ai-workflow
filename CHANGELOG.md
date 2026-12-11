@@ -7,6 +7,11 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
+## 2026-12-11 北京 · 教训第二批：服务器直接改仓库文件会报警、方案前先盘点现状、CI.md 查进程示例对齐（依据：教训 2026-12-11 12:30、12:31；12-07 同类一次）
+- 新增 bin/ops-pull.py（服务器 cron 取代裸 git pull）：已跟踪文件被直接改、或拉取被本地改动挡住时，往 ALERTS.md 写一行（同批文件只写一次），只提醒不动文件；tests/test_ops_pull.py 进 check。
+- WORKFLOW ③1a：存储、备份、同步、迁移类方案出方案前先盘点现有做法；⑤2 指向 ops-pull.py。
+- CI.md 编译机查进程示例改 pgrep -l Runner（和 #142 对齐，原示例仍带 -a）。
+- 不影响老AI：只改服务器定时脚本和按需文件，不改接入步骤。合并后要在服务器把 cron 那一行换成 python3 /root/ops/bin/ops-pull.py（先备份 crontab，经用户同意）。
 ## 2026-12-11 北京 · 规则服务接上即提醒开工取规则（依据：用户 2026-12-11 12:22 北京「要」）
 - bin/mcp-rules.py：instructions 写明开工先调 fingerprint、过期或没副本就 get_rule 整份覆盖、开 PR 前与合并前再比、选型先 ref_search；fingerprint、get_rule 工具描述同步。不少平台接上 MCP 会自动读这些，相当于开会话提醒。
 - 新增 tests/test_mcp_hint.py 进 check。

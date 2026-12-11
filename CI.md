@@ -58,7 +58,7 @@
 
 运维
 • 状态：systemctl status goxf-ci；日志：journalctl -u goxf-ci -n 50
-• 查编译机进程别用完整 ps aux（会带出 Runner 的一次性注册凭据）：用 pgrep -a -f Runner | cut -c1-120（GLOBAL-RULES「安全」同此；各项目讲「CI 排队怎么查」的地方直接指向这里）
+• 查编译机进程别用完整 ps aux（会带出 Runner 的一次性注册凭据）：用 pgrep -l Runner（只出 PID 和进程名，不带 -a，也不带 -f：老版本 -lf 会带出完整命令行；2026-12-11 改，取代 pgrep -a ... | cut，截断不保险）（GLOBAL-RULES「安全」同此；各项目讲「CI 排队怎么查」的地方直接指向这里）
 • 停用：systemctl disable --now goxf-ci（不影响其他服务）
 • 彻底删除：停用后 umount /data/ci，删 /etc/fstab 里 /data/ci.img 那行（安装前的备份 /etc/fstab.bak-20261130），删 /data/ci.img 和 /etc/systemd/system/goxf-ci.service，userdel ci
 • 令牌：读 /root/keys/github-pat.txt（需要 Administration、Actions 权限）；令牌换新后无需改这里。
