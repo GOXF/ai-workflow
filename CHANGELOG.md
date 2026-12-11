@@ -4,6 +4,11 @@
 - onboarding【Hark】沙箱截图条补：无 apt 源列表时从 deb.debian.org pool 直接下 .deb、缺 libXRes、截图别等 networkidle。
 - 不改：同仓库并行 PR 冲突后 CI 不触发（第 1 次）、调度查 runners 403（第 1 次），只记录。
 - 不影响老AI：只补一条按需文档的装法说明，不加步骤。
+## 2026-12-11 北京 · 教训第二批：merge-check 不把取消的运行当红、沙箱 urllib 绕代理（依据：教训 2026-12-09、12-11 同类各一次；2026-12-05、12-11 同类各一次）
+- bin/merge-check.py：查目标分支状态时跳过 cancelled 的运行，往前找上一次真正跑完的（连续合并被 concurrency 取消曾误报「main 是红的」）。
+- onboarding 【Hark】加一条：沙箱 python 打本机地址用 ProxyHandler({})，多窗口证据用独立 browser.launch()。
+- 不升格：前端单测假响应没带信封（只 1 次，属项目）。
+- 不影响老AI：只改合并检查脚本和 Hark 沙箱按需说明，不加步骤。
 
 ## 2026-12-11 北京 · 开场白先报平台，Muse 走服务器命令 MCP（依据：用户 2026-12-11 14:50、14:52 北京）
 - 新增 docs/platforms.md：各平台专属连法，Muse 由用户在设置里加服务器命令 MCP（网址只写密码库条目名）。

@@ -40,7 +40,7 @@ def check_train(gh, repo, pr, train):
     if not contains(gh, repo, tsha, pr['head']['sha']): why.append('本 PR 的头提交不在打包 %s 里（打包后又推了新提交？重打包）' % train)
     cmp = gh('/repos/%s/compare/%s...%s' % (repo, base, tsha))
     mb = cmp['merge_base_commit']['sha']   # 打包开跑时的主线
-    done = [r for r in latest_runs(gh, repo, 'head_sha=' + mb) if r['status'] == 'completed']
+    done = [r for r in latest_runs(gh, repo, 'head_sha=' + mb) if r['status'] == 'completed' and r['conclusion'] != 'cancelled']   # 被 concurrency 取消的不算红，往前找上一次真正跑完的
     if any(r['conclusion'] != 'success' for r in done): why.append('打包开跑时的主线 %s 是红的：先单独合修主线的 PR，再重打包' % mb[:7])
     for c in gh('/repos/%s/compare/%s...%s' % (repo, mb, base))['commits']:   # 之后主线进的提交
         prs = gh('/repos/%s/commits/%s/pulls' % (repo, c['sha']))
@@ -77,7 +77,7 @@ def check(gh, repo, num, train=None):
     runs = latest_runs(gh, repo, 'head_sha=' + pr['head']['sha'])   # 令牌没有 Checks 权限，用 Actions 运行记录
     why += red(runs, '这个提交')
     base = pr['base']['ref']
-    done = [r for r in gh('/repos/%s/actions/runs?branch=%s&per_page=5' % (repo, base))['workflow_runs'] if r['status'] == 'completed']
+    done = [r for r in gh('/repos/%s/actions/runs?branch=%s&per_page=5' % (repo, base))['workflow_runs'] if r['status'] == 'completed' and r['conclusion'] != 'cancelled']   # 被 concurrency 取消的不算红，往前找上一次真正跑完的
     mainred = bool(done) and done[0]['conclusion'] != 'success'
     if mainred:
         if fixmain and runs and not why:
