@@ -2,6 +2,10 @@
 
 更早的记录含机器和地址等私密信息，保存在服务器 CHANGELOG-private.md。
 
+## 2026-12-11 北京 · 规则服务接上即提醒开工取规则（依据：用户 2026-12-11 12:22 北京「要」）
+- bin/mcp-rules.py：instructions 写明开工先调 fingerprint、过期或没副本就 get_rule 整份覆盖、开 PR 前与合并前再比、选型先 ref_search；fingerprint、get_rule 工具描述同步。不少平台接上 MCP 会自动读这些，相当于开会话提醒。
+- 新增 tests/test_mcp_hint.py 进 check。
+- 不影响老AI：只改提醒文字，不改工具和返回内容；部署后服务器重启 aiw-mcp 生效。
 ## 2026-12-11 北京 · 没代码的仓库用最小 CI（依据：用户 2026-12-11 11:28 北京「要」）
 - 新增 templates/ci-min/min-check.yml（大文件、密钥、JSON 三项检查，几秒跑完；私有库走 A1 轻任务，公开库用 GitHub 机器）、docs/ci-min.md、tests/test_ci_min.py。
 - CI.md 加一句指向；本仓库 check 跑模板测试。

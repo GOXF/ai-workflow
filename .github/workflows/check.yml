@@ -28,6 +28,8 @@ jobs:
         run: python3 tests/test_eta.py && python3 tests/test_ops_path.py
       - name: 最小 CI 模板离线测试
         run: python3 tests/test_ci_min.py
+      - name: 规则服务开工提醒离线测试
+        run: python3 tests/test_mcp_hint.py
       - name: 负责行与盯 PR 离线测试
         run: python3 tests/test_owner.py
       - name: 密码库命令离线测试
