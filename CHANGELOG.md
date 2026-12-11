@@ -1,5 +1,10 @@
 # 修改记录（公开部分）
 
+## 2026-12-11 北京 · 教训：沙箱截图装法补充（依据：教训 2026-12-11 17:26，同类 2026-12-03、12-04）
+- onboarding【Hark】沙箱截图条补：无 apt 源列表时从 deb.debian.org pool 直接下 .deb、缺 libXRes、截图别等 networkidle。
+- 不改：同仓库并行 PR 冲突后 CI 不触发（第 1 次）、调度查 runners 403（第 1 次），只记录。
+- 不影响老AI：只补一条按需文档的装法说明，不加步骤。
+
 ## 2026-12-11 北京 · 开场白先报平台，Muse 走服务器命令 MCP（依据：用户 2026-12-11 14:50、14:52 北京）
 - 新增 docs/platforms.md：各平台专属连法，Muse 由用户在设置里加服务器命令 MCP（网址只写密码库条目名）。
 - templates/OPENING-SHORT.md：正文加第 2 行「先报平台；Muse 走 MCP 读 /var/www/aiw-init/init.txt」；说明行把「Muse 不能用来初始化」（#147）改为指向 docs/platforms.md。
