@@ -9,7 +9,7 @@
   | 大压缩包解出的工具链（如 Go） | /tmp | 重启会丢，用前 go version 查，缺了重装 |
   | 链接器要 mmap 的构建产物和缓存（cargo target、zig 缓存、GOCACHE） | /tmp | 用完就清（go clean -cache、删 target 或缓存目录） |
   新 worktree 的 node_modules 离线硬链（cp -al）自别的克隆前，先确认来源克隆 git status 干净、lock 与 origin/main 一致，否则依赖和锁文件不符，analyze:check 之类以 CI 为准（2026-12-07 加，依据：教训 2026-12-01、12-03、12-04 同类 + 12-07 一条）。
-  重活（vue-tsc、vite dev+Chromium、vitest、go test、cargo build 等，含并发的子任务）一次只跑一个；开跑前跑 python3 bin/hark/sandbox-check（打印可用内存、/tmp 占用、在跑的重活进程名，超阈值退出码 1，阈值见 --help），不过就先等或清 /tmp。前端只跑打包命令（如 vite build），类型检查交 CI；单个包编译就超 8G 的（大型 Go 包）不在沙箱跑，交 CI 或服务器编译机。
+  重活（vue-tsc、vite dev+Chromium、vitest、go test、cargo build 等，含并发的子任务）一次只跑一个；开跑前跑 python3 bin/hark/sandbox-check（打印可用内存、/tmp 占用、在跑的重活进程名，超阈值退出码 1，阈值见 --help），不过就先等或清 /tmp。前端只跑打包命令（如 vite build），类型检查交 CI；单个包编译就超 8G 的（大型 Go 包）不在沙箱跑，交 CI 或服务器编译机。接手别人留下的沙箱任务，先跑 sandbox-check，并看有没有残留的后台门槛脚本（pgrep -l node，查 /proc/<pid>/cwd 认是哪个克隆），有就先停再跑；自己用 setsid/nohup 起后台重活，交接里写明 PID 和状态文件路径；沙箱实际可能只有约 7G、2 核（2026-12-12 加，依据：教训 2026-12-04、12-06 同类各一条 + 2026-12-12 两条，上一工人后台门槛残留致 OOM 137）。
 • 通用规则：存成自定义技能 global-rules（原文照存）；记忆里记一笔「已按通用规则设置，指纹 <12 位>」。规则变了用 skill edit 或整份重建同名 global-rules，不新建第二个。
 • 技能：从来源克隆，导入成自定义技能，头部注明来源、提交、许可；主文件约 10KB 以内原文存进技能，更大的只存来源、提交、许可、路径和用法，原文放 /workspace/skills-src/<名>/。
 • GitHub 401：仓库里所有 git、gh 命令（含 git show --stat 自查）都在带 github-pat 凭据的命令里跑（沙箱的 GH_TOKEN 本来就是占位串，漏带必 401，2026-12-04 加，依据：教训 2026-12-03 两条；不带凭据的 shell 还看到过提交前的旧 HEAD，2026-12-05 改，依据：教训 2026-12-05 一条，用户 2026-12-05 22:07 北京批）；带了还 401，再 SSH 在服务器用 secret 重取（还 401 再读运行副本 /root/keys/github-pat.txt），不向用户要令牌。已有 github-pat 连接器的，用 update_secret 覆盖原来那个 id（令牌值会经过一次上下文，和服务器登录钥匙一样是已知代价），不 capture 新的、不新建连接器（同一主机只能绑一个，github.com 和 api.github.com 两个都要留着）。audit --brief 会输出 github-pat.txt 的修改日期，比你存的时间新就先换。
