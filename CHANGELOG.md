@@ -5,6 +5,10 @@
 - GLOBAL-RULES「副本核对」改为对总指纹，变了用 --all 找出变了的重读；onboarding 第 1 步同步。merge.py --fp 仍用 GLOBAL-RULES 指纹，不改。
 - 新增 bin/rulefp.py（文件清单与算法），audit.py 与规则服务 fingerprint（多返回 total）共用；规则服务上线后要重启才生效。
 - 影响老AI：下次对指纹时总指纹是新出现的值，按「不一样」处理一次（加 --all 记下各份），之后照常。
+## 2026-12-13 北京 · 教训：排队提醒点明先跑 machines-idle（依据：教训 2026-12-13 纠正，用户指出 PR 只等主服务器 CI、云电脑和 A1 空着没用）
+- bin/ci/dispatch.py：任务排队超 10 分钟的提醒改为「先跑 python3 bin/machines-idle.py，云电脑等别处空着就改派或并行先跑」。
+- 不改规则文字，GLOBAL-RULES 不加字（machine-pick.md 与 WORKFLOW ③6 已有此规则，缺的是触发点）。
+- 不影响老AI：只改调度脚本提醒文字。
 ## 2026-12-13 北京 · srv 本机限速（依据：用户 2026-12-13 10:18 北京「加」；教训 2026-12-12 沙箱频繁短 SSH 触发 ufw 拒连，第 6 次）
 - 新增 bin/hark/srv_rate.py：srv、srvput 每次连 SSH 前查本机记录，30 秒内最多 5 次（服务器 ufw 限 6 次），超了自动等；并发用文件锁排队。
 - bin/hark/README.md、onboarding【Hark】「沙箱重置后」条补上复制 srv_rate.py。
