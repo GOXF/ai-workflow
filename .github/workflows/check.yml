@@ -21,7 +21,7 @@ jobs:
       - name: 调度程序离线测试
         run: python3 tests/test_dispatch.py && python3 tests/test_dispatch_pick.py && python3 tests/test_ci_settings.py
       - name: 排队卡住离线测试
-        run: python3 tests/test_stuck.py
+        run: python3 tests/test_stuck.py && python3 tests/test_reap.py
       - name: 溢出层离线测试
         run: python3 tests/test_overflow.py
       - name: 开编报时离线测试

@@ -6,13 +6,16 @@
 仓库 -> 开发机的对应放服务器私密配置 /data/ci/config.json：
 {"dev_runners": {"<仓库>": {"label": "<标签>", "reassign": true}}}。reassign 只在项目确认任务在 Linux 也能跑后才写 true
 （例如 Windows 专属步骤都有 if: runner.os == 'Windows'）；写成字符串 "<标签>" 等于只看在线、不改派。
+不改派名单（2026-12-13 加）：同一文件写 "no_reassign": ["<仓库>" 或 "<仓库>:<任务名开头>"]，匹配的任务 A1 改派、开发机改派都不接，
+留在原定标签的队里等那台机器；默认空。直接写本机标签的任务、溢出层（转公开交 GitHub）不受影响。
+收尾（2026-12-13 加，bin/ci/reap.py）：GitHub 已结束、本机编译机超 90 秒还没退出的任务，结束进程树、释放名额。
 提醒写 /root/ops/ALERTS.md（不弹窗，Hark 教训检查发现非空即处理时带给用户）。
 东京 A1 改派（2026-12-09 加，依据：全流程走查，用户 2026-12-09 21:11 北京批）：只有主服务器做。A1 不报心跳，
 看 goxf-a1 任务：排队超 A1_GRACE 秒还没有 A1 自己的编译机在线就算这一轮离线；连续离线超 10 分钟写一条提醒（恢复再写一条），
 然后把排队超 A1_GRACE 的 goxf-a1 任务临时改派服务器（标了 ARM64、Windows 的不接，只提醒）。"""
 import json, os, shutil, subprocess, sys, threading, time, urllib.request, urllib.error, tarfile, calendar
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import overflow, stuck, settings, pickwatch, bridgerun
+import overflow, stuck, settings, pickwatch, bridgerun, reap
 S = settings.load()   # 机器设定：标签、并发、私密配置路径、架构（见 settings.py，默认 = 主服务器原值）
 
 BASE = "/data/ci"
@@ -42,6 +45,11 @@ def dev_label(repo):
     v = DEV_RUNNERS.get(repo); return v.get("label") if isinstance(v, dict) else v
 def dev_reassign(repo):
     v = DEV_RUNNERS.get(repo); return isinstance(v, dict) and v.get("reassign") is True
+NO_REASSIGN = CFG.get("no_reassign", []) if PRIMARY else []   # 主服务器不改派接走的任务（2026-12-13 加，见 reap 同 PR）
+def no_reassign(repo, job):
+    """私密配置 "no_reassign": ["<仓库>" 或 "<仓库>:<任务名开头>"]：A1、开发机改派都跳过，任务继续等原定机器。"""
+    name = job.get("name") or ""
+    return any(e == repo or (e.startswith(repo + ":") and name.startswith(e[len(repo) + 1:])) for e in NO_REASSIGN)
 MAX_TOTAL = S["max_total"]   # 同时最多几个任务（主服务器 3）
 MAX_HEAVY = S["max_heavy"]   # 吃内存的任务（没标 light 的）一次最多几个（主服务器 1）
 log = lambda *a: print(time.strftime("%Y-%m-%d %H:%M:%S"), *a, flush=True)
@@ -138,6 +146,10 @@ def classify(repo, job, watch):
     labels = job["labels"]
     if PICK in labels: return PICK
     if LABEL in labels: return "light" in labels
+    if no_reassign(repo, job):
+        if job["id"] not in watch.warned and (A1 in labels or dev_label(repo) in labels):
+            watch.warned.add(job["id"]); log("登记了不改派主服务器，继续等原定机器", repo, job["id"])
+        return None
     if A1 and A1 in labels and PW.take(A1, a1watch.offline(A1) and job_age(job) > A1_GRACE, job_age(job), GRACE):
         if any(l.lower() in ("windows", "arm64") for l in labels):
             if job["id"] not in a1watch.warned:
@@ -295,11 +307,14 @@ def run_one(repo, job_id, light):
     subprocess.run(["cp", "-a", DIST, d], check=True)
     log("开跑", repo, job_id, "改派" if isinstance(light, tuple) else "选" if light == PICK else "轻" if light else "重")
     if isinstance(light, tuple) and light[0] == "dev": alert(f"{repo} 任务 {job_id} 已改派服务器（开发机离线）")   # A1 改派只在状态变化时提醒一次
+    p = subprocess.Popen(["runuser", "-u", "ci", "--", f"{d}/run.sh", "--jitconfig", cfg], cwd=d)
+    RP.add(job_id, repo, f"{S['name_prefix']}-{repo}-{job_id}", p, d)   # GitHub 已结束本机还在跑就收尾（reap.py）
     try:
-        subprocess.run(["runuser", "-u", "ci", "--", f"{d}/run.sh", "--jitconfig", cfg], cwd=d, timeout=3 * 3600)
+        p.wait(timeout=3 * 3600)
     except subprocess.TimeoutExpired:
-        log("超时 3 小时，结束", repo, job_id)
+        log("超时 3 小时，结束", repo, job_id); reap.kill_tree(p, d)
     finally:
+        RP.drop(job_id)
         shutil.rmtree(d, ignore_errors=True)
         log("结束并清理", repo, job_id)
 
@@ -331,6 +346,7 @@ def write_status(alljobs, devs):
     os.chmod(tmp, 0o644)
     os.replace(tmp, STATUS)
 
+RP = reap.Reaper(lambda *a: api(*a), OWNER, lambda *a: log(*a))
 ov_busy = set()       # 正在做溢出检查的仓库
 running = {}          # job_id -> 是否轻任务
 lock = threading.Lock()
@@ -389,6 +405,8 @@ def main():
             with lock:
                 idle = not running
             check_devnull()
+            try: RP.step()   # 先收尾 GitHub 已结束的本地编译机，名额这一轮就能用
+            except Exception as e: log("收尾出错", repr(e))
             if idle:          # 有任务在跑时不更新程序、不清缓存
                 ensure_dist(); tidy()
             # 2026-12-01 改：所有仓库的等待任务合在一起按排队先后派，避免排前面的仓库一直占着重任务名额把别的仓库饿死

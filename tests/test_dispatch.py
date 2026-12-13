@@ -117,3 +117,36 @@ assert d.room_for_heavy(per=1.5, reserve=1, mem=4, load=1.4, cores=8) is True
 assert d.room_for_heavy(per=1.5, reserve=1, mem=2, load=1.4, cores=8) is False   # 4-1 够、2-1 不够
 assert d.room_for_heavy(per=1.5, reserve=1, mem=8, load=8.5, cores=8) is False   # 负载满
 print('test_dispatch 按容量派 通过')
+
+# 主服务器不改派接走（2026-12-13 加，依据：教训 2026-12-13 GoPlus 后端串行在主服务器内存上限下被限流；用户 2026-12-13 13:17 北京「那就按建议来」）
+d.a1watch = d.DevWatch(now=lambda: clock[0], msgs=('A1 离线', 'A1 恢复'))
+d.A1_JOBS[:] = [('app', 400)]
+for _ in range(3): d.a1watch.update({'goxf-a1': d.a1_state(lambda r: [])}); clock[0] += 400
+assert d.a1watch.offline('goxf-a1')
+named = lambda i, name, *l: dict(a1job(i, 400, *l), name=name)
+d.NO_REASSIGN = ['GoPlus:后端', 'app']
+assert d.classify('GoPlus', named(30, '后端 pytest'), w) is None          # 登记的任务名开头：A1 离线也不接
+assert d.classify('GoPlus', named(31, '前端 node --test'), w) == ('a1', ('self-hosted', 'goxf-a1'))   # 同仓库别的任务照常改派
+assert d.classify('app', named(32, '随便'), w) is None                    # 只写仓库名：整个仓库都不改派
+w.update({'app': {'online': False}}); clock[0] += 700; w.update({'app': {'online': False}})
+assert w.offline('app') and d.classify('app', job(33, 'self-hosted', 'app-dev'), w) is None   # 开发机改派也拦
+assert d.classify('app', job(34, 'self-hosted', 'goxf-server'), w) is False   # 直接写本机标签的任务照接（项目自己选的）
+assert d.classify('GoPlusX', named(35, '后端 pytest'), w) is not None      # 仓库名要完全相同
+d.NO_REASSIGN = []
+assert d.classify('GoPlus', named(36, '后端 pytest'), w) == ('a1', ('self-hosted', 'goxf-a1'))   # 默认空：老行为
+d.A1_JOBS[:] = []
+print('test_dispatch 不改派名单 通过')
+
+# run_one 登记收尾、跑完注销（不起真编译机）
+import types
+started = []
+class FakeP:
+    pid = 0
+    def wait(self, timeout=None): assert d.RP.jobs.get(77, {}).get('runner') == 'server-app-77'; return 0
+d.jitconfig = lambda *a: 'CFG'
+d.JOBS = tempfile.mkdtemp()
+d.subprocess = types.SimpleNamespace(run=lambda *a, **k: None, Popen=lambda *a, **k: started.append(a) or FakeP(),
+                                     TimeoutExpired=Exception)
+d.run_one('app', 77, False)
+assert started and 77 not in d.RP.jobs
+print('test_dispatch 收尾登记 通过')
