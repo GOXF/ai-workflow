@@ -91,6 +91,10 @@ with TemporaryDirectory() as tmp:
     def acquire():
         fields = claim("-", "demo-key", *who)
         return fields[2], fields[-1]
+    # Local claims do not need the HTTP stack, costly to import on emulated ARM.
+    import runpy
+    with patch.dict(sys.modules, {"urllib.request": None}):
+        runpy.run_path(str(ROOT / "bin/claim.py"))
     name, first = acquire()
     target = Path(tmp) / "locks" / name
     assert first not in " ".join(claim("--list"))

@@ -13,7 +13,6 @@ import re
 import secrets
 import sys
 import time
-import urllib.request
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "ci"))
 import guardstate
@@ -59,6 +58,7 @@ def claim(locks, args):
             print("✖ 可能重复认领：", other.name)
             return 1
     if repo != "-":
+        import urllib.request
         token = Path("/root/keys/github-pat.txt").read_text().strip()
         url = f"https://api.github.com/repos/{repo}/pulls?state=open&per_page=100"
         page = 1
