@@ -256,10 +256,12 @@ def run_one(repo, job_id, light):
     else:
         labels = base + ([PICK] if light == PICK else [LABEL] + (["light"] if light else []))
     if not local_ready(labels): return
-    cfg = jitconfig(repo, f"{S['name_prefix']}-{repo}-{job_id}", labels, lambda: local_ready(labels))
     d = f"{JOBS}/{job_id}"
-    shutil.rmtree(d, ignore_errors=True)
-    subprocess.run(["cp", "-a", DIST, d], check=True)
+    if type(job_id) is not int or job_id <= 0 or os.path.lexists(d): return
+    cfg = jitconfig(repo, f"{S['name_prefix']}-{repo}-{job_id}", labels, lambda: local_ready(labels))
+    if not local_ready(labels): return
+    os.mkdir(d, 0o700)
+    subprocess.run(["cp", "-a", DIST + "/.", d], check=True)
     log("开跑", repo, job_id, ("接" + ("轻" if not is_heavy(light) else "重")) if isinstance(light, tuple) else "选" if light == PICK else "轻" if light else "重")
     if not local_ready(labels):
         shutil.rmtree(d, ignore_errors=True)
@@ -269,11 +271,11 @@ def run_one(repo, job_id, light):
     try:
         p.wait(timeout=3 * 3600)
     except subprocess.TimeoutExpired:
-        log("超时 3 小时，结束", repo, job_id); reap.kill_tree(p, d)
-    finally:
-        RP.drop(job_id)
-        shutil.rmtree(d, ignore_errors=True)
-        log("结束并清理", repo, job_id)
+        log("运行已满 3 小时，保留占位，等待独立终态核对", repo, job_id)
+        p.wait()
+    RP.drop(job_id)
+    shutil.rmtree(d, ignore_errors=True)
+    log("结束并清理", repo, job_id)
 
 def dev_runner_state():
     """各仓库常驻开发机编译机在不在线、忙不忙；查不到时 online 记 False 并标 unknown（不算离线计时，免得接口出错就改派）。"""
@@ -333,8 +335,7 @@ def main():
     ov = overflow.Overflow(api, OWNER, alert, CFG, f"{BASE}/overflow", TOKEN_FILE)
     sk = stuck.Stuck(api, OWNER, alert, f"{BASE}/stuck.json")
     log("启动", LABEL, S["role"], ARCH, f"重任务 {MAX_HEAVY} / 共 {MAX_TOTAL}", "能力", ",".join(sorted(MY_CAPS)), "（机器清单）" if caps.find_self(MACHINES, LABEL) else "（未核实，禁止接单）", f"接别台等 {CLAIM_DELAY:g} 秒")
-    # 启动时没有任务在跑：清掉上次被中断（重启、被杀）留下的任务目录
-    shutil.rmtree(JOBS, ignore_errors=True)
+    # 重启不等于旧任务退出。保留未知目录，核对归属与终态后再释放。
     os.makedirs(JOBS, exist_ok=True)
     subprocess.run(["chown", "ci:ci", JOBS])
     while True:

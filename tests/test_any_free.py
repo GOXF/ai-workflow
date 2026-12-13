@@ -159,7 +159,7 @@ busy = {"v": False}
 def api(m, path, body=None):
     calls.append((m, path))
     if "/actions/jobs/" in path: return st[int(path.rsplit("/", 1)[1])]
-    if m == "GET": return {"runners": [{"id": 5, "name": "server-r-1"}, {"id": 6, "name": "a1-r-1"}]}
+    if m == "GET": return {"runners": [{"id": 5, "name": "server-r-1", "status": "offline", "busy": False}, {"id": 6, "name": "a1-r-1"}]}
     return {}
 class P:
     pid = 0

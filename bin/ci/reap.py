@@ -115,13 +115,15 @@ class Reaper:
                 continue
             if st.get("status") != "completed": continue
             done = _ts(st.get("completed_at"))
-            if done is not None and now - done < GRACE: continue
+            if done is None or not st.get("conclusion") or now - done < GRACE: continue
+            if self.jobs.get(jid) is not j or j["proc"].poll() is not None: continue
             j["reaped"] = True
             n = self.kill(j["proc"], j["dir"])
             self.log("收尾", j["repo"], jid, f"GitHub 已结束（{st.get('conclusion')}），本机还在跑，结束 {n} 个进程，释放名额")
 
     def idle(self, jid, j, st):
         """没接到活的编译机：结束进程、从 GitHub 注销（注销失败只记日志，GitHub 会自己清离线的一次性编译机）。"""
+        if self.jobs.get(jid) is not j or j["proc"].poll() is not None: return
         j["reaped"] = True
         n = self.kill(j["proc"], j["dir"])
         why = "已结束" if st.get("status") == "completed" else "被别的编译机接走"
@@ -129,6 +131,8 @@ class Reaper:
         try:
             path = f"/repos/{self.owner}/{j['repo']}/actions/runners"
             for r in self.api("GET", f"{path}?per_page=100").get("runners", []):
-                if r.get("name") == j["runner"]: self.api("DELETE", f"{path}/{r['id']}")
+                if (r.get("name") == j["runner"] and r.get("busy") is False
+                        and r.get("status") == "offline" and self.jobs.get(jid) is j):
+                    self.api("DELETE", f"{path}/{r['id']}")
         except Exception as e:
             self.log("注销编译机失败", j["repo"], j["runner"], repr(e))

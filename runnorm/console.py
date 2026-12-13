@@ -118,17 +118,20 @@ def insert(html, anchor, addition):
     return html.replace(anchor, anchor + addition, 1)
 
 
-def overlay(html, *, sync=None, today=None, shadow=None):
-    if sync is None and today is None and shadow is None:
+def overlay(html, *, sync=None, today=None, shadow=None, runs=None):
+    if sync is None and today is None and shadow is None and runs is None:
         return html
     if 'id="rn-style"' in html:
         raise ValueError("already enhanced")
     if sync is not None:
         html = insert(html, '<div class="wpane" data-p="rules">', receipt_panel(sync))
+    if runs is not None:
+        from .execution import panel as runs_panel
+        html = insert(html, '<div class="wpane" data-p="live">', runs_panel(runs))
     if shadow is not None:
         from .scheduling import panel as schedule_panel
         html = insert(html, '<div class="wpane" data-p="live">', schedule_panel(shadow))
-    if shadow is not None or today is not None:
+    if shadow is not None or today is not None or runs is not None:
         if html.count(LIVE) != 1:
             raise ValueError("missing #199 live renderer")
         html = html.replace(LIVE, LIVE + FRESH, 1)

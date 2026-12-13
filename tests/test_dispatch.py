@@ -107,4 +107,9 @@ d.subprocess = types.SimpleNamespace(run=lambda *a, **k: None, Popen=lambda *a, 
                                      TimeoutExpired=Exception)
 d.run_one('app', 77, False)
 assert started and 77 not in d.RP.jobs
+os.mkdir(os.path.join(d.JOBS, "77"))
+marker = os.path.join(d.JOBS, "77", "old")
+with open(marker, "w") as stream: stream.write("pending")
+d.run_one("app", 77, False)
+assert len(started) == 1 and os.path.isfile(marker)
 print('test_dispatch 收尾登记 通过')
