@@ -1,0 +1,95 @@
+"""Real HTTP bytes through the pinned #199 handler; no listener, user credentials or server paths."""
+import io
+import json
+from pathlib import Path
+import runpy
+import sys
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
+from urllib.parse import urlencode
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT), str(ROOT / "tests"), str(ROOT / "baseline")]
+from inventory import snapshot, CONSOLE
+from runnorm.handoff import Intake
+from runnorm.http import mount
+from runnorm.store import open_store
+from runnorm.tasks import Book
+from test_handoff_v2 import Form
+
+
+def exercise(tmp):
+    with snapshot(CONSOLE) as archive:
+        source = archive.read("console/src/refresh.py").decode()
+    original = tmp / "refresh.py"
+    assert source.count("D='/root/infra-page'") == 1
+    original.write_text(source.replace("D='/root/infra-page'", "D="+repr(str(tmp))), encoding="utf-8")
+    (tmp/"login.html").write_text("synthetic", encoding="utf-8")
+    (tmp/"auth.json").write_text(json.dumps(dict(user="synthetic", key="test-only", hash="unused")))
+    with patch.dict(sys.modules, bcrypt=SimpleNamespace()), patch("http.server.ThreadingHTTPServer"):
+        server = runpy.run_path(str(original))
+    db = open_store(tmp/"handoff.db")
+    book = Book(db)
+    tid = book.ingest("project", "1", "todo:1", "Task")["id"]
+    auth = "project", "synthetic"
+    intake = Intake(book, lambda *_: "v1")
+    intake.grant(*auth, submit=True)
+    hooked = mount(server["H"], lambda handler: (intake, auth), lambda: 10)
+    cookie = server["mk"]("synthetic")
+
+    class Connection:
+        def __init__(self, data):
+            self.data = data
+            self.result = io.BytesIO()
+
+        def makefile(self, mode, *args):
+            assert mode == "rb"
+            return io.BytesIO(self.data)
+
+        def sendall(self, message):
+            self.result.write(message)
+
+    def request(path, body=None, login=True, content="application/json"):
+        headers = [("GET" if body is None else "POST") + " " + path + " HTTP/1.0", "Host: test.invalid"]
+        if login:
+            headers.append("Cookie: ops_s="+cookie)
+        if body is not None:
+            headers.extend(["Content-Type: "+content, "Content-Length: "+str(len(body))])
+        conn = Connection(("\r\n".join(headers)+"\r\n\r\n").encode() + (body or b""))
+        hooked(conn, ("127.0.0.1", 0), None)
+        raw = conn.result.getvalue()
+        head, data = raw.split(b"\r\n\r\n", 1)
+        code = int(head.split()[1])
+        return code, json.loads(data) if b"application/json" in head else data.decode()
+
+    url = "/__tasks/brief?task=" + tid
+    post = "/__tasks/handback"
+    assert request(url, login=False)[0] == 401
+    assert request(post, b"{}", False)[0] == 401
+    state = request("/__tasks/state")
+    assert state == (200, {"groups": [], "assign": {}, "order": {}, "names": {}})
+    code, packet = request(url)
+    assert code == 200 and packet["task"] == tid
+    result = request(post, json.dumps(dict(packet=packet, evidence="check:1")).encode())
+    assert result[0] == 200 and not result[1]["replay"]
+    code, form = request(url+"&kind=browser")
+    parser = Form()
+    parser.feed(form)
+    assert code == 200 and parser.packet["task"] == tid
+    body = urlencode(dict(packet=json.dumps(parser.packet), evidence="manual:1")).encode()
+    assert request(post, body, content="application/x-www-form-urlencoded")[0] == 200
+    assert request("/__tasks/state") == state
+    assert not (tmp / "groups-state.json").exists()
+    assert request(url+"&task=extra")[0] == 400
+    assert request(post, b"{")[0] == 400
+    assert request(post, b"x"*65537)[0] == 413
+    server["A"]["ver"] = 2
+    assert request(url)[0] == 401
+    db.close()
+    print("#199 HTTP: cookie revoke, legacy state, form without scripts, JSON, limits; no listeners/writes to old files")
+
+
+if __name__ == "__main__":
+    with TemporaryDirectory() as td:
+        exercise(Path(td))
