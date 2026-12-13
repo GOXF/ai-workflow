@@ -11,7 +11,7 @@
 写了 goxf-win 的马上接，其余（开发机的、公共池 goxf-any 的 Windows 任务）排队超过 claim_delay 秒（默认 120，
 生产机风险最高，最后出手，docs/machine-pick.md 第 4 条）才接。
 门槛：CPU 使用率或内存使用率任一 ≥ gate%（默认 80）就不接新任务；在跑的编译机 ≥ max 也不接；每轮每台最多发一个（刚起的任务还没吃上资源）。
-编译机以低于正常的优先级启动，线上服务先用 CPU；任务目录 <dir>\\jobs\\<任务号>，没有编译机进程在用的下一轮删掉。"""
+编译机以低于正常的优先级启动，线上服务先用 CPU；任务目录 <dir>\\jobs\\<任务号>，探测只读，已有目录须先独立核对占用再回收。"""
 import json, time, urllib.request
 import caps
 
@@ -55,27 +55,38 @@ def parse(text):
     return out
 
 
+# 只信任受管的 Git for Windows；不要把 WSL 的 bash.exe 当作 Git Bash。
+BASH_PROBE = (
+    "$gb=Join-Path $env:ProgramFiles 'Git\\bin';"
+    "$bash=Join-Path $gb 'bash.exe';$b=0;"
+    "if(Test-Path -LiteralPath $bash -PathType Leaf){"
+    "$b=2;if((Get-Command bash.exe -CommandType Application -ErrorAction SilentlyContinue|"
+    "Select-Object -First 1).Source -eq $bash){$b=1};"
+    "& $bash --noprofile --norc -c 'exit 0';if($LASTEXITCODE -ne 0){$b=0}};"
+)
+BASH_ENV = (
+    "if(!$b){throw 'Git Bash unavailable'};"
+    "if($b -eq 2){Add-Content -LiteralPath \"$j\\.env\" -Encoding UTF8 -Value ('PATH='+$gb+';'+$env:Path)};"
+)
+
+
 def probe_cmd(d):
-    return (f"$d='{d}';"
+    return ("$ErrorActionPreference='Stop';" + BASH_PROBE +
+            f"$d='{d}';"
             "$cpu=(Get-CimInstance Win32_Processor|Measure-Object LoadPercentage -Average).Average;"
             "$os=Get-CimInstance Win32_OperatingSystem;"
             "$mem=[math]::Round(100-100*$os.FreePhysicalMemory/$os.TotalVisibleMemorySize,1);"
             "$p=@(Get-CimInstance Win32_Process -Filter \"Name='Runner.Listener.exe'\"|?{$_.ExecutablePath -like \"$d\\jobs\\*\"});"
-            "$used=@($p|%{($_.ExecutablePath -split '\\\\')[-3]});"
-            "Get-ChildItem \"$d\\jobs\" -Directory -ErrorAction SilentlyContinue|?{$used -notcontains $_.Name -and $_.CreationTime -lt (Get-Date).AddMinutes(-3)}|"
-            "%{Remove-Item $_.FullName -Recurse -Force -ErrorAction SilentlyContinue};"
-            "'CPU='+$cpu;'MEM='+$mem;'RUNNERS='+$p.Count;'READY='+[int](Test-Path \"$d\\dist\\run.cmd\")")
+            "'CPU='+$cpu;'MEM='+$mem;'RUNNERS='+$p.Count;'BASH='+$b;'READY='+[int](Test-Path \"$d\\dist\\run.cmd\")")
 
 
 def start_cmd(d, job_id, cfg):
     j = f"{d}\\jobs\\{int(job_id)}"
-    return (f"$j='{j}';Remove-Item $j -Recurse -Force -ErrorAction SilentlyContinue;"
-            f"Copy-Item '{d}\\dist' $j -Recurse;"
-            f"Set-Content \"$j\\.env\" \"RUNNER_TOOL_CACHE={d}\\cache\\toolcache`nnpm_config_cache={d}\\cache\\npm`nnpm_config_store_dir={d}\\cache\\pnpm-store\";"
-            # shell: bash 要 Git\bin 在 PATH 里（机器 PATH 只有 Git\cmd 时会 bash: command not found）。
-            # Windows 版 runner 只读 .env、不读 .path（2026-12-13 #171 写 .path 无效），所以 PATH 写进 .env
-            "$gb=Join-Path $env:ProgramFiles 'Git\\bin';"
-            "if(Test-Path \"$gb\\bash.exe\"){Add-Content \"$j\\.env\" ('PATH='+$gb+';'+$env:Path)};"
+    return ("$ErrorActionPreference='Stop';" + BASH_PROBE +
+            f"$j='{j}';if(Test-Path -LiteralPath $j){{throw 'job directory occupied'}};"
+            f"Copy-Item -LiteralPath '{d}\\dist' -Destination $j -Recurse;"
+            f"Set-Content -Encoding UTF8 \"$j\\.env\" \"RUNNER_TOOL_CACHE={d}\\cache\\toolcache`nnpm_config_cache={d}\\cache\\npm`nnpm_config_store_dir={d}\\cache\\pnpm-store\";"
+            + BASH_ENV +
             f"$p=Start-Process -FilePath \"$j\\run.cmd\" -ArgumentList '--jitconfig','{cfg}' -WorkingDirectory $j -WindowStyle Hidden -PassThru;"
             "Start-Sleep 3;Get-CimInstance Win32_Process -Filter \"Name='Runner.Listener.exe'\"|?{$_.ExecutablePath -like \"$j\\*\"}|"
             "%{(Get-Process -Id $_.ProcessId).PriorityClass='BelowNormal'};'STARTED=1'")
@@ -90,7 +101,20 @@ def accepts(labels, mcaps, waited=0, delay=CLAIM_DELAY, lmap=None):
 
 
 def gate_ok(st, gate):
-    return bool(st) and st.get("READY") == 1 and st.get("CPU", 100) < gate and st.get("MEM", 100) < gate
+    return (bool(st) and st.get("READY") == 1 and 0 < gate <= 80
+            and all(0 <= st.get(k, 100) < gate for k in ("CPU", "MEM")))
+
+
+def start_ok(st, machine):
+    if not gate_ok(st, machine.get("gate", 80)) or st.get("BASH") not in (1, 2):
+        return False
+    if not 0 <= st.get("RUNNERS", -1) < machine.get("max", 1):
+        return False
+    for k, field in (("CPU", "peak_cpu_pct"), ("MEM", "peak_mem_pct")):
+        peak = machine.get(field)
+        if type(peak) not in (float, int) or not 0 < peak < machine.get("gate", 80) - st[k]:
+            return False
+    return True
 
 
 class BridgeRunners:
@@ -126,13 +150,15 @@ class BridgeRunners:
             if not todo: continue
             d = m.get("dir", "D:\\aiw-ci")
             st = parse(self.run(m, probe_cmd(d), 30))
-            if not gate_ok(st, m.get("gate", 80)) or st.get("RUNNERS", 0) >= m.get("max", 1):
+            if not start_ok(st, m):
                 continue
             _, repo, jid, labels = todo[0]
             want = ["self-hosted", "Windows", "X64", POOL] + [l for l in labels if l.lower() not in BASE_LABELS | {POOL}]
             if not self.ok(name, labels, caps.age(todo[0][0])): continue
             cfg = self.jitconfig(repo, f"{name}-{repo}-{jid}", want,
                                  lambda: self.ok(name, labels, caps.age(todo[0][0])))
+            if not self.ok(name, labels, caps.age(todo[0][0])): continue
+            if not start_ok(parse(self.run(m, probe_cmd(d), 30)), m): continue
             if not self.ok(name, labels, caps.age(todo[0][0])): continue
             r = self.run(m, start_cmd(d, jid, cfg), 40)
             if r and "STARTED=1" in r:

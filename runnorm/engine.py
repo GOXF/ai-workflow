@@ -9,9 +9,16 @@ from .store import encode
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def decide(op, **facts):
+def executable():
     target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
-    binary = target / "release" / ("runnorm-core.exe" if os.name == "nt" else "runnorm-core")
+    return target / "release" / ("runnorm-core.exe" if os.name == "nt" else "runnorm-core")
+
+
+def decide(op, **facts):
+    return request(executable(), op, **facts)
+
+
+def request(binary, op, **facts):
     if not binary.is_file():
         raise RuntimeError("build with cargo build --release --locked -p runnorm-core")
     packet = encode(dict(op=op, **facts)).encode() + b"\n"

@@ -35,4 +35,8 @@ assert rc == 1 and '可用内存不足' in out
 open(os.path.join(tmp, 'big'), 'wb').write(b'x' * (3 * 1024 * 1024))
 rc, out = run(['--max-heavy', '2', '--min-avail-mb', '1024', '--max-tmp-mb', '1'])
 assert rc == 1 and '/tmp 占用过高' in out, out
+assert sc.dir_mb(os.path.join(tmp, 'missing')) is None
+with contextlib.redirect_stdout(io.StringIO()) as captured:
+    assert sc.main(['--tmp', os.path.join(tmp, 'missing'), '--max-heavy', '2'], proc=proc) == 1
+assert '容量未知' in captured.getvalue()
 print('✔ sandbox-check 离线测试通过')

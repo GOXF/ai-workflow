@@ -22,12 +22,17 @@ def avail_mb(proc='/proc'):
 
 def dir_mb(path):
     total = 0
-    for d, dirs, files in os.walk(path, onerror=lambda e: None):
-        for f in files:
-            try:
-                total += os.lstat(os.path.join(d, f)).st_blocks * 512
-            except OSError:
-                pass
+    def unreadable(err):
+        raise err
+    if not os.path.isdir(path) or os.path.islink(path):
+        return None
+    try:
+        for d, dirs, files in os.walk(path, onerror=unreadable):
+            for f in files:
+                st = os.lstat(os.path.join(d, f))
+                total += st.st_blocks * 512 if hasattr(st, 'st_blocks') else st.st_size
+    except OSError:
+        return None
     return total // (1024 * 1024)
 
 
@@ -56,7 +61,7 @@ def heavy(proc='/proc', skip=()):
         if comm in HEAVY:
             try:
                 rss = int(open(os.path.join(proc, name, 'statm')).read().split()[1]) * os.sysconf('SC_PAGE_SIZE') // (1024 * 1024)
-            except (OSError, ValueError, IndexError):
+            except (AttributeError, OSError, ValueError, IndexError):
                 rss = -1
             found.append((int(name), comm, rss))
     return sorted(found)
@@ -76,8 +81,11 @@ def main(argv=None, proc='/proc'):
     if mem < a.min_avail_mb:
         bad.append('可用内存不足')
     tmp = dir_mb(a.tmp)
-    print('%s 占用 %d MB（上限 %d；/tmp 吃内存，用完的构建缓存先清）' % (a.tmp, tmp, a.max_tmp_mb))
-    if tmp > a.max_tmp_mb:
+    print('%s 占用 %s MB（上限 %d；/tmp 吃内存，用完的构建缓存先清）' % (
+        a.tmp, '未知' if tmp is None else tmp, a.max_tmp_mb))
+    if tmp is None:
+        bad.append('临时目录容量未知')
+    elif tmp > a.max_tmp_mb:
         bad.append('/tmp 占用过高')
     hv = heavy(proc, ancestors(proc))
     print('在跑的重活进程 %d 个（上限 %d）' % (len(hv), a.max_heavy))

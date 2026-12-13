@@ -67,12 +67,12 @@ with TemporaryDirectory() as tmp:
         def run(m, script, timeout):
             calls.append(timeout)
             if when == "probe": revoke()
-            return "READY=1\nCPU=1\nMEM=1\nRUNNERS=0"
+            return "READY=1\nCPU=1\nMEM=1\nRUNNERS=0\nBASH=1"
         def register(*a):
             calls.append("jit")
             revoke()
             return "synthetic"
-        br = bridgerun.BridgeRunners({"bridge_runners": {"bridge": {"gate": 80}}},
+        br = bridgerun.BridgeRunners({"bridge_runners": {"bridge": {"gate": 80, "peak_cpu_pct": 8, "peak_mem_pct": 5}}},
                                      register, print, run, [win], lambda: caps.load_machines(inventory))
         if when == "disabled": revoke()
         assert br.step([("2000-01-01T00:00:00Z", "demo", 7, ["self-hosted", "goxf-win"])]) == []

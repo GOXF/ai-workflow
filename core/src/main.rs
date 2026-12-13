@@ -7,6 +7,7 @@ use std::io::{self, BufRead, Write};
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Request {
+    Identity {},
     Transition {
         change: task::Change,
     },
@@ -37,6 +38,9 @@ enum Request {
 
 fn decide(req: Request) -> Result<Value, &'static str> {
     match req {
+        Request::Identity {} => Ok(json!({
+            "protocol":1, "os":std::env::consts::OS, "arch":std::env::consts::ARCH
+        })),
         Request::Transition { change } => task::change(change),
         Request::Occurrence {
             local,
