@@ -118,10 +118,31 @@ def insert(html, anchor, addition):
     return html.replace(anchor, anchor + addition, 1)
 
 
-def overlay(html, *, sync=None):
-    if sync is None:
+def overlay(html, *, sync=None, today=None):
+    if sync is None and today is None:
         return html
     if 'id="rn-style"' in html:
         raise ValueError("already enhanced")
-    html = insert(html, '<div class="wpane" data-p="rules">', receipt_panel(sync))
+    if sync is not None:
+        html = insert(html, '<div class="wpane" data-p="rules">', receipt_panel(sync))
+    if today is not None:
+        from .today import panel
+        html = insert(html, '<div class="ag-p" id="t1">', panel(today))
+        if html.count(LIVE) != 1:
+            raise ValueError("missing #199 live renderer")
+        html = html.replace(LIVE, LIVE + FRESH, 1)
+        task_api = "return{render:render}})();"
+        if html.count(task_api) != 1:
+            raise ValueError("missing #199 task detail handler")
+        html = html.replace(task_api, """return{render:render,open:function(id){if(byId[id])detail(byId[id])}}})();
+document.querySelectorAll('[data-rn-open]').forEach(a=>a.addEventListener('click',function(){
+ setTimeout(()=>TG.open(a.dataset.rnOpen),0)}));""", 1)
     return insert(html, "<head>", STYLE)
+
+
+LIVE = "function render(j){var now=Date.now()/1e3,M={};"
+FRESH = """if(!j||j.err||!Number.isFinite(j.at)||j.at>now||now-j.at>300||
+ !Array.isArray(j.jobs)||!Array.isArray(j.machines)||!j.machines.length){
+ box.textContent="实况未知 · 最近采集："+(j&&Number.isFinite(j.at)&&j.at>0?
+ new Date(j.at*1000).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai"})+" 北京":"无回执");
+ return;}"""
