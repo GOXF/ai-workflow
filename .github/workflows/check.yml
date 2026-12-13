@@ -38,6 +38,11 @@ jobs:
         run: python3 tests/test_vault_api.py
       - name: 服务器拉取提醒离线测试
         run: python3 tests/test_ops_pull.py && python3 tests/test_release_sync.py
+      - name: RunNorm 本地核心与隔离验收
+        run: |
+          cargo build --locked --release -p runnorm-core
+          cargo test --locked --offline
+          python3 tests/test_work.py
       - name: 教训命令与沙箱检查离线测试
         run: python3 tests/test_lesson_add.py && python3 tests/test_sandbox_check.py
       - name: 参考资料库离线测试与索引校验
