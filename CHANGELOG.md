@@ -1,5 +1,11 @@
 # 修改记录（公开部分）
 
+## 2026-12-13 北京 · 清掉「钥匙不进聊天」的旧说法（依据：用户 2026-12-13 16:26 北京「要改掉」；接 #166：用户 14:38「钥匙可以进对话」、14:41「令牌密码都可以进聊天进记忆」、14:56「只要是上传到github的就不要附上这些」）
+- WORKFLOW ②4「不过聊天」、贯穿五条「钥匙不进聊天、记忆、仓库」→ 不进 GitHub，聊天、记忆可以。
+- onboarding「取钥匙」「钥匙值不进聊天、记忆、共享文件、仓库、任务记录」→ 不进 GitHub、共享文件、任务记录。
+- docs/memory.md 钥匙行、STANDARD.md、docs/bridge.md、docs/vault.md 两处同步。
+- 没动：GLOBAL-RULES 三·安全查进程/读凭据只看长度、keyinfo（防凭据进报告和工作记录，同 #166）。
+
 ## 2026-12-13 北京 · 所有编译任务谁空谁接（依据：用户 2026-12-13 14:29 北京「我要求的是所有任务都只有（谁空谁接），不止 linux 或者 windows。其他的也是这个规则。他们的区分无非就是什么机器能跑他们」；14:32「按推荐，批了」；计划 docs/plans/any-free-machine.md；待用户批合并）
 - 新 bin/ci/caps.py：任务标签 → 需求（goxf-server→linux+x64（保守，待拍板）、goxf-a1→linux、goxf-win→windows、开发机标签→windows，私密配置 label_needs 可覆盖；不认识的标签原样当需求），机器能力从机器清单 machines.json 推出（os、arch、labels、可选 tools；本机按 labels 找条目，读不到按本机实测；桥机器按同名 prod/dev Windows 条目），清单 mem_per_heavy / mem_reserve 优先于设定；can_run = 需求 ⊆ 能力。不另登记能力（用户 2026-12-13 15:17 北京「机器为什么要登记能力？不应该登记系统以及他的配置这些吗？实际哪些能跑AI不都能判断出来？」，取代本 PR 早先的设定 caps + 私密配置 caps）。
 - bin/ci/dispatch.py：classify 改为本机标签照旧马上接，其余自托管任务需求 ⊆ 本机能力、排队超过 claim_delay 秒就接（编译机带任务全部标签，标 light 的算轻），primary、secondary 都接，每轮最多新接一个；取代原来的 A1 离线改派（A1_GRACE、a1_state）、原定机器忙超 GRACE 改派（pickwatch）、开发机离线 10 分钟改派（reassign）。no_reassign 只拦主服务器；谁都跑不了的任务只提醒；goxf-any 算 peer 标签。
