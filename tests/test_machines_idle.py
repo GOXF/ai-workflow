@@ -24,3 +24,25 @@ rows = mi.rank([
 ])
 assert [r["m"]["name"] for r in rows] == ["a1", "prod", "busy"]
 print("machines-idle ok")
+
+# 按容量（2026-12-13）：max_heavy auto + mem_per_heavy
+import pick as _p
+m = {"name": "s", "kind": "server", "max_heavy": "auto", "mem_per_heavy": 1.5, "mem_reserve": 1}
+assert _p.judge(m, {"ONLINE": 1, "CORES": 8, "LOAD": 1.4, "MEM": 4, "BUSY": 1}, {})[0] is True
+assert _p.judge(m, {"ONLINE": 1, "CORES": 8, "LOAD": 1.4, "MEM": 2, "BUSY": 1}, {}) == (False, "内存不够")
+assert _p.judge(m, {"ONLINE": 1, "CORES": 8, "LOAD": 1.4, "MEM": 9, "BUSY": 7}, {}) == (False, "有重任务在跑")
+print("test_machines_idle 按容量 通过")
+
+# 桥探测（2026-12-13）：没 key_file 算连不上；模拟桥返回探测输出
+import tempfile as _t
+assert _p.probe({"name": "w", "os": "windows", "connect": "mcp-bridge"}) == {"ONLINE": 0}
+kf = _t.mktemp(); open(kf, "w").write("k\n")
+calls = []
+def fake(url, body, sid, timeout):
+    calls.append(url)
+    if body.get("method") == "tools/call":
+        return sid, {"result": {"content": [{"type": "text", "text": "CORES=12\nLOAD=1.5\nMEM=20\nDISK=900\nARCH=x86_64\nBUSY=0"}]}}
+    return "s1", {}
+r = _p.probe_bridge({"bridge_url": "https://b/mcp/", "key_file": kf}, post=fake)
+assert r["ONLINE"] == 1 and r["CORES"] == 12 and r["MEM"] == 20 and calls[0] == "https://b/mcp/k", r
+print("test_machines_idle 桥探测 通过")

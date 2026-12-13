@@ -1,5 +1,11 @@
 # 修改记录（公开部分）
 
+## 2026-12-13 北京 · 编译公共池：按容量派、Windows 走桥探测、草稿与纯文档不跑（依据：用户 2026-12-13 12:16「按推荐做」、12:19「谁能用谁先用…一切以快速完成为基础」）
+- bin/ci/dispatch.py、settings.py：新设定 mem_per_heavy_gb、mem_reserve_gb；已在跑重任务时，再开一个前看此刻可用内存和负载，一轮最多新开一个；默认 0 = 老行为。
+- bin/pick.py：machines.json 的 max_heavy 可写 auto（核数-1），mem_per_heavy 看内存余量；connect=mcp-bridge 经桥 run_command 探测 Windows 机器（开发机、生产机此前一直显示「连不上」）；WIN_PS 拆出（经桥不再套 powershell，避免 $ 变量被吃掉，实测）。
+- CI.md「先看这条」：私有库统一写 [self-hosted, goxf-a1] 公共池、不点名项目专属机器；草稿不跑、纯文档不跑、推送攒批。
+- templates/machines.example.json：慈云 auto + 内存；桥机器示例。
+- 测试：test_dispatch、test_ci_settings、test_machines_idle 各加用例。
 ## 2026-12-13 北京 · 教训收尾：21 条待批条目归档，待批行写 PR 号（依据：用户 2026-12-13 11:38 北京「要」「为什么没归档？这是不是也是bug」）
 - lessons/archive.md：补归档 2026-12-11 至 12-13 的 21 条（对应 #142、#146–#156、35be9a2，或不升格）。
 - lessons/README.md 加「待批要收尾」：草稿 PR 同时写 archive.md（合并即归档）；[~] 行尾写「待批 #PR号」，合并人当场把原文搬进 LESSONS-done.md，每小时查收件箱时 PR 已合并、已关闭或用户已答的 [~] 当次收尾。

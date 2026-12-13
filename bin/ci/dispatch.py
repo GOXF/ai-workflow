@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """服务器编译机调度：每分钟看 GOXF 所有私有仓库，有等本机标签（主服务器 goxf-server，东京 A1 goxf-a1，见 settings.py）编译机的任务，就临时注册一次性编译机去跑，跑完自动注销、删工作目录。
-令牌读 /root/keys/github-pat.txt（只在内存里用）；任务以 ci 用户运行，读不到 /root。重任务一次只跑一个。
+令牌读 /root/keys/github-pat.txt（只在内存里用）；任务以 ci 用户运行，读不到 /root。重任务个数按设定（可按内存与负载动态派，见 settings.py）。
 开发机改派（2026-12-02，计划见仓库 docs/plans/scheduler.md）：项目登记的开发机编译机连续离线超过 10 分钟，
 服务器临时起一次性编译机、带上开发机的标签把排给它的任务接走；标了 windows 的任务接不了，只提醒。
 仓库 -> 开发机的对应放服务器私密配置 /data/ci/config.json：
@@ -45,6 +45,28 @@ def dev_reassign(repo):
 MAX_TOTAL = S["max_total"]   # 同时最多几个任务（主服务器 3）
 MAX_HEAVY = S["max_heavy"]   # 吃内存的任务（没标 light 的）一次最多几个（主服务器 1）
 log = lambda *a: print(time.strftime("%Y-%m-%d %H:%M:%S"), *a, flush=True)
+
+def mem_avail_gb():
+    try:
+        with open("/proc/meminfo") as f:
+            for line in f:
+                if line.startswith("MemAvailable:"): return int(line.split()[1]) / 1048576
+    except OSError: pass
+    return None
+
+def room_for_heavy(per=None, reserve=None, mem=None, load=None, cores=None):
+    """按容量派（2026-12-13 加）：本机此刻还放得下一个重任务吗。per=0 不看内存（老行为）。
+    刚开的任务还没吃满内存，所以同一轮最多新开一个重任务（见 main），下一轮再看。"""
+    per = S["mem_per_heavy_gb"] if per is None else per
+    if not per: return True
+    reserve = S["mem_reserve_gb"] if reserve is None else reserve
+    mem = mem_avail_gb() if mem is None else mem
+    if mem is not None and mem - reserve < per: return False
+    cores = cores or settings.cpu_count()
+    if load is None:
+        try: load = os.getloadavg()[0]
+        except OSError: load = 0
+    return load < cores
 
 def alert(msg):
     import datetime
@@ -364,6 +386,7 @@ def main():
                 A1_JOBS.clear()
             alljobs.sort()
             heavy_waiting_repos = {r for _, r, _, l in alljobs if is_heavy(l)}
+            started_heavy = False   # 按容量派：一轮最多新开一个重任务，等它吃上内存下一轮再看余量
             for _, repo, jid, light in alljobs:
                 with lock:
                     if jid in running or len(running) >= MAX_TOTAL:
@@ -371,6 +394,9 @@ def main():
                     heavy_now = sum(1 for v in running.values() if is_heavy(v))
                     if is_heavy(light) and heavy_now >= MAX_HEAVY:
                         continue
+                    if is_heavy(light) and S["mem_per_heavy_gb"] and heavy_now and (started_heavy or not room_for_heavy()):
+                        continue   # 已在跑重任务时才看余量：一个都没跑时总能开一个，不会饿死
+                    if is_heavy(light): started_heavy = True
                     # 轻编译机也能接重任务；同仓库还有重任务在排队时先不开轻编译机，免得它把重任务接走
                     if light is True and repo in heavy_waiting_repos:
                         continue
