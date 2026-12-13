@@ -15,8 +15,11 @@ CREATE TABLE IF NOT EXISTS effects (
  status TEXT, receipt TEXT, tries INTEGER, touched INTEGER, reason TEXT);
 CREATE TABLE IF NOT EXISTS recoveries (
  id TEXT PRIMARY KEY, checks INTEGER, due INTEGER, last_error TEXT);
+CREATE TABLE IF NOT EXISTS pilot (
+ singleton INTEGER PRIMARY KEY CHECK(singleton=1), project TEXT NOT NULL, kind TEXT NOT NULL,
+ plan TEXT NOT NULL, phase TEXT NOT NULL, writer TEXT NOT NULL, epoch INTEGER NOT NULL, since INTEGER NOT NULL);
 """
-KINDS = {"notify", "writeback", "deploy", "dispatch", "cancel", "comment", "repair", "cutover", "retire", "publish_rule"}
+KINDS = {"notify", "writeback", "create", "render", "deploy", "dispatch", "cancel", "comment", "repair", "cutover", "retire", "publish_rule"}
 
 
 @dataclass(frozen=True)
@@ -42,8 +45,9 @@ class Action:
 
 
 class Actions:
-    def __init__(self, db, reader, allowed, clock):
+    def __init__(self, db, reader, allowed, clock, *, writer=None):
         self.db, self.reader, self.allowed, self.clock = db, reader, allowed, clock
+        self.writer = writer
         self.db.executescript(SCHEMA)
 
     def preview(self, actor, action):
@@ -51,9 +55,18 @@ class Actions:
             raise PermissionError("no preview authority")
         return {"id": action.key, "kind": action.kind, "object": action.object, "status": "preview"}
 
+    def _current_writer(self, action):
+        row = self.db.execute("""SELECT project,kind,writer,epoch,phase FROM pilot
+                               WHERE project=? AND kind=?""", (action.project, action.kind)).fetchone()
+        if row is None:
+            return self.writer is None
+        return row["phase"] == "active" and self.writer is not None and self.writer.binding == tuple(row)[:4]
+
     def permitted(self, actor, action, ticket):
-        return (bool(actor and ticket) and self.allowed(actor, action.project, action.kind) is True
-                and guardstate.permits(ticket, action.expected(actor), self.reader))
+        return (bool(actor and ticket) and self._current_writer(action)
+                and self.allowed(actor, action.project, action.kind) is True
+                and guardstate.permits(ticket, action.expected(actor), self.reader)
+                and self._current_writer(action))
 
     def record(self, action):
         row = self.db.execute("SELECT * FROM effects WHERE id=?", (action.key,)).fetchone()
@@ -95,9 +108,20 @@ class Actions:
         return old["status"]
 
     def execute(self, actor, action, ticket, port, prepare=None):
+        with ExitStack() as held:
+            if self.writer is not None:
+                try:
+                    held.enter_context(self.writer.lock())
+                except (BlockingIOError, PermissionError):
+                    return "busy"
+            return self._execute(actor, action, ticket, port, prepare)
+
+    def _execute(self, actor, action, ticket, port, prepare):
         if not self.permitted(actor, action, ticket):
             return "denied"
         with writing(self.db):
+            if not self._current_writer(action):
+                return "denied"
             old = self.record(action)
             if not old:
                 self.db.execute("INSERT INTO effects VALUES(?,?,?,?,?,'unknown',NULL,1,?,'intent')",
@@ -134,6 +158,8 @@ class Actions:
         with ExitStack() as held:
             try:
                 held.enter_context(guardstate.locked(path + ".recovery"))
+                if self.writer is not None:
+                    held.enter_context(self.writer.lock())
             except (BlockingIOError, PermissionError):
                 return "busy"
             status = self._recover(actor, action, ticket, port, still_current)
@@ -180,14 +206,14 @@ class Actions:
         if not self.permitted(actor, action, ticket) or still_current() is not True:
             return self._save(action, "blocked", "authority or object changed")
         with writing(self.db):
-            if self.record(action) != old:
+            if self.record(action) != old or not self._current_writer(action):
                 return "changed"
             self.db.execute("""UPDATE effects SET tries=tries+1,status='unknown',touched=?,
                 reason='retry intent' WHERE id=?""", (now, action.key))
         return self._submit(actor, action, ticket, port)
 
     def recover_send(self, actor, action, ticket, port, reminders, slot):
-        if (action.kind != "notify" or action.project != slot[0] or action.object != slot[1]
+        if (reminders.db is not self.db or action.kind != "notify" or action.project != slot[0] or action.object != slot[1]
                 or action.version != digest(slot)):
             return "denied"
 
@@ -201,10 +227,17 @@ class Actions:
                             lambda receipt: reminders.confirm(slot, receipt, self.clock()))
 
     def send(self, actor, action, ticket, port, reminders, slot):
-        if (action.kind != "notify" or action.project != slot[0] or action.object != slot[1]
+        if (reminders.db is not self.db or action.kind != "notify" or action.project != slot[0] or action.object != slot[1]
                 or action.version != digest(slot)):
             return "denied"
         status = self.execute(actor, action, ticket, port, lambda: reminders.reserve(slot, self.clock()))
         if status == "confirmed":
             reminders.confirm(slot, self.record(action)["receipt"], self.clock())
+        elif status == "blocked":
+            # A freeze during the final grant read can leave an unsubmitted reservation.
+            with writing(self.db):
+                effect = self.record(action)
+                if (effect["status"], effect["reason"], effect["tries"]) == ("blocked", "authorization changed", 1):
+                    self.db.execute("""UPDATE slots SET status='cancelled' WHERE project=? AND task=? AND name=?
+                                     AND revision=? AND due=? AND status='unknown' AND receipt IS NULL""", slot)
         return status
