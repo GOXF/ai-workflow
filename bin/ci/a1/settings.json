@@ -20,5 +20,6 @@
     "DOTNET_NOLOGO": "1"
   },
   "mem_per_heavy_gb": 3,
-  "mem_reserve_gb": 2
+  "mem_reserve_gb": 2,
+  "claim_delay": 0
 }

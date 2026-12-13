@@ -1,5 +1,12 @@
 # 修改记录（公开部分）
 
+## 2026-12-13 北京 · 所有编译任务谁空谁接（依据：用户 2026-12-13 14:29 北京「我要求的是所有任务都只有（谁空谁接），不止 linux 或者 windows。其他的也是这个规则。他们的区分无非就是什么机器能跑他们」；14:32「按推荐，批了」；计划 docs/plans/any-free-machine.md；待用户批合并）
+- 新 bin/ci/caps.py：任务标签 → 需求（goxf-server/goxf-a1→linux、goxf-win→windows、开发机标签→windows，私密配置 label_needs 可覆盖；不认识的标签原样当需求），机器能力（设定 caps + 私密配置 caps），can_run = 需求 ⊆ 能力。
+- bin/ci/dispatch.py：classify 改为本机标签照旧马上接，其余自托管任务需求 ⊆ 本机能力、排队超过 claim_delay 秒就接（编译机带任务全部标签，标 light 的算轻），primary、secondary 都接，每轮最多新接一个；取代原来的 A1 离线改派（A1_GRACE、a1_state）、原定机器忙超 GRACE 改派（pickwatch）、开发机离线 10 分钟改派（reassign）。no_reassign 只拦主服务器；谁都跑不了的任务只提醒；goxf-any 算 peer 标签。
+- bin/ci/settings.py：新键 caps、claim_delay（默认 60）；bin/ci/a1/settings.json 加 claim_delay 0。
+- bin/ci/reap.py：没接到活的一次性编译机（任务已被别的编译机接走或已结束、本机没有 Runner.Worker）起来超 3 分钟就结束并从 GitHub 注销。
+- bin/ci/bridgerun.py：accepts 改用 caps.can_run（需求里要有 windows），goxf-win 马上接，其余按 claim_delay（默认 120 秒）接，不再等开发机离线 grace；保留 80% 门槛、max、低优先级。
+- tests/test_any_free.py（新）；test_dispatch、test_dispatch_pick、test_bridgerun 改用例；check.yml 加跑 test_any_free、test_bridgerun。
 ## 2026-12-13 北京 · 教训第三批：合并要授权原话、看凭据用 keyinfo、新收尾规则回扫存量（依据：教训 2026-12-13 13:25、13:45、13:50 北京；待用户批）
 - bin/merge.py：新必填 --auth "<用户原话+时间>"（--dry-run 除外），原话没有「合并」二字退出码 4；tests/test_merge_auth.py。
 - 新 bin/keyinfo.py：看凭据文件只出行数、长度、前缀类型、sha8；WORKFLOW「规则只在仓库」节、docs/vault.md 各一句；tests/test_keyinfo.py。

@@ -13,6 +13,7 @@ bin/ci/overflow.py            # 服务器服务（溢出层），说明在 CI.md
 bin/pick.py                   # machines-idle 与调度共用的探测和比法，AI 用 machines-idle
 bin/ci/pickwatch.py           # 调度查原定机器空不空，说明在 docs/machine-pick.md
 bin/ci/stuck.py               # 服务器定时（排队卡住），说明在 CI.md
+bin/ci/caps.py                # 调度与桥共用的需求/能力匹配（谁空谁接），说明在 CI.md「怎么用」与文件头
 bin/ci/reap.py                # 调度收尾 GitHub 已结束的本地编译机，说明在它的文件头（dispatch.py 调用）
 bin/ci/settings.py            # 调度程序机器设定（标签、并发、角色），说明在 CI.md「东京 A1 编译机」
 bin/ci/a1/install.sh          # 东京 A1 编译机安装，说明在 CI.md「东京 A1 编译机」
