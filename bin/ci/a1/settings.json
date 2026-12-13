@@ -18,5 +18,7 @@
     "NUGET_PACKAGES": "/data/ci/cache/nuget",
     "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
     "DOTNET_NOLOGO": "1"
-  }
+  },
+  "mem_per_heavy_gb": 3,
+  "mem_reserve_gb": 2
 }
