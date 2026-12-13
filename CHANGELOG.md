@@ -1,5 +1,8 @@
 # 修改记录（公开部分）
 
+## 2026-12-14 北京 · W04 #177（依据：#173 规划、#199 复用基线；仅本地候选）
+- 从 #199 既有拉取信号补扫经核准的规则版本。保留旧 MCP 入口和独立回执，拒绝混版与越界；回退用新序号恢复。说明见 runnorm/README.md。
+
 ## 2026-12-13 北京 · 生产机编译机 PATH 改写进 .env（依据：用户 2026-12-13 22:24 北京「要开」；#171 写的 .path 实测 Windows 版 runner 不读，douyin-console #457 重跑 18:01 门槛仍 bash: command not found）
 - bin/ci/bridgerun.py start_cmd：有 Program Files\Git\bin\bash.exe 时往一次性编译机 .env 追加 PATH=Git\bin;当前 PATH，不再写 .path。
 - tests/test_bridgerun.py 改用例。

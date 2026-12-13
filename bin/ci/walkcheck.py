@@ -31,7 +31,7 @@ def check(files, body):
     lines = [l for l in sec.splitlines() if l.strip()]
     miss = []
     for name, keys in PERSONAS:
-        match = next((line for line in lines if any(k in re.split(r'[:：]', line, 1)[0] for k in keys)
+        match = next((line for line in lines if any(k in re.split(r'[:：]', line, maxsplit=1)[0] for k in keys)
                       and re.search(r'[:：]\s*\S', line)), None)
         if match is None:
             miss.append(name)

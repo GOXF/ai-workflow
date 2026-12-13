@@ -54,6 +54,10 @@ def main():
         if b:
             alert('blocked', b)
     elif not files:
+        if os.environ.get("AIW_RULE_LEDGER"):
+            sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            from runnorm.pull import after_pull
+            after_pull()  # 只同步已批准的本地版本；pull 本身不赋予发布权
         try:
             os.remove(STATE)
         except OSError:

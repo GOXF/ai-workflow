@@ -29,7 +29,19 @@ import rulefp
 RULES = rulecatalog.RULES
 
 
-def _read(rel):
+def published():
+    if not os.environ.get("AIW_RULE_ENDPOINT"):
+        return None
+    root = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    from runnorm.pull import published as snapshot
+    return snapshot()
+
+
+def _read(rel, snapshot=None):
+    if snapshot is not None:
+        return snapshot["entries"][rulecatalog.BY_PATH[rel]]["text"].encode()
     return rulefp.source(ROOT, rel).read_bytes()
 
 
@@ -38,7 +50,9 @@ def fp(data):
     return hashlib.sha256(data).hexdigest()[:12]
 
 
-def available():
+def available(snapshot=None):
+    if snapshot is not None:
+        return {k: RULES[k] for k in snapshot["entries"]}
     out = {}
     for key, row in RULES.items():
         try:
@@ -51,16 +65,17 @@ def available():
 
 def read_rule(name):
     name = rulecatalog.BY_PATH.get(name, name)
-    if name not in available():
+    snapshot = published()
+    if name not in available(snapshot):
         raise ValueError('未登记、不可用或受限的规则')
     rel = RULES[name][0]
-    data = _read(rel)
+    data = _read(rel, snapshot)
     return {'name': name, 'file': rel, 'fingerprint': fp(data), 'text': data.decode('utf-8')}
 
 
-def skill_files(name):
+def skill_files(name, snapshot=None):
     rel, desc = RULES[name]
-    body = _read(rel)
+    body = _read(rel, snapshot)
     head = ('---\nname: %s\ndescription: %s\n---\n\n' % (name, desc)).encode()
     note = ('<!-- 来源：GOXF/ai-workflow %s，指纹 %s -->\n\n' % (rel, fp(body))).encode()
     return {'SKILL.md': head + note + body}
@@ -79,7 +94,9 @@ def build():
 
     class RuleSkills(SkillCatalogProvider):
         async def load_skills(self):
-            return [Skill.from_files(skill_files(n)) for n in sorted(available()) if n in rulecatalog.LEGACY]
+            snapshot = published()
+            return [Skill.from_files(skill_files(n, snapshot)) for n in sorted(available(snapshot))
+                    if n in rulecatalog.LEGACY]
 
     auth = None
     token = os.environ.get('AIW_MCP_TOKEN')
@@ -93,8 +110,9 @@ def build():
     @mcp.tool
     def list_rules() -> list[dict]:
         """列出所有规则：名字、仓库文件、指纹、什么时候用。"""
-        return [{'name': n, 'file': rel, 'fingerprint': fp(_read(rel)), 'use': d}
-                for n, (rel, d) in sorted(available().items())]
+        snapshot = published()
+        return [{'name': n, 'file': rel, 'fingerprint': fp(_read(rel, snapshot)), 'use': d}
+                for n, (rel, d) in sorted(available(snapshot).items())]
 
     @mcp.tool
     def get_rule(name: str) -> dict:
@@ -105,6 +123,16 @@ def build():
     def fingerprint() -> dict:
         """各规则当前指纹，用来核对本地副本是否过期。每个新对话开工先调这个；与副本不同就 get_rule 重取。
         total 是规则总指纹（含 CI.md、docs/ 等全部规则文档，与 audit.py --fp 一致，2026-12-13 加）：变了而 get_rule 取不到的那份，请用户或有服务器通道的 AI 转述。"""
+        snapshot = published()
+        if snapshot:
+            rows = snapshot["entries"]
+            result = {k: v["sha256"][:12] for k, v in rows.items()}
+            paths = rulefp.rule_files(ROOT)
+            pairs = [(p, result[rulecatalog.BY_PATH[p.replace(os.sep, "/")]]) for p in paths
+                     if rulecatalog.BY_PATH.get(p.replace(os.sep, "/")) in rows]
+            if len(pairs) != len(rows):
+                raise ValueError("legacy path mapping incomplete")
+            return dict(result, total=rulefp.total(pairs), applicable=snapshot["applicable"], seq=snapshot["seq"])
         version = rulefp.applicable(ROOT)
         d = {n: fp(_read(rel)) for n, (rel, _) in sorted(available().items())}
         d['total'] = rulefp.total(rulefp.each(ROOT))
