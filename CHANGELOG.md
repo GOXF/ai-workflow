@@ -1,5 +1,11 @@
 # 修改记录（公开部分）
 
+## 2026-12-13 北京 · ops 页面（控制台）并进仓库 console/（依据：用户 2026-12-13 22:27 北京「把这整个都合进ai-workflow里面，他相当于控制台」、22:35「开」）
+- console/src、console/systemd：页面生成、后台脚本、模板、systemd 单元；IP、域名、账号、机器名写成 @@名字@@，真值只在服务器私密文件。
+- console/render.py 生成到运行目录（变了才写、先备份、缺值不写）；console/README.md 写怎么改。
+- tests/test_console.py。
+- 回滚：revert 本 PR。
+
 ## 2026-12-13 北京 · 生产机编译机 PATH 改写进 .env（依据：用户 2026-12-13 22:24 北京「要开」；#171 写的 .path 实测 Windows 版 runner 不读，douyin-console #457 重跑 18:01 门槛仍 bash: command not found）
 - bin/ci/bridgerun.py start_cmd：有 Program Files\Git\bin\bash.exe 时往一次性编译机 .env 追加 PATH=Git\bin;当前 PATH，不再写 .path。
 - tests/test_bridgerun.py 改用例。
