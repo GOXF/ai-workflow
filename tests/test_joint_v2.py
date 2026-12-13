@@ -46,6 +46,18 @@ def offline(tmp):
         assert subprocess.run(command, cwd=ROOT, capture_output=True, timeout=80).returncode != 0
     assert page.read_text(encoding="utf8") == html and not (tmp/"wrong.txt").exists()
     assert not (ROOT/"unexpected.html").exists()
+    trial = tmp / "blind.html"
+    proc = subprocess.run(args[:-2]+["trial", str(trial)], cwd=ROOT, capture_output=True, timeout=80)
+    assert proc.returncode == 0, proc.stderr
+    from runnorm.store import digest
+    result = json.loads(proc.stdout)
+    assert result["sha256"] == digest(trial.read_bytes()) and result["questions"] == 10
+    handout = trial.read_text(encoding="utf8")
+    assert result["page"] in handout and "@@DASHBOARD@@" not in handout
+    assert "connect-src 'none'" in handout and "fetch(" not in handout and "localStorage" not in handout
+    assert handout.count("data-task=") == 10 and 'id=&quot;tasks-data&quot;' in handout
+    assert subprocess.run(args[:-2]+["trial", str(trial)], cwd=ROOT, capture_output=True).returncode != 0
+    assert result["sha256"] == digest(trial.read_bytes())
 
 
 def exercise(tmp):

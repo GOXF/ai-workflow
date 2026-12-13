@@ -55,6 +55,16 @@ python -B -X utf8 -m runnorm preview "$env:TEMP\RunNorm-review.html"
 
 `adapt_generator` 只对 #199 已识别的锚点插入关联逻辑；用同一 ID 连接原有 `tasks()`、`board()` 和任务明细。`preview.original(view)` 仅在临时目录演练。`overlay` 不传新增视图即保留原页；无法识别锚点时不替换。测试 `tests/test_today_v2.py`。自动化定位计时不替代独立人员的盲测。
 
+**十题盲测**：在构建过核心的工作树或恢复包里执行：
+
+```powershell
+python -B -X utf8 -m runnorm trial "$env:TEMP\RunNorm-trial.html"
+```
+
+保留输出的 `page` 摘要，把新 HTML 交给未见过题目的人离线打开。每题重新打开 #199 原首页，按第一次展开目标证据计时，跳过、隐藏页面、答错、超过 10 秒或超过两次点击均不通过。只复制最后的匿名 JSON；刷新即清空。把 JSON 存在仓库外后，用 `Get-Content -Raw 答卷.json | python -B -X utf8 -m runnorm.trial 生成时的page摘要` 复算。复算拒绝错卷和重复题号，9/10 只是计分达标，不能证明独立参与或作为切换许可。
+
+有本地 playwright-core 和 Chromium 时，可在源码目录运行 `node tests/trial-browser.cjs 离线页.html` 自检。桌面应得 10 分；手机故意跳过、多点、超时、答错，预期 6 分。只跑合成页，不接收真实工作台。
+
 ## W10 #183 · 来源与采用点
 
 `sources.library` 即模块级 `library()`，直接读取既有 references/items；使用方登记项目、版本、范围和定制，按来源或项目查采用点、工单、PR、许可、测试及放弃理由。撤回或修订后只标记已采用点待复核。授权集合由宿主提供，受限登记不进入公开索引。

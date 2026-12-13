@@ -13,38 +13,27 @@ from runnorm.store import open_store
 from runnorm.tasks import Book
 from runnorm.today import confirm, draft, evidence_link, panel, join_items
 
-TODAY, NOW = "2026-01-03", 1767403800
+from runnorm.trial import TODAY, NOW, sample, grade
 
 
-def sample(tmp):
-    db = open_store(tmp / "day.db")
-    book = Book(db)
-    reminders = Reminders(book)
-    facts = {}
-    cases = [
-        ("确认本次上线范围", "等待负责人确认", "产品"),
-        ("核对回写凭证", "等待核销凭证", "交付"),
-        ("恢复工作流同步", "服务加载失败", "平台"),
-        ("确认构建队列", "预留容量不足", "编译"),
-        ("补充发布检查", "必跑检查缺失", "质量"),
-        ("接管离线任务", "执行端未连接", "交付"),
-        ("复核来源修订", "上游版本变化", "产品"),
-        ("检查构建记录", "作业尚未结束", "编译"),
-        ("复核提醒时点", "发送结果未知", "平台"),
-        ("验收修复候选", "等待独立复核", "质量"),
-    ]
-    for i, (title, why, owner) in enumerate(cases):
-        p = "有序" if i % 2 == 0 else "协作"
-        fields = dict(q=1+(i % 4), group="人工", order=i, owner=owner, minutes=15+i, priority=i%3+1,
-                      plan="2026-01-02" if not i else TODAY, due="2026-01-03" if i<3 else "2026-01-08",
-                      confirmed=not i, evidence=f"凭据 {100+i}", commitment=f"需求 {20+i}")
-        task = book.ingest(p, str(i), f"tracker:{i}", title, fields=fields)["id"]
-        facts[p, task] = dict(waiting=why, progress="已提交核验", needs_me=True, at=NOW-60,
-                              link=f"https://github.com/example/project/actions/runs/{100+i}",
-                              resource="构建队列", check="待核", pr=f"PR {30+i}", receipt="已接收")
-        if not i:
-            reminders.schedule(p, task, "manual", "2026-01-03T12:30", "Asia/Shanghai", channel="合成通道")
-    return db, book, reminders, facts
+def grading():
+    page = "f"*64
+    answers = [[i, 10000, 2, i, i] for i in range(10)]
+    data = dict(page=page, answers=answers)
+    assert grade(data, page) == dict(passed=10, threshold=True, independent_review="required")
+    answers[0][1] += 1
+    assert grade(data, page)["threshold"]
+    answers[1][2] = 3
+    assert not grade(data, page)["threshold"]
+    answers[2][3] = 7
+    answers[3] = [3, None, 0, None, None]
+    assert grade(data, page)["passed"] == 6
+    refused(grade, data, "a"*64)
+    refused(grade, dict(data, passed=10), page)
+    refused(grade, dict(data, answers=answers[1:]), page)
+    for row in ([1, 1000, 1, 1, 1], [0, 0, 0, 0, 0], [0, -1, 1, 0, 0], [0, 3000, True, 0, 0],
+                [0, 1000, 1, False, 0], [0, None, 1, 0, 0], [0, 1000, 1, 10, 0]):
+        refused(grade, dict(data, answers=[row, *answers[1:]]), page)
 
 
 def planning(tmp):
@@ -160,6 +149,7 @@ def exercise(tmp):
 if __name__ == "__main__":
     with TemporaryDirectory() as td:
         exercise(Path(td))
+        grading()
         planning(Path(td))
         renamed_source(Path(td))
         print("W09: confirmed + manual capacity first, adaptive draft, independent next / prior receipts")

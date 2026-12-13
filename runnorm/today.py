@@ -99,10 +99,11 @@ def confirm(book, row, actor, now, date_value, revision, event, reason):
 def detail(r):
     url = r["link"]
     link = f'<a href="{text(url)}" target="_blank" rel="noreferrer">查看作业</a>' if evidence_link(url) else ""
-    facts = [("责任人", r["owner"]), ("等待", r["block"] or "无"), ("最近进展", r["progress"]),
+    facts = [("责任人", r["owner"]), ("等待", r["block"] or "无"), ("凭证", r["evidence"] or "暂无"),
+             ("最近进展", r["progress"]),
              ("采集", time_label(r["at"])), ("检查", "未知" if r["stale"] else r["check"]),
              ("资源", "未知" if r["stale"] else r["resource"]), ("PR", r["pr"]),
-             ("执行回执", r["receipt"]), ("凭证", r["evidence"] or "暂无"),
+             ("执行回执", r["receipt"]),
              ("承诺", r["commitment"] or "无"), ("原期限", r["original_due"] or "未设"),
              ("延期原因", r["reason"] or "无"), ("下一步", r["next"])]
     desc = "".join(f"<div><dt>{k}</dt><dd>{text(v)}</dd></div>" for k, v in facts)

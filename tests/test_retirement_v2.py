@@ -127,6 +127,10 @@ def recover(tmp):
         html = preview.read_text(encoding="utf8")
         assert "未接入规则账本 · 实际版本未知" in html and "已采纳 · 查看待办" in html
         assert 'id="rn-today"' in html and "connect-src 'none'" in html and "fetch(" not in html
+        trial = tmp / (key+".trial.html")
+        result = subprocess.run([sys.executable, "-B", "-X", "utf8", "-m", "runnorm", "trial", str(trial)],
+                                cwd=target, capture_output=True, timeout=100)
+        assert result.returncode == 0 and trial.read_text(encoding="utf8").count("data-task=") == 10
         try:
             restore(path, sha(blob), target)
         except FileExistsError:
