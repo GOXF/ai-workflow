@@ -92,3 +92,6 @@ install -m 644 bin/vault/systemd/aiw-vault-api.service bin/vault/systemd/aiw-vau
 systemctl daemon-reload && systemctl enable --now aiw-vault-api aiw-vault-api-watch.timer
 ```
 离线测试：`python3 tests/test_vault.py`。实测只用 `.invalid` 测试域名；没有「AI 新建」时可设 `SECRET_TEST_PERSONAL=1` 把 `.invalid` 测试条目写进 AI 账号自己的库，测完删掉（其他域名一律不允许）。
+
+## 看凭据文件的形状（2026-12-13 加，依据：教训 12-13 13:50 北京 sed 遮挡打印，凭据进上下文同类累计多次）
+只想知道文件格式、有几把钥匙、是否变了：python3 bin/keyinfo.py <文件>，只出行数、每行长度、前缀类型、sha256 前 8 位，不出任何原文片段。不要用 sed/grep 遮挡后打印。
