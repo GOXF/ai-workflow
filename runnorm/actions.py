@@ -19,7 +19,13 @@ CREATE TABLE IF NOT EXISTS pilot (
  singleton INTEGER PRIMARY KEY CHECK(singleton=1), project TEXT NOT NULL, kind TEXT NOT NULL,
  plan TEXT NOT NULL, phase TEXT NOT NULL, writer TEXT NOT NULL, epoch INTEGER NOT NULL, since INTEGER NOT NULL);
 """
-KINDS = {"notify", "writeback", "create", "render", "deploy", "dispatch", "cancel", "comment", "repair", "acceptance", "cutover", "retire", "publish_rule"}
+EXECUTION_KINDS = {"dispatch", "cancel", "comment"}
+KINDS = EXECUTION_KINDS | {"notify", "writeback", "create", "render", "deploy", "repair",
+                           "acceptance", "cutover", "retire", "publish_rule"}
+
+
+def has_proof(value):
+    return isinstance(value, str) and bool(value.strip())
 
 
 @dataclass(frozen=True)
@@ -92,7 +98,7 @@ class Actions:
                 return "confirmed"
             if old["status"] == "manual" and status != "confirmed":
                 return "manual"
-            if status == "confirmed" and (not isinstance(receipt, str) or not receipt.strip()):
+            if status == "confirmed" and not has_proof(receipt):
                 raise ValueError("missing proof")
             self.db.execute("UPDATE effects SET status=?,receipt=?,touched=?,reason=? WHERE id=?",
                             (status, receipt, self.clock(), reason, action.key))
@@ -115,14 +121,14 @@ class Actions:
             return "unknown"
         if not isinstance(result, dict) or result.get("key") != action.key:
             return "unknown"
-        if result.get("state") == "confirmed" and result.get("proof"):
+        if result.get("state") == "confirmed" and has_proof(result.get("proof")):
             return self._save(action, "confirmed", "readback", result["proof"])
         return old["status"]
 
     def execute(self, actor, action, ticket, port, prepare=None, *, current=None):
         """Prepare once; check live eligibility after the last approval read, not before it."""
-        if action.kind in {"acceptance", "cutover", "retire"}:
-            return "denied"  # Review tickets never authorize an external effect.
+        if action.kind in EXECUTION_KINDS or action.kind in {"acceptance", "cutover", "retire"}:
+            return "denied"  # Only Runs can supply a live job check; review tickets never authorize writes.
         if action.requires_source:
             current = None  # A bound adapter must supply the live source, never a generic caller.
         return self._run(actor, action, ticket, port, prepare, current)
@@ -171,7 +177,7 @@ class Actions:
         if not isinstance(result, dict) or result.get("key") != action.key:
             return "unknown"
         state = result.get("state")
-        if state == "confirmed" and result.get("proof"):
+        if state == "confirmed" and has_proof(result.get("proof")):
             return self._save(action, "confirmed", "acknowledged", result["proof"])
         if state in ("queued", "failed"):
             return self._save(action, state, "awaiting reconciliation")
@@ -179,7 +185,7 @@ class Actions:
 
     def recover(self, actor, action, ticket, port, still_current, finalize=None):
         """One reconciler per private ledger. Only proven non-application may be retried."""
-        if action.requires_source:
+        if action.requires_source or action.kind in EXECUTION_KINDS:
             return "denied"
         return self._locked_recovery(actor, action, ticket, port, still_current, finalize)
 
@@ -217,13 +223,13 @@ class Actions:
             result = None
         if not isinstance(result, dict) or result.get("key") != action.key:
             result = {}
-        if result.get("state") == "confirmed" and result.get("proof"):
+        if result.get("state") == "confirmed" and has_proof(result.get("proof")):
             return self._save(action, "confirmed", "recovered by readback", result["proof"])
         if old["status"] == "manual":
             return "manual"
         checks = 1 + (entry["checks"] if entry else 0)
         definite = (result.get("state") == "failed" and result.get("applied") is False
-                    and result.get("retryable") is True and result.get("proof")
+                    and result.get("retryable") is True and has_proof(result.get("proof"))
                     and type(result.get("attempt")) is int and result["attempt"] == old["tries"])
         reason = "proven failure" if definite else "unresolved receipt"
         with writing(self.db):

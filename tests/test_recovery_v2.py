@@ -140,8 +140,36 @@ def historical(tmp):
     assert calls == [500, 560, 620] and json.loads(path.read_text())["state"]["demo"]["restore_attempts"] == 3
 
 
+def malformed_receipts(tmp):
+    from contextlib import closing
+    with closing(open_store(tmp / "invalid-proof.db")) as db:
+        now = [100]
+        port = Stub()
+        op = Action("p", "writeback", "demo", "v2", "mark")
+        permit = dict(op.expected("a"), expires=4102444800)
+        ops = Actions(db, lambda _: permit, lambda *_: True, lambda: now[0])
+
+        def unproven(key, action):
+            return dict(Stub.apply(port, key, action), proof=True)
+
+        port.apply = unproven
+        assert ops.execute("a", op, "w", port) == "unknown"
+        port.results[op.key]["proof"] = ["ack"]
+        assert ops.reconcile(op, port) == "unknown"
+        for proof in (" ", True, [1]):
+            now[0] += 61
+            port.results[op.key].update(state="failed", applied=False, retryable=True, attempt=1, proof=proof)
+            assert ops.recover("a", op, "w", port, lambda: True) == "unknown"
+            assert ops.record(op)["tries"] == len(port.calls) == 1
+        now[0] += 61
+        port.results[op.key].update(state="confirmed", proof="ack-1")
+        assert ops.recover("a", op, "w", port, lambda: True) == "confirmed" and len(port.calls) == 1
+    print("W17: malformed proofs never confirm or retry; late valid receipt closes without replay")
+
+
 if __name__ == "__main__":
     with TemporaryDirectory() as td:
         exercise(Path(td))
         historical(Path(td))
+        malformed_receipts(Path(td))
     print("W17: D08 readback only after crash; 1 writer; cooldown + ceilings; no auto-public; private only")

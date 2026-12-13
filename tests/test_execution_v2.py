@@ -10,7 +10,7 @@ from runnorm.actions import Actions
 from runnorm.agent import install
 from runnorm.console import overlay
 from runnorm.engine import executable, request
-from runnorm.execution import Run, Runs
+from runnorm.execution import Run, Runs, panel
 from runnorm.preview import original
 from runnorm.store import digest, open_store
 from runnorm.tasks import Book
@@ -132,6 +132,135 @@ def demo(tmp):
     print("W15: one local launch, timeout + restart, one cancel/comment, old epoch fenced, #199 job evidence")
 
 
+def receipt_edges(tmp):
+    from contextlib import closing
+    from types import SimpleNamespace
+    with closing(open_store(tmp / "evidence.db")) as db:
+        tickets, primary, now = {}, [True], [101]
+        ops = Actions(db, tickets.get, lambda *_: True, lambda: now[0])
+        ctl = Runs(Book(db), ops, lambda: primary[0])
+        item = ctl.book.ingest("a", "new", "issue:7", "test")
+        held = ctl.book.apply("a", item["id"], "c", 1, "claim", "alice", 0, 80, until=500)
+        run = Run.from_claim(held, 1, "ci")
+        url = "https://github.com/example/a/actions/runs/20/job/1"
+        initial = ctl.register(run, url, 80)
+        for field, value in (("job", True), ("attempt", 1.0), ("generation", True), ("worker", " ")):
+            refused(replace, run, **{field: value})
+        receipt = dict(run=asdict(run), at=101, state="success", proof="state-1")
+        stopped = dict(run=asdict(run), exited=True, proof="exit-1")
+        port = SimpleNamespace(inspect=lambda _: receipt, stopped=lambda _: stopped)
+        for bad in (dict(state=[]), dict(at=79), dict(at=True), dict(at=102), dict(run=None),
+                    dict(run=dict(asdict(run), owner="other")), dict(run=dict(asdict(run), attempt=True)),
+                    dict(run=dict(asdict(run), job=1.0)), dict(run=dict(asdict(run), generation=True)),
+                    dict(proof=True), dict(proof="  "), dict(proof={})):
+            port.inspect = lambda _, bad=bad: dict(receipt, **bad)
+            assert not ctl.release(run, port) and ctl.record(run) == initial, bad
+
+        def demote(result):
+            primary[0] = False
+            return result
+
+        port.inspect = lambda _: demote(receipt)
+        assert not ctl.release(run, port) and ctl.record(run) == initial
+        primary[0] = True
+        port.inspect = lambda _: receipt
+        for bad in (dict(exited=1), dict(proof=True), dict(proof=" "), dict(proof=["unknown"]),
+                    dict(run=dict(asdict(run), generation=1.0))):
+            port.stopped = lambda _, bad=bad: dict(stopped, **bad)
+            assert not ctl.release(run, port) and ctl.record(run)["released"] is None
+        port.stopped = lambda _: demote(stopped)
+        assert not ctl.release(run, port)
+        primary[0] = True
+
+        def delayed(_):
+            now[0] += 121
+            return stopped
+
+        port.stopped = delayed
+        assert not ctl.release(run, port) and ctl.record(run)["released"] is None
+        receipt["at"] = now[0]
+        stub = Stub()
+        for kind in ("dispatch", "cancel", "comment"):
+            act = run.action(kind)
+            tickets[kind] = dict(act.expected("alice"), expires=4102444800)
+            assert ops.execute("alice", act, kind, stub, current=lambda: True) == "denied"
+            assert ops.recover("alice", act, kind, stub, lambda: True) == "denied"
+        assert not stub.calls
+        stub.inspect = port.inspect
+        stub.mode = "failed"
+        assert ctl.execute(run, "comment", "comment", stub) == "failed"
+        stub.results[run.action("comment").key].update(applied=False, retryable=True, attempt=1)
+        port.stopped = lambda _: stopped
+        assert ctl.release(run, port)
+        saved = ctl.record(run)
+        now[0] += 60
+        receipt.update(at=now[0], proof="late")
+        assert not ctl.observe(run, port) and not ctl.release(run, port) and ctl.record(run) == saved
+        assert ctl.execute(run, "comment", "comment", stub, recovery=True) == "blocked"
+        assert len(stub.calls) == 1
+    print("W15: strict owner, attempt, generation, timestamps and exit proof; no unbound or late effects")
+
+
+def local_process(tmp):
+    import json
+    from contextlib import ExitStack
+    from subprocess import PIPE, Popen
+    path = tmp / "process.db"
+    run_url = "https://github.com/example/a/actions/runs/8/job/7"
+    with ExitStack() as stack:
+        port = Stub()
+        target = install(tmp / "process-only", digest(executable().read_bytes()))
+        processes = []
+
+        def launch(key, action):
+            child = stack.enter_context(Popen([target], cwd=tmp, stdin=PIPE, stdout=PIPE, stderr=PIPE))
+            processes.append(child)
+            return Stub.apply(port, key, action)
+
+        def inspect(r):
+            if not processes:
+                state = "queued"
+            else:
+                status = processes[0].poll()
+                state = "running" if status is None else "success" if status == 0 else "failure"
+            return dict(run=asdict(r), at=103, state=state, proof=digest([state, r.job]))
+
+        def connect():
+            db = open_store(path)
+            stack.callback(db.close)
+            return Runs(Book(db), Actions(db, permits.get, lambda *_: True, lambda: 103), lambda: True)
+
+        permits = {}
+        ctl = connect()
+        item = ctl.book.ingest("a", "new", "issue:7", "local")
+        held = ctl.book.apply("a", item["id"], "c", 1, "claim", "alice", 0, 100, until=300)
+        run = Run.from_claim(held, 7, "ci")
+        ctl.register(run, run_url, 100, 120)
+        permits["d"] = dict(run.action("dispatch").expected("alice"), expires=4102444800)
+        port.apply, port.inspect = launch, inspect
+        assert ctl.execute(run, "dispatch", "d", port) == "confirmed"
+        assert ctl.observe(run, port)["state"] == "running"
+        ctl.db.close()
+        ctl = connect()
+        assert ctl.execute(run, "dispatch", "d", port) == "confirmed" and len(processes) == 1
+        child = processes[0]
+        assert not ctl.release(run, port) and child.poll() is None
+        stdout, stderr = child.communicate(b'{"op":"identity"}\n', timeout=10)
+        assert child.returncode == 0 and not stderr and json.loads(stdout)["protocol"] == 1
+        port.stopped = lambda r: dict(run=asdict(r), exited=child.poll() == 0, proof=digest(stdout))
+        assert ctl.release(run, port) and not ctl.release(run, port)
+        ctl.db.close()
+        ctl = connect()
+        final = ctl.record(run)
+        assert final["state"] == "success" and final["exit_proof"] == digest(digest(stdout))
+        assert ctl.view("a") == [final] and not ctl.release(run, port)
+        assert "退出凭据未知" not in panel([final]) and "退出凭据未知" in panel([dict(final, exit_proof=None)])
+        ctl.db.close()
+    print("W15: live process across controller restart; one launch, real exit and one release")
+
+
 if __name__ == "__main__":
     with TemporaryDirectory() as td:
         demo(Path(td))
+        receipt_edges(Path(td))
+        local_process(Path(td))

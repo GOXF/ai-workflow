@@ -116,7 +116,47 @@ def replay(tmp):
     return side
 
 
+def late_receipt(tmp):
+    from contextlib import closing
+    path = tmp / "late.db"
+    db = open_store(path)
+    choice = sample(db)["choices"][0]
+    db.close()
+    with closing(open_store(path)) as db:
+        shadow = Shadow(db)
+
+        def follow(status, age, actual):
+            job = dict(JOB, status=status, runner="page-only")
+            snap = collect(dict(SNAP, jobs=[job]), {"ci": PROBE})
+            ack = {("a", 41): actual} if actual else None
+            return shadow.compare(snap, [MACHINE], {"a": POLICY}, NOW+age, ack)
+
+        for status, age in (("queued", 1), ("in_progress", 90)):
+            report = follow(status, age, "accepted")
+            row, = report["choices"]
+            assert row["reserved"] == choice["suggested"] and row["actual"] == "accepted"
+            assert row["generation"] == 1 and not row.get("suggested")
+            assert all(row[k] == choice[k] for k in ("current", "page", "reasons"))
+            page = overlay(original(), shadow=report)
+            assert "<td>ci</td><td>second</td><td>accepted</td>" in page
+        assert follow("in_progress", 91, None)["choices"][0]["actual"] is None
+        assert not shadow.release("a", 41, True) and shadow.release("a", 41, 1)
+        assert follow("in_progress", 92, "accepted")["choices"][0]["generation"] == 1
+        assert not follow("in_progress", 301, "accepted")["choices"]
+        assert db.execute("SELECT generation,expires FROM shadow_holds").fetchone()[:] == (1, 0)
+        # No original candidate is a decision too; a later pickup must not invent one.
+        blocked = collect(SNAP, {"ci": dict(PROBE, TMP=0.5)})
+        original_choice, = shadow.compare(blocked, [MACHINE], {"a": POLICY}, NOW+93)["choices"]
+        assert original_choice["suggested"] is None
+        late, = follow("in_progress", 94, "outside")["choices"]
+        assert not late.get("reserved") and not late.get("generation") and late["actual"] == "outside"
+        assert late["reasons"] == original_choice["reasons"] and "临时空间" in late["reasons"]["ci"]
+        assert follow("in_progress", 95, True)["choices"][0]["actual"] is None
+    print("W14: late pickup retains original comparison across restart; running never reserves again")
+
+
 if __name__ == "__main__":
     with TemporaryDirectory() as folder:
         scenarios(Path(folder))
         print("W14: original / shadow, 12 simulated minutes, cost units:", json.dumps(replay(Path(folder))))
+        late_receipt(Path(folder))

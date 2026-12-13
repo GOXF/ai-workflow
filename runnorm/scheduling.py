@@ -1,6 +1,7 @@
 """W14: read-only projection of #199 snapshots. Reservations affect the simulator only."""
 from collections import defaultdict, deque
 from datetime import datetime
+import json
 from math import ceil, isfinite
 from pathlib import Path
 import sys
@@ -9,7 +10,7 @@ from urllib.parse import urlsplit
 from .agent import caps
 from .console import text, time_label
 from .engine import decide
-from .store import writing
+from .store import encode, writing
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bin"))
 import pick
@@ -18,6 +19,8 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS shadow_holds(
  repo TEXT, job TEXT, worker TEXT, generation INTEGER, expires INTEGER,
  memory REAL, disk REAL, temporary REAL, PRIMARY KEY(repo,job));
+CREATE TABLE IF NOT EXISTS shadow_choices(
+ repo TEXT, job TEXT, decision TEXT, PRIMARY KEY(repo,job));
 """
 REASONS = dict(eligible="满足", policy="身份、项目、时段或能力不符", stale="采集过期", unavailable="探测失败",
                unknown="指标未知", capacity="并发已满", load="负载过高", memory="内存或预留不足",
@@ -120,6 +123,8 @@ class Shadow:
         self.db.executescript(SCHEMA)
 
     def release(self, repo, job, generation):
+        if type(job) is not int or type(generation) is not int:
+            return False
         with writing(self.db):
             return self.db.execute("""UPDATE shadow_holds SET expires=0
                 WHERE repo=? AND job=? AND generation=? AND expires>0""", (repo, job, generation)).rowcount == 1
@@ -138,8 +143,9 @@ class Shadow:
                 or not all(fresh(by_name[m["name"]], now) for m in valid)):
             return result
         result["state"] = "observed"
-        jobs = [j for j in snap["jobs"] if j.get("status") == "queued"]
-        for job in fair(jobs):
+        jobs = list(fair(j for j in snap["jobs"] if j.get("status") == "queued"))
+        jobs.extend(j for j in snap["jobs"] if j.get("status") == "in_progress")
+        for job in jobs:
             repo, jid = job["repo"], job["id"]
             policy = policies.get(repo)
             if not policy or repo not in snap.get("repos", ()) or job.get("private") is not True:
@@ -147,17 +153,33 @@ class Shadow:
                 continue
             with writing(self.db):
                 old = self.db.execute("SELECT * FROM shadow_holds WHERE repo=? AND job=?", (repo, jid)).fetchone()
-                if old and old["expires"] > now:
-                    result["choices"].append(dict(repo=repo, job=jid, reason="已有预留", generation=old["generation"],
-                                                  reserved=old["worker"]))
+                actual = (receipts or {}).get((repo, jid))
+                if not isinstance(actual, str) or not actual.strip():
+                    actual = None
+                running = job["status"] == "in_progress"
+                held = old and old["expires"] > now
+                saved = self.db.execute("SELECT decision FROM shadow_choices WHERE repo=? AND job=?",
+                                        (repo, jid)).fetchone()
+                if running or held or (actual and saved and (not old or old["expires"])):
+                    # The runner label is not a receipt; do not decide again for a running job.
+                    reason = "已在运行" if running else "已有预留" if held else "接单回执已到"
+                    row = dict(repo=repo, job=jid, actual=actual, reason=reason)
+                    if saved:
+                        row.update(json.loads(saved["decision"]))
+                    elif old:
+                        row.update(generation=old["generation"], reserved=old["worker"])
+                    result["choices"].append(row)
                     continue
                 row = self._choose(job, policy, valid, inventory, by_name, now)
-                row.update(repo=repo, job=jid, actual=(receipts or {}).get((repo, jid)))
+                row.update(repo=repo, job=jid, actual=actual)
                 if row["suggested"]:
                     gen = old["generation"] + 1 if old else 1
                     self.db.execute("INSERT OR REPLACE INTO shadow_holds VALUES(?,?,?,?,?,?,?,?)",
                                     (repo, jid, row["suggested"], gen, now+60, *row.pop("charge")))
                     row["generation"] = gen
+                decision = dict(current=row["current"], page=row["page"], reasons=row["reasons"],
+                                reserved=row["suggested"], generation=row.get("generation"), decided=snap["at"])
+                self.db.execute("INSERT OR REPLACE INTO shadow_choices VALUES(?,?,?)", (repo, jid, encode(decision)))
                 result["choices"].append(row)
         return result
 
@@ -203,8 +225,11 @@ def panel(view):
     body = []
     for row in view["choices"]:
         reasons = "；".join(f"{k}：{v}" for k, v in row.get("reasons", {}).items())
+        if "decided" in row:
+            reasons = f'排队采集 {time_label(row["decided"])} · {reasons}'
         parts = [f'{row["repo"]} / {row["job"]}', "、".join(row.get("page", [])), row.get("current"),
-                 row.get("suggested"), row.get("actual"), row.get("generation"), row.get("reason", reasons)]
+                 row.get("suggested") or row.get("reserved"), row.get("actual"), row.get("generation"),
+                 "；".join(filter(None, (row.get("reason"), reasons)))]
         body.append("<tr>" + "".join(f"<td>{text(p or '—')}</td>" for p in parts) + "</tr>")
     label = "数据未知，暂停建议" if view["state"] == "unknown" else "只读模拟，不派单"
     return ('<article class="rn" id="rn-shadow"><h3>调度对照</h3>'
