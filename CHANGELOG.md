@@ -1,5 +1,8 @@
 # 修改记录（公开部分）
 
+## 2026-12-13 北京 · 教训第七批归档（依据：教训收件箱满 3 条）
+- lessons/archive.md 归档 4 条，均不新增规则（1 条已由 #171 修脚本，3 条不升格）。
+
 ## 2026-12-13 北京 · 生产机编译机 PATH 带上 Git\bin（依据：用户 2026-12-13 17:43 北京「要」；douyin-console #457、main 3066ecb 的门槛任务被生产机一次性编译机接走，4 步全是 bash: command not found）
 - bin/ci/bridgerun.py start_cmd：机器上有 Program Files\Git\bin\bash.exe 时，给一次性编译机写 .path（Git\bin + 当前 PATH），shell: bash 的步骤能找到 bash；没装 Git 的机器不变。
 - tests/test_bridgerun.py 加用例。
