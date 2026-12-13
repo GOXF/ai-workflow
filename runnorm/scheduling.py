@@ -92,6 +92,13 @@ def budget(machine, metrics, job, policy, held, now, valid):
                and caps.norm(s.get("ARCH")) == arch and arch in ("arm64", "x64")
                and caps.can_run(caps.needs(labels, policy), caps.machine_caps(m))
                and not pick.in_quiet(m.get("quiet"), datetime.fromtimestamp(now, pick.BJ)))
+    health = s.get("health")
+    if health is not None:
+        if (health.get("project") != job["repo"] or health.get("worker") != m["name"]
+                or health.get("isolated") or not health.get("checked", now+1) <= now < health.get("next", 0)):
+            allowed = False
+        elif type(cap) is int:
+            cap = min(cap, health.get("limit", 0))
     busy = data["BUSY"]
     return dict(suitable=bool(allowed), production=m["kind"] == "prod", fresh=fresh(s, now),
                 ready=s.get("ONLINE") == 1 and (not windows or s.get("BASH") in (1, 2)),

@@ -1,5 +1,6 @@
 //! Pure decisions over JSON lines. The adapter, not this binary, owns I/O and authority.
 mod capacity;
+mod health;
 mod task;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -9,6 +10,9 @@ use std::io::{self, BufRead, Write};
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Request {
     Identity {},
+    Health {
+        facts: health::Observation,
+    },
     Capacity {
         budgets: Vec<capacity::Budget>,
     },
@@ -45,6 +49,7 @@ fn decide(req: Request) -> Result<Value, &'static str> {
         Request::Identity {} => Ok(json!({
             "protocol":1, "os":std::env::consts::OS, "arch":std::env::consts::ARCH
         })),
+        Request::Health { facts } => Ok(health::examine(facts)),
         Request::Capacity { budgets } => Ok(json!({
             "choices":budgets.iter().map(capacity::Budget::evaluate).collect::<Vec<_>>()
         })),
