@@ -22,20 +22,15 @@ import sys
 ROOT = os.environ.get('AIW_ROOT') or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # 技能名（小写、连字符）: (仓库内文件, 什么时候用)
-RULES = {
-    'global-rules': ('GLOBAL-RULES.md', '用户的通用规则：沟通、额度与交接、安全、写代码、PR、仓库记忆。任何 AI 工具在任何项目开工前都先读并遵守。'),
-    'onboarding': ('onboarding.md', '任何 AI 工具第一次接手任何项目时的接入步骤：登录服务器、选项目、取钥匙、机器通道、各工具小节。'),
-    'workflow': ('WORKFLOW.md', '多个 AI 和协作者如何分工、认领、交接、合并、处理教训的工作流程总览。'),
-    'standard': ('STANDARD.md', '项目标准结构：新建项目或给已有仓库补 AGENTS.md、handoff/ 时照这个做。'),
-    'skills-guide': ('skills.md', '代码项目该用哪些技能、从哪里来、什么时候用。'),
-    'lessons': ('lessons/README.md', '教训收件箱规则：遇到被纠正、修三次未好、文档没写到的意外时怎么记、何时处理（满 3 条即处理）、怎么升格。'),
-    'reply-template': ('templates/reply.md', '给用户汇报进度、完工、请示时的回复模板。'),
-}
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import rulecatalog
+import rulefp
+
+RULES = rulecatalog.RULES
 
 
 def _read(rel):
-    with open(os.path.join(ROOT, rel), 'rb') as f:
-        return f.read()
+    return rulefp.source(ROOT, rel).read_bytes()
 
 
 def fp(data):
@@ -44,7 +39,23 @@ def fp(data):
 
 
 def available():
-    return {n: v for n, v in RULES.items() if os.path.isfile(os.path.join(ROOT, v[0]))}
+    out = {}
+    for key, row in RULES.items():
+        try:
+            rulefp.source(ROOT, row[0])
+        except (OSError, ValueError, RuntimeError):
+            continue
+        out[key] = row
+    return out
+
+
+def read_rule(name):
+    name = rulecatalog.BY_PATH.get(name, name)
+    if name not in available():
+        raise ValueError('未登记、不可用或受限的规则')
+    rel = RULES[name][0]
+    data = _read(rel)
+    return {'name': name, 'file': rel, 'fingerprint': fp(data), 'text': data.decode('utf-8')}
 
 
 def skill_files(name):
@@ -58,7 +69,7 @@ def skill_files(name):
 # 接上 MCP 时，不少平台会把 instructions 和工具描述自动放进 AI 上下文，相当于开会话的提醒（近似钩子）。
 START_HINT = ('GOXF/ai-workflow 工作流规则，只读，永远是仓库最新版。'
               '每个新对话开工第一件事：调 fingerprint，和你存的规则副本指纹比；'
-              '没有副本或指纹不同，就调 get_rule 取 global-rules 全文，整份覆盖副本并记下新指纹；'
+              '没有副本或指纹不同，就调 get_rule 取 global-rules 全文，先核对定制差异，更新副本并记下新指纹；'
               '同一对话里开 PR 前、合并前各再比一次。选型或借鉴新东西前先调 ref_search。')
 
 
@@ -68,7 +79,7 @@ def build():
 
     class RuleSkills(SkillCatalogProvider):
         async def load_skills(self):
-            return [Skill.from_files(skill_files(n)) for n in sorted(available())]
+            return [Skill.from_files(skill_files(n)) for n in sorted(available()) if n in rulecatalog.LEGACY]
 
     auth = None
     token = os.environ.get('AIW_MCP_TOKEN')
@@ -87,20 +98,19 @@ def build():
 
     @mcp.tool
     def get_rule(name: str) -> dict:
-        """按名字取规则全文（如 global-rules），附指纹。没有副本或 fingerprint 显示过期时调，取回后整份覆盖副本。"""
-        if name not in available():
-            raise ValueError('没有这条规则：%s；可选 %s' % (name, ', '.join(sorted(available()))))
-        data = _read(RULES[name][0])
-        return {'name': name, 'file': RULES[name][0], 'fingerprint': fp(data), 'text': data.decode('utf-8')}
+        """按名字取规则全文（如 global-rules），附指纹。没有副本或 fingerprint 显示过期时调，只更新未定制副本；有定制时先审差异。"""
+        return read_rule(name)
 
     @mcp.tool
     def fingerprint() -> dict:
         """各规则当前指纹，用来核对本地副本是否过期。每个新对话开工先调这个；与副本不同就 get_rule 重取。
         total 是规则总指纹（含 CI.md、docs/ 等全部规则文档，与 audit.py --fp 一致，2026-12-13 加）：变了而 get_rule 取不到的那份，请用户或有服务器通道的 AI 转述。"""
-        sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-        import rulefp
+        version = rulefp.applicable(ROOT)
         d = {n: fp(_read(rel)) for n, (rel, _) in sorted(available().items())}
         d['total'] = rulefp.total(rulefp.each(ROOT))
+        if rulefp.applicable(ROOT) != version:
+            raise ValueError("规则在读取过程中变化，请重试")
+        d['applicable'] = version
         return d
 
     @mcp.tool
@@ -122,6 +132,7 @@ def main(a):
         missing = sorted(set(RULES) - set(available()))
         if missing:
             print('缺文件：', ', '.join(missing)); return 1
+        print('applicable', rulefp.applicable(ROOT))
         return 0
     mcp = build()
     if '--http' in a:

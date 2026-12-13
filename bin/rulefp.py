@@ -3,8 +3,14 @@
 总指纹 = 下列文件「路径 指纹」逐行拼起来再取 sha256 前 12 位；任何一份规则或文档变了，总指纹就变。"""
 import glob, hashlib, os
 
-RULE_FILES = ['GLOBAL-RULES.md', 'onboarding.md', 'WORKFLOW.md', 'STANDARD.md', 'CI.md', 'skills.md',
-              'AGENTS.md', 'lessons/README.md', 'templates/reply.md']
+import sys
+import json
+from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rulecatalog as catalog
+
+RULE_FILES = [p for p in catalog.BY_PATH if not p.startswith(("docs/", "templates/OPENING"))]
 GLOBS = ('templates/OPENING*.md', 'docs/*.md')   # docs/plans/ 是计划，不算规则
 
 
@@ -24,8 +30,33 @@ def rule_files(root):
 
 
 def each(root):
-    return [(f, fp_file(os.path.join(root, f))) for f in rule_files(root)]
+    # 旧接口沿用原路径和顺序，但不跟随越界链接或读取未登记内容。
+    return [(f, fp_file(source(root, f.replace("\\", "/")))) for f in rule_files(root)]
 
 
 def total(pairs):
     return hashlib.sha256(''.join('%s %s\n' % x for x in pairs).encode()).hexdigest()[:12]
+
+
+def source(root, rel):
+    """只允许目录中逐项登记的公开文件，禁止链接和越界。"""
+    if rel not in catalog.BY_PATH:
+        raise ValueError("未登记的规则路径")
+    base = Path(root).resolve()
+    path = base / rel
+    if path.resolve() != path or not path.is_file() or path.is_symlink() or path.stat().st_nlink != 1:
+        raise ValueError("规则缺失或含链接：" + rel)
+    return path
+
+
+def applicable(root):
+    """新版适用性另算，不改变 each/total 及旧平台分隔符。"""
+    catalog.validate()
+    actual = {p.replace("\\", "/") for p in rule_files(root)}
+    if actual != catalog.BY_PATH.keys():
+        raise ValueError("指纹与目录不一致：" + ", ".join(sorted(actual ^ catalog.BY_PATH.keys())))
+    records = [json.dumps([catalog.REQUIREMENTS, catalog.RELATIONS], sort_keys=True) + "\n"]
+    for key, (path, _) in sorted(catalog.RULES.items()):
+        digest = hashlib.sha256(source(root, path).read_bytes()).hexdigest()
+        records.append(f"{key} {path} {catalog.impacts(path)} {digest}\n")
+    return hashlib.sha256("".join(records).encode()).hexdigest()

@@ -4,9 +4,9 @@
 
 ## 什么时候做
 PR 改到下面任一类文件，合并前必须做。本仓库和用了这套工作流的项目仓库都算：
-- 本仓库：GLOBAL-RULES、onboarding、WORKFLOW、STANDARD、CI.md、AGENTS.md、templates/OPENING*、templates/reply.md
+- 本仓库：以 bin/rulecatalog.py 的 impacts 为准，覆盖 27 份指纹成员和目录、指纹、服务入口（含 skills.md、lessons/README.md）
 - 项目仓库：AGENTS.md、CLAUDE.md、GEMINI.md、.cursorrules、.github/copilot-instructions.md、skills/、.cursor/rules/、.claude/
-只改错别字、排版，不改任何步骤或意思的，正文单独一行写「不涉及走查：<原因>」。
+2026-12-14 改，取代原正文「不涉及走查」例外。每种身份独立一行，冒号后写实际核验结果；只有豁免文字不能通过。
 
 ## 怎么做
 让 AI 依次扮演下面五种身份，每种都只按「这个身份手上有的能力」，从入口（开场白或项目入口）读到改动处，再走到这件事做完：

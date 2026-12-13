@@ -24,7 +24,7 @@ def fp(path):
     try: return hashlib.sha256(open(path, 'rb').read()).hexdigest()[:12]
     except OSError: return '缺失'
 
-TOKEN = open('/root/keys/github-pat.txt').read().strip()
+
 token_exp = None
 
 def gh(path):
@@ -57,16 +57,21 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import rulefp
 RULES_NOW = rulefp.each(OPS)
 total = rulefp.total(RULES_NOW)
-out.append('规则总指纹 %s（%d 份规则与文档；和你记下的比，不同就加 --all 看哪份变了，重读变了的、整份覆盖存了的副本）' % (total, len(RULES_NOW)))
+out.append('规则总指纹 %s（%d 份规则与文档；和你记下的比，不同就加 --all 看哪份变了，重读变了的、先核对定制差异再更新副本）' % (total, len(RULES_NOW)))
 out.append('指纹 GLOBAL-RULES %s · onboarding %s · WORKFLOW %s（merge.py --fp 用 GLOBAL-RULES 这份）' % (
     fp(OPS + '/GLOBAL-RULES.md'), fp(OPS + '/onboarding.md'), fp(OPS + '/WORKFLOW.md')))
 if '--all' in sys.argv:
     out.extend('  %s %s' % (h, f) for f, h in RULES_NOW)
+out.append('适用版本 ' + rulefp.applicable(OPS))
+if '--fp' in sys.argv:
+    print('体检 %s 北京' % NOW.strftime('%Y-%m-%d %H:%M'))
+    print('\n'.join(out), flush=True)
+    raise SystemExit(0)
+TOKEN = open('/root/keys/github-pat.txt').read().strip()
 out.append('GitHub 令牌主本 github-pat.txt 修改于 %s 北京（比你存令牌的时间新就先按 onboarding 换掉你的副本）' % datetime.datetime.fromtimestamp(
     os.path.getmtime('/root/keys/github-pat.txt'), TZ).strftime('%Y-%m-%d %H:%M'))
 print('体检 %s 北京' % NOW.strftime('%Y-%m-%d %H:%M'))   # 指纹先出，后面的慢检查超时也不影响对指纹
 print('\n'.join(out), flush=True); out.clear()
-if '--fp' in sys.argv: raise SystemExit(0)
 
 # 2 文档一致性
 rows = []

@@ -3,7 +3,7 @@
 bin/mcp-rules.py 把本仓库的工作流规则以只读 MCP 服务发布，内容每次请求现读仓库文件，不留副本。计划与验收见 docs/plans/skills-over-mcp.md。
 
 ## 发布哪些
-global-rules、onboarding、workflow、standard、skills-guide、lessons、reply-template（对照表在脚本 RULES 里）。只有公开文件，没有写入或执行命令的工具。
+2026-12-14 改：普通工具覆盖 bin/rulecatalog.py 明列的 27 份公开规则、说明与模板，名称和原相对路径都可读取；保留原 7 个 Skills 名和旧 total 算法。applicable 另核稳定标识、路径、内容与适用关系。目录不全、重复来源、关系循环或链接越界时拒绝；不暴露运行配置。详见 `baseline/W03.md`，先核对项目定制再更新。
 另有只读工具 ref_search(query, tag, limit)：搜参考资料库 references/items/（同 `ref` 命令，打分逻辑在 bin/reflib.py），只返回仓库公开内容；全文按返回的 file 去仓库看（2026-12-05 加）。新增工具要重启 aiw-mcp 才生效（pull 只更新文件内容）。
 
 ## 两种读法
