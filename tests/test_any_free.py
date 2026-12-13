@@ -1,5 +1,6 @@
 """所有编译任务谁空谁接（2026-12-13，计划 docs/plans/any-free-machine.md）离线测试：python3 tests/test_any_free.py
-不连 GitHub、不起编译机、不杀真进程。覆盖：需求映射、能力匹配、延迟认领、no_reassign、重复认领清理、桥匹配。"""
+不连 GitHub、不起编译机、不杀真进程。覆盖：需求映射、能力从机器清单推出（15:17 北京用户纠正：不另登记能力）、清单缺失退回实测、
+tools 匹配、清单容量优先、延迟认领、no_reassign、重复认领清理、桥匹配。"""
 import importlib.util, json, os, sys, tempfile, time
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, os.path.join(ROOT, "bin", "ci"))
@@ -8,7 +9,7 @@ import caps, settings, bridgerun, reap
 # ---- 需求映射 ----
 CFG = {"dev_runners": {"app": {"label": "app-dev", "reassign": True}, "win": "Win-Dev"}}
 L = caps.label_map(CFG)
-assert caps.needs(["self-hosted", "goxf-server"], lmap=L) == {"linux"}
+assert caps.needs(["self-hosted", "goxf-server"], lmap=L) == {"linux", "x64"}   # 保守按必须 x86（待用户拍板）
 assert caps.needs(["self-hosted", "goxf-a1", "light"], lmap=L) == {"linux"}
 assert caps.needs(["self-hosted", "goxf-win"], lmap=L) == {"windows"}
 assert caps.needs(["self-hosted", "goxf-any", "Linux", "ARM64"], lmap=L) == {"linux", "arm64"}
@@ -17,34 +18,80 @@ assert caps.needs(["self-hosted", "app-dev"], lmap=L) == {"windows"}            
 assert caps.needs(["self-hosted", "win-dev"], lmap=L) == {"windows"}            # 字符串写法、大小写归一
 assert caps.needs(["self-hosted", "ci-pick"], lmap=L) == set()
 assert caps.needs(["self-hosted", "goxf-any", "linux", "docker"], lmap=L) == {"linux", "docker"}   # 不认识的原样当需求
-L2 = caps.label_map(dict(CFG, label_needs={"goxf-server": ["linux", "x64"], "app-dev": "linux"}))
-assert caps.needs(["self-hosted", "goxf-server"], lmap=L2) == {"linux", "x64"}  # 私密配置覆盖默认
+L2 = caps.label_map(dict(CFG, label_needs={"goxf-server": ["linux"], "app-dev": "linux"}))
+assert caps.needs(["self-hosted", "goxf-server"], lmap=L2) == {"linux"}         # 私密配置覆盖默认（如用户定只要 linux）
 assert caps.needs(["self-hosted", "app-dev"], lmap=L2) == {"linux"}             # 也能覆盖开发机
 assert caps.needs(["self-hosted", "goxf-a1"], cfg={}) == {"linux"}
 print("需求映射 通过")
 
-# ---- 机器能力与匹配 ----
+# ---- 机器能力：从机器清单推出，不另登记 ----
+TMP = tempfile.mkdtemp()
+MLIST = [
+    {"name": "github-public", "kind": "github"},
+    {"name": "a1", "kind": "ci", "os": "linux", "arch": "aarch64", "labels": ["goxf-a1"], "max_heavy": 3},
+    {"name": "main-server", "kind": "server", "os": "linux", "arch": "x86_64", "labels": ["goxf-server"],
+     "mem_per_heavy": 1.5, "mem_reserve": 1, "tools": ["Docker"]},
+    {"name": "dev-1", "kind": "dev", "os": "windows", "labels": ["app-dev"]},
+    {"name": "prod", "kind": "prod", "os": "windows", "connect": "mcp-bridge", "tools": ["node"]},
+    {"name": "tokyo-amd", "kind": "server", "os": "linux", "arch": "x86_64", "tools": ["rust-xwin"], "can_run": False},
+]
+MF = os.path.join(TMP, "machines.json")
+json.dump(MLIST, open(MF, "w"))
+M = caps.load_machines(MF)
+assert caps.load_machines(os.path.join(TMP, "没有.json")) is None
+bad = os.path.join(TMP, "bad.json"); open(bad, "w").write("{坏")
+assert caps.load_machines(bad) is None
+assert settings.load(env={"GOXF_CI_MACHINES": MF})["machines"] == MF and "caps" not in settings.DEFAULTS
 srv = settings.load(env={}, cpus=8, machine="x86_64")
-assert caps.own_caps(srv) == {"linux", "x64", "goxf-server"} and srv["claim_delay"] == 60
 a1f = os.path.join(ROOT, "bin", "ci", "a1", "settings.json")
 a1 = settings.load(env={"GOXF_CI_SETTINGS": a1f}, cpus=4, machine="aarch64")
-assert caps.own_caps(a1) == {"linux", "arm64", "goxf-a1"} and a1["claim_delay"] == 0     # A1 先出手
+assert srv["claim_delay"] == 60 and a1["claim_delay"] == 0                         # A1 先出手
 assert (a1["mem_per_heavy_gb"], a1["mem_reserve_gb"]) == (3.0, 2.0)
-assert caps.own_caps(srv, {"caps": {"goxf-server": ["docker", "rust-xwin"]}}) == {"linux", "x64", "goxf-server", "docker", "rust-xwin"}
-assert settings.load(env={"GOXF_CI_CAPS": "linux, x64,docker"})["caps"] == ["linux", "x64", "docker"]
 assert settings.load(env={"GOXF_CI_CLAIM_DELAY": "5"})["claim_delay"] == 5.0
-SC, AC = caps.own_caps(srv), caps.own_caps(a1)
+# 清单里的本机条目（按 labels 含本机标签找）：x64 Linux 主服务器、aarch64 的 A1
+assert caps.find_self(M, "goxf-server")["name"] == "main-server" and caps.find_self(M, "nobody") is None
+SC = caps.own_caps(srv, M, system="Linux")
+AC = caps.own_caps(a1, M, system="Linux")
+assert SC == {"linux", "x64", "goxf-server", "docker"}, SC
+assert AC == {"linux", "arm64", "goxf-a1"}, AC
+assert caps.own_caps(dict(srv, arch="arm64"), M) == SC                          # 有清单条目以清单为准（不看设定 arch）
+# 清单缺失 / 没有本机条目：退回本机实测（系统 + 架构 + 本机标签），调度不停
+assert caps.own_caps(srv, None, system="Linux") == {"linux", "x64", "goxf-server"}
+assert caps.own_caps(a1, None, system="Linux") == {"linux", "arm64", "goxf-a1"}
+assert caps.own_caps(dict(srv, label="goxf-new"), M, system="Linux") == {"linux", "x64", "goxf-new"}
+assert caps.own_caps(dict(srv, label="goxf-mac", arch="arm64"), None, system="Darwin") == {"macos", "arm64", "goxf-mac"}
+assert caps.machine_caps({"os": "linux", "labels": ["goxf-x"]}, "arm64") == {"linux", "arm64", "goxf-x"}   # 条目没写 arch 用实测
+# 容量：清单写了 mem_per_heavy / mem_reserve 优先，设定只作默认
+s2 = caps.apply_capacity(dict(srv), caps.find_self(M, "goxf-server"))
+assert (s2["mem_per_heavy_gb"], s2["mem_reserve_gb"]) == (1.5, 1.0)
+s3 = caps.apply_capacity(dict(a1), caps.find_self(M, "goxf-a1"))
+assert (s3["mem_per_heavy_gb"], s3["mem_reserve_gb"]) == (3.0, 2.0)               # 清单没写：用设定
+assert caps.apply_capacity(dict(a1), None)["mem_per_heavy_gb"] == 3.0
 J = lambda *l: caps.needs(["self-hosted"] + list(l), lmap=L)
-assert caps.can_run(J("goxf-a1"), SC) and caps.can_run(J("goxf-server"), AC)    # 老写法互通
-assert caps.can_run(J("goxf-any", "linux"), SC) and caps.can_run(J("goxf-any", "linux"), AC)
-assert not caps.can_run(J("goxf-any", "linux", "arm64"), SC) and caps.can_run(J("goxf-any", "linux", "arm64"), AC)
-assert caps.can_run(J("goxf-any", "linux", "x64"), SC) and not caps.can_run(J("goxf-any", "linux", "x64"), AC)
-assert not caps.can_run(J("goxf-any", "windows"), SC) and not caps.can_run(J("app-dev"), SC)
-assert not caps.can_run(J("goxf-any", "linux", "docker"), SC)                   # 工具没声明不接
-pool = caps.pool_caps(srv, CFG, {"prod": {}})
+# x64 Linux 机器：接 linux / x64，不接 arm64、windows
+assert caps.can_run(J("goxf-any", "linux"), SC) and caps.can_run(J("goxf-any", "linux", "x64"), SC)
+assert caps.can_run(J("goxf-server"), SC) and caps.can_run(J("goxf-a1"), SC)
+assert not caps.can_run(J("goxf-any", "linux", "arm64"), SC) and not caps.can_run(J("goxf-any", "windows"), SC)
+assert not caps.can_run(J("app-dev"), SC) and not caps.can_run(J("goxf-win"), SC)
+# aarch64 机器：接 goxf-a1、linux、arm64，不接 goxf-server（保守按 x86）、x64
+assert caps.can_run(J("goxf-a1"), AC) and caps.can_run(J("goxf-any", "linux", "arm64"), AC)
+assert not caps.can_run(J("goxf-server"), AC) and not caps.can_run(J("goxf-any", "linux", "x64"), AC)
+assert caps.can_run(caps.needs(["self-hosted", "goxf-server"], lmap=L2), AC)     # label_needs 改成只 linux 后 A1 也接
+# tools：清单可选字段，列了才接；没列视为不能接（谁都没有则提醒）
+assert caps.can_run(J("goxf-any", "linux", "docker"), SC) and not caps.can_run(J("goxf-any", "linux", "docker"), AC)
+assert not caps.can_run(J("goxf-any", "linux", "rust-xwin"), SC)
+pool = caps.pool_caps(srv, CFG, {"prod": {}}, M, system="Linux")
 assert caps.anyone(J("goxf-any", "linux", "arm64"), pool) and caps.anyone(J("app-dev"), pool)
+assert caps.anyone(J("goxf-any", "windows", "node"), pool)
+assert not caps.anyone(J("goxf-any", "linux", "rust-xwin"), pool)               # can_run false 的机器不算
 assert not caps.anyone(J("goxf-any", "macos"), pool) and not caps.anyone(J("goxf-any", "windows", "arm64"), pool)
-assert caps.bridge_caps("prod", {"caps": ["node"]}, {"caps": {"prod": ["pnpm"]}, **CFG}) == {"windows", "x64", "app-dev", "win-dev", "node", "pnpm"}
+pool0 = caps.pool_caps(srv, CFG, {"prod": {}}, None, system="Linux")            # 清单读不到：按默认猜测
+assert caps.anyone(J("goxf-any", "linux", "arm64"), pool0) and not caps.anyone(J("goxf-any", "linux", "docker"), pool0)
+# 桥机器：清单同名 kind prod/dev、os windows 推出；找不到按 windows + x64
+assert caps.bridge_caps("prod", CFG, M) == {"windows", "x64", "node", "app-dev", "win-dev"}
+assert caps.bridge_caps("dev-1", {}, M) == {"windows", "x64", "app-dev"}
+assert caps.bridge_caps("main-server", {}, M) == {"windows", "x64"}             # 不是 prod/dev Windows：不套用
+assert caps.bridge_caps("prod", {}, None) == {"windows", "x64"}
 print("能力匹配 通过")
 
 # ---- dispatch.classify：延迟认领、no_reassign、只提醒 ----
@@ -62,6 +109,7 @@ assert d.classify("r", job(1, 5, "goxf-server"), w) is False                   #
 assert d.classify("r", job(2, 5, "goxf-server", "light"), w) is True
 assert d.classify("r", job(3, 30, "goxf-a1"), w) is None                       # 别台标签：没超 claim_delay 先等
 assert d.classify("r", job(3, 90, "goxf-a1"), w) == ("any", ("self-hosted", "goxf-a1"))   # 超了：谁空谁接，不等 A1 离线
+assert d.classify("r", job(31, 900, "goxf-any", "linux", "docker"), w) == ("any", ("self-hosted", "goxf-any", "linux", "docker"))   # 清单 tools 有 docker
 k = d.classify("r", job(4, 90, "goxf-any", "linux", "light"), w)
 assert k == ("any", ("self-hosted", "goxf-any", "linux", "light")) and not d.is_heavy(k)
 assert d.classify("r", job(5, 900, "goxf-any", "linux", "arm64"), w) is None   # ARM 任务主服务器不接
@@ -80,11 +128,12 @@ assert d.classify("solo", job(12, 900, "goxf-any", "linux"), w) is None
 assert d.classify("solo", job(13, 900, "goxf-server"), w) is False
 assert d.classify("GoPlusX", job(14, 900, "goxf-a1", name="后端 pytest"), w) is not None
 d.NO_REASSIGN = []
-# A1（secondary）：claim_delay 0，马上接主服务器标签的任务；不读 no_reassign
+# A1（secondary）：claim_delay 0，马上接公共池的 linux 任务；不读 no_reassign
 d.MY_CAPS, d.CLAIM_DELAY, d.LABEL = AC, 0, "goxf-a1"
-assert d.classify("GoPlus", job(15, 2, "goxf-server", name="后端 pytest"), w) == ("any", ("self-hosted", "goxf-server"))
+assert d.classify("GoPlus", job(15, 2, "goxf-any", "linux", name="后端 pytest"), w) == ("any", ("self-hosted", "goxf-any", "linux"))
 assert d.classify("r", job(16, 2, "goxf-a1"), w) is False
 assert d.classify("r", job(17, 2, "goxf-any", "linux", "x64"), w) is None
+assert d.classify("r", job(18, 2, "goxf-server"), w) is None                    # goxf-server 保守按 x86：A1 不接
 d.MY_CAPS, d.CLAIM_DELAY, d.LABEL = SC, 60, "goxf-server"
 print("延迟认领与 no_reassign 通过")
 
@@ -142,8 +191,9 @@ print("重复认领清理 通过")
 
 # ---- 桥匹配（生产机）：同一套 can_run ----
 br = bridgerun.BridgeRunners(dict(CFG, bridge_runners={"prod": {"bridge_url": "x", "key_file": "y"}}),
-                             lambda *a: "CFG", lambda *a: None, run=lambda *a: None)
-assert br.caps["prod"] == {"windows", "x64", "app-dev", "win-dev"}
+                             lambda *a: "CFG", lambda *a: None, run=lambda *a: None, machines=M)
+assert br.caps["prod"] == {"windows", "x64", "node", "app-dev", "win-dev"}
+assert br.wants(["self-hosted", "goxf-any", "windows", "node"], 121) and not br.wants(["self-hosted", "goxf-any", "windows", "docker"], 999)
 assert br.wants(["self-hosted", "goxf-win"], 0)                      # goxf-win 马上接
 assert not br.wants(["self-hosted", "app-dev"], 60)                  # 开发机的 Windows 任务：不等 grace，按 claim_delay 120
 assert br.wants(["self-hosted", "app-dev"], 121) and br.wants(["self-hosted", "goxf-any", "windows"], 121)

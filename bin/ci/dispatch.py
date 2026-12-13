@@ -7,7 +7,7 @@
 排队超过本机 claim_delay 秒（风险低的机器设得小，先出手）就接，编译机带上任务的全部标签。primary、secondary 都这样接；
 取消、重跑、转公开、溢出、卡住检查仍只有 primary 做。两台同时接到同一任务时 GitHub 只派给一个，没接到活的编译机由 reap.py 3 分钟后注销。
 仓库 -> 开发机的对应放服务器私密配置 /data/ci/config.json：{"dev_runners": {"<仓库>": {"label": "<标签>"}}}（或 "<仓库>": "<标签>"），
-开发机标签按 Windows 需求算（用户批）；能力表 "caps"、需求映射 "label_needs" 见 caps.py。
+开发机标签按 Windows 需求算（用户批）；本机能力从机器清单推出（不另登记，用户 15:17 纠正），老标签映射 "label_needs" 见 caps.py。
 不改派名单（2026-12-13 加）：同一文件写 "no_reassign": ["<仓库>" 或 "<仓库>:<任务名开头>"]，匹配的任务主服务器不按能力接，
 留给别台；直接写本机标签的任务、别台（A1）、溢出层（转公开交 GitHub）不受影响。
 收尾（2026-12-13 加，bin/ci/reap.py）：GitHub 已结束、本机编译机超 90 秒还没退出的任务，结束进程树、释放名额。
@@ -44,7 +44,9 @@ DEV_RUNNERS = CFG.get("dev_runners", {}) if PRIMARY else {}   # 仓库 -> 它自
 def dev_label(repo):
     v = DEV_RUNNERS.get(repo); return v.get("label") if isinstance(v, dict) else v
 LMAP = caps.label_map(CFG)          # 标签 -> 需求（两台都要知道开发机标签算 Windows，免得 Linux 机器接）
-MY_CAPS = caps.own_caps(S, CFG)     # 本机能给什么
+MACHINES = caps.load_machines(S["machines"])   # 机器清单（读不到 = None，按本机实测）
+caps.apply_capacity(S, caps.find_self(MACHINES, LABEL))   # 清单写了 mem_per_heavy / mem_reserve 就优先用
+MY_CAPS = caps.own_caps(S, MACHINES)   # 本机能给什么：清单的 os、arch、labels、tools
 NO_REASSIGN = CFG.get("no_reassign", []) if PRIMARY else []   # 主服务器不按能力接的任务（2026-12-13 加，见 reap 同 PR）
 def no_reassign(repo, job):
     """私密配置 "no_reassign": ["<仓库>" 或 "<仓库>:<任务名开头>"]：主服务器不接，留给别台（A1 不读这份名单）。"""
@@ -128,7 +130,7 @@ def warn_nobody(repo, job, need, w):
     if not PRIMARY or job["id"] in w.warned or not POOL_CAPS or caps.anyone(need, POOL_CAPS): return
     if job_age(job) <= NOBODY_AFTER: return
     w.warned.add(job["id"])
-    alert(f"{repo} 任务 {job['id']} 需要 {'、'.join(sorted(need)) or '（无）'}，没有自建编译机能跑，继续等（能力表见私密配置 caps）")
+    alert(f"{repo} 任务 {job['id']} 需要 {'、'.join(sorted(need)) or '（无）'}，没有自建编译机能跑，继续等（能力来自机器清单的 os、arch、labels、tools）")
 
 def classify(repo, job, w):
     """排队中的一个任务该怎么派：返回 kind，或 None 表示本机这轮不接。"""
@@ -330,8 +332,8 @@ ov_busy = set()       # 正在做溢出检查的仓库
 running = {}          # job_id -> 是否轻任务
 lock = threading.Lock()
 
-BR = bridgerun.BridgeRunners(CFG if PRIMARY else {}, lambda *a: jitconfig(*a), lambda *a: log(*a))
-POOL_CAPS[:] = caps.pool_caps(S, CFG, BR.machines)
+BR = bridgerun.BridgeRunners(CFG if PRIMARY else {}, lambda *a: jitconfig(*a), lambda *a: log(*a), machines=MACHINES)
+POOL_CAPS[:] = caps.pool_caps(S, CFG, BR.machines, MACHINES)
 _br_busy = threading.Lock()
 def bridge_step():
     """只有桥的 Windows 机器：过 80% 门槛才发任务。经桥要几秒，放后台线程，上一轮没做完就跳过。"""
@@ -375,7 +377,7 @@ def overflow_step(ov, alljobs):
 def main():
     ov = overflow.Overflow(api, OWNER, alert, CFG, f"{BASE}/overflow", TOKEN_FILE)
     sk = stuck.Stuck(api, OWNER, alert, f"{BASE}/stuck.json")
-    log("启动", LABEL, S["role"], ARCH, f"重任务 {MAX_HEAVY} / 共 {MAX_TOTAL}", "能力", ",".join(sorted(MY_CAPS)), f"接别台等 {CLAIM_DELAY:g} 秒")
+    log("启动", LABEL, S["role"], ARCH, f"重任务 {MAX_HEAVY} / 共 {MAX_TOTAL}", "能力", ",".join(sorted(MY_CAPS)), "（机器清单）" if caps.find_self(MACHINES, LABEL) else "（本机实测）", f"接别台等 {CLAIM_DELAY:g} 秒")
     # 启动时没有任务在跑：清掉上次被中断（重启、被杀）留下的任务目录
     shutil.rmtree(JOBS, ignore_errors=True)
     os.makedirs(JOBS, exist_ok=True)

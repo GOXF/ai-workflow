@@ -7,7 +7,7 @@
                               "dir": "D:\\aiw-ci", "max": 2, "gate": 80}}
 接哪些任务（2026-12-13 改，计划 docs/plans/any-free-machine.md，用户 2026-12-13 14:32 北京「按推荐，批了」；取代原来的
 「只接 windows / goxf-win，开发机的任务等它离线或排队超 grace 秒才接」）：用 caps.py 同一套匹配——任务需求 ⊆ 这台能力
-（windows、x64、登记的开发机标签，及配置 "caps"），且需求里有 windows（Linux 专属、没写系统的不接）；
+（机器清单里同名条目的 os、arch、labels、tools，没有条目按 windows、x64；不另登记，用户 15:17 纠正），且需求里有 windows（Linux 专属、没写系统的不接）；
 写了 goxf-win 的马上接，其余（开发机的、公共池 goxf-any 的 Windows 任务）排队超过 claim_delay 秒（默认 120，
 生产机风险最高，最后出手，docs/machine-pick.md 第 4 条）才接。
 门槛：CPU 使用率或内存使用率任一 ≥ gate%（默认 80）就不接新任务；在跑的编译机 ≥ max 也不接；每轮每台最多发一个（刚起的任务还没吃上资源）。
@@ -90,12 +90,12 @@ def gate_ok(st, gate):
 
 
 class BridgeRunners:
-    def __init__(self, cfg, jitconfig, log, run=run_ps):
+    def __init__(self, cfg, jitconfig, log, run=run_ps, machines=None):
         self.machines = cfg.get("bridge_runners", {}) or {}
         self.jitconfig, self.log, self.run = jitconfig, log, run
         self.sent = {}   # job_id -> (机器名, 交出时间)：已交出去的任务，不再重复发
         self.lmap = caps.label_map(cfg)
-        self.caps = {n: caps.bridge_caps(n, m, cfg) for n, m in self.machines.items()}
+        self.caps = {n: caps.bridge_caps(n, cfg, machines) for n in self.machines}
 
     def ok(self, name, labels, waited):
         return accepts(labels, self.caps[name], waited, self.machines[name].get("claim_delay", CLAIM_DELAY), self.lmap)

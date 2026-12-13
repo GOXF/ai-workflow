@@ -11,8 +11,8 @@
 任务只说「需要什么」（系统、架构、可选工具），每台机器只说「能给什么」。有空位的机器直接接它能跑的任务，不等原定机器、不等超时。
 
 ## 做法
-1. **能力表**：私密 `/data/ci/config.json` 加 `caps`，每台编译机一条：`{"goxf-server": ["linux","x64"], "goxf-a1": ["linux","arm64"], "prod": ["windows","x64"], <开发机标签>: ["windows","x64"]}`，可加工具标签（docker、rust-xwin 等）。
-2. **任务需求**：runs-on 里的机器标签按 `label_needs` 映射成需求（默认 goxf-server→linux、goxf-a1→linux、开发机标签→项目在映射里写 windows 或 linux）；新写法 `runs-on: [self-hosted, goxf-any, linux]` 直接写需求。老 workflow 不用改就能进公共池。
+1. **能力来自机器清单 + 实时探测，不另登记**（2026-12-13 改，依据：用户 2026-12-13 15:17 北京「机器为什么要登记能力？不应该登记系统以及他的配置这些吗？实际哪些能跑AI不都能判断出来？」；取代原来的「私密 config.json 加 caps 能力表」）：每台机器能跑什么从 `/root/ops/machines.json` 条目推出——os（linux/windows）、arch（x86_64→x64、aarch64→arm64）、labels、可选 tools（AI 只读查到装了什么就填）；本机条目按 labels 含本机编译机标签找，清单读不到或没有本机条目时按本机实测（platform.system/machine），调度不停；桥机器按清单里同名 kind prod/dev、os windows 条目推出，没有条目按 windows、x64。内存、磁盘、负载够不够照旧实时判断（A1 mem_per_heavy_gb、生产机 80%），清单写了 mem_per_heavy / mem_reserve 优先，设定只作默认。
+2. **任务需求**：runs-on 里的机器标签按 `label_needs` 映射成需求（只为老写法，默认写在代码里：goxf-server→linux+x64（保守按必须 x86，待用户拍板，可改成只 linux）、goxf-a1→linux、goxf-win→windows、开发机标签→windows）；任务要的工具标签只派给清单 tools 列了它的机器；新写法 `runs-on: [self-hosted, goxf-any, linux]` 直接写需求。老 workflow 不用改就能进公共池。
 3. **认领**（拉取式，不加中心）：每台调度程序每轮看所有私有库排队任务，需求 ⊆ 本机能力、且本机有空位（按负载、内存、门槛）就接，起一次性编译机，注册时带上该任务的全部标签。两台同时接到同一个任务时 GitHub 只派给一个，另一个编译机没活，下一轮由现有清理（reap / 空闲注销）收掉；每台每轮最多新开 1 个，浪费有上限。
 4. **按容量派**：A1 打开 `mem_per_heavy_gb`（本 PR 先改：3G/重任务、预留 2G），配合已停的保活脚本，负载数字才真实；生产机保留 80% 门槛、低优先级。
 5. **只读的不变**：取消、重跑、转公开、溢出层仍只由主服务器做（primary），A1、生产机只接活。
@@ -36,11 +36,11 @@
 
 ## 任务清单
 - [x] A1 设定 mem_per_heavy_gb / mem_reserve_gb（bin/ci/a1/settings.json）
-- [x] settings.py 读 caps、label_needs、claim_delay
+- [x] settings.py 读 claim_delay、机器清单路径 machines（15:17 纠正后删掉 caps 键）；caps.py 从机器清单推能力，label_needs 默认写进代码
 - [x] dispatch.py classify 改成「需求 ⊆ 能力」；secondary 也按能力接
 - [x] bridgerun.accepts 改用同一套匹配
 - [x] 测试 tests/test_any_free.py
 - [x] docs/machine-pick.md、CI.md 更新「实现」一节；CI.md、WORKFLOW ③6 的 runs-on 写法改为只写需求（用户：「工作流的规则也调整成这样」）
 - [x] 重复认领兜底：没接到活的编译机 3 分钟后注销（reap.py）
-- [ ] 部署（另批）：主服务器、A1 重启调度；私密配置加 caps / label_needs
+- [ ] 部署（另批）：machines.json 核对 a1、main-server、prod、dev 条目的 os、arch、labels（main-server 加 labels ["goxf-server"]），可选 tools；config.json 只在要改老标签映射时加 label_needs；主服务器、A1 重启调度
 - [ ] 验收 1–4 真机实测（部署后，按 docs/ci-sandbox.md 建测试仓库）
