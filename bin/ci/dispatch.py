@@ -12,7 +12,7 @@
 然后把排队超 A1_GRACE 的 goxf-a1 任务临时改派服务器（标了 ARM64、Windows 的不接，只提醒）。"""
 import json, os, shutil, subprocess, sys, threading, time, urllib.request, urllib.error, tarfile, calendar
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import overflow, stuck, settings, pickwatch
+import overflow, stuck, settings, pickwatch, bridgerun
 S = settings.load()   # 机器设定：标签、并发、私密配置路径、架构（见 settings.py，默认 = 主服务器原值）
 
 BASE = "/data/ci"
@@ -183,6 +183,7 @@ JOBINFO = {}   # job_id -> {"age", "event", "run", "pr"}：给溢出层用
 DEV_QUEUED = []   # [(仓库, job_id)]：排给开发机、服务器不接的任务
 QUEUED_RUNS = []  # [(仓库, run)]：本轮看到的排队中的运行，给 stuck 查卡住的
 PEER_RUNS = set() # 有任务排给别台编译机的运行：stuck 不当它「看不见」
+WIN_QUEUED = []   # [(排队时间, 仓库, job_id, 标签)]：只有桥的 Windows 机器能接的排队任务（bridgerun.py，2026-12-13）
 RECENT_N = 20     # 另看最近这么多条运行（不带 status 筛选）
 
 def candidate_runs(repo):
@@ -207,6 +208,10 @@ def waiting_jobs(repo):
                 if PEERS & set(j["labels"]): PEER_RUNS.add(run["id"])
                 if A1 and A1 in j["labels"]: A1_JOBS.append((repo, job_age(j)))
                 kind = classify(repo, j, watch)
+                if PRIMARY and BR.machines and kind is None and bridgerun.accepts(
+                        j["labels"], dev_label(repo), watch.offline(repo) or job_age(j) > GRACE):
+                    WIN_QUEUED.append((j.get("created_at") or "", repo, j["id"], list(j["labels"])))
+                    PEER_RUNS.add(run["id"])   # 有机器能接，stuck 不当它「看不见」
                 mine = dev_label(repo) in j["labels"]   # 排给开发机、服务器这轮不接的：开发机忙或离线，也给溢出层看
                 if kind is not None or mine:
                     if kind is not None: out.append((j.get("created_at") or "", repo, j["id"], kind))
@@ -330,6 +335,18 @@ ov_busy = set()       # 正在做溢出检查的仓库
 running = {}          # job_id -> 是否轻任务
 lock = threading.Lock()
 
+BR = bridgerun.BridgeRunners(CFG if PRIMARY else {}, lambda *a: jitconfig(*a), lambda *a: log(*a))
+_br_busy = threading.Lock()
+def bridge_step():
+    """只有桥的 Windows 机器：过 80% 门槛才发任务。经桥要几秒，放后台线程，上一轮没做完就跳过。"""
+    if not BR.machines or not _br_busy.acquire(blocking=False): return
+    q = list(WIN_QUEUED)
+    def go():
+        try: BR.step(q, [j for _, _, j, _ in q])
+        except Exception as e: log("桥编译机出错", repr(e))
+        finally: _br_busy.release()
+    threading.Thread(target=go, daemon=True).start()
+
 def worker(repo, job_id, light):
     try:
         run_one(repo, job_id, light)
@@ -403,6 +420,7 @@ def main():
                     running[jid] = light
                 threading.Thread(target=worker, args=(repo, jid, light), daemon=True).start()
             # 2026-12-05 改：提醒和卡住检查放在 overflow_step 前面，它会清空 JOBINFO（原来 warn_pending 在后面，读到的是空表，从没提醒过）
+            bridge_step(); WIN_QUEUED.clear()
             warn_pending(alljobs)
             if PRIMARY:   # 卡住检查、溢出只由主服务器做（secondary 不碰别人的运行）
                 try:

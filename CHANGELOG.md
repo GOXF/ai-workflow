@@ -1,5 +1,9 @@
 # 修改记录（公开部分）
 
+## 2026-12-13 北京 · 生产机当编译机：慈云经桥派活，80% 门槛（依据：用户 2026-12-13 12:30「要…只需要保证他在80%的时候不进行这些就行」、12:31「能接什么就接什么。门槛设置好就行」）
+- 新 bin/ci/bridgerun.py：只有 MCP 桥的 Windows 机器，慈云生成一次性注册串经桥启动编译机；CPU 或内存 ≥ gate%（默认 80）不接，max 个在跑不接，一轮一台最多发一个；低优先级运行；空任务目录自动删。
+- bin/ci/dispatch.py：排队任务里慈云不接、桥机器能接的（windows / goxf-win / 开发机等超 2 分钟的 Windows 任务）交给 bridgerun；这些运行不算「调度看不见」。
+- CI.md：新标签 goxf-win 与生产机规则。tests/test_bridgerun.py。
 ## 2026-12-13 北京 · 编译公共池：按容量派、Windows 走桥探测、草稿与纯文档不跑（依据：用户 2026-12-13 12:16「按推荐做」、12:19「谁能用谁先用…一切以快速完成为基础」）
 - bin/ci/dispatch.py、settings.py：新设定 mem_per_heavy_gb、mem_reserve_gb；已在跑重任务时，再开一个前看此刻可用内存和负载，一轮最多新开一个；默认 0 = 老行为。
 - bin/pick.py：machines.json 的 max_heavy 可写 auto（核数-1），mem_per_heavy 看内存余量；connect=mcp-bridge 经桥 run_command 探测 Windows 机器（开发机、生产机此前一直显示「连不上」）；WIN_PS 拆出（经桥不再套 powershell，避免 $ 变量被吃掉，实测）。
