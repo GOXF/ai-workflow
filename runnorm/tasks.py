@@ -12,6 +12,8 @@ CREATE TABLE IF NOT EXISTS task_events (
  previous TEXT, checksum TEXT, PRIMARY KEY(project,event), UNIQUE(project,task,rev));
 CREATE TABLE IF NOT EXISTS tasks (
  project TEXT, task TEXT, rev INTEGER, snapshot TEXT, checksum TEXT, PRIMARY KEY(project,task));
+CREATE TABLE IF NOT EXISTS legacy_reads (
+ project TEXT, task TEXT, saved TEXT, checksum TEXT, PRIMARY KEY(project,task));
 CREATE TABLE IF NOT EXISTS aliases (
  project TEXT, source TEXT, task TEXT, PRIMARY KEY(project,source));
 """

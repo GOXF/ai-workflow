@@ -98,6 +98,20 @@ def exercise(tmp):
                           dict(id=old_id, text="Task", due="2026-01-01"), saved)
     assert legacy_row(imported)["due"] == "2026-01-03" and imported["attrs"]["order"] == 1
     assert Reminders(book).get("readback", imported["id"], "manual:0")["local"] == "2026-01-03T08:00"
+    # The actual #199 writer removes keys with an empty list. A full readback is authoritative.
+    import time
+    with patch("time.time", return_value=time.time()+2):
+        assert request("/__tasks/state", json.dumps(dict(changes, remind={old_id: []})).encode())[1]["ok"]
+    cleared = request("/__tasks/state")[1]
+    assert cleared["remind"] == {} and saved["saved"] < cleared["saved"]
+    legacy = dict(id=old_id, text="Task", due="2026-01-01")
+    rem = Reminders(book)
+    import_row(book, rem, "readback", "todo:1", legacy, cleared)
+    assert rem.preview("readback", imported["id"], "manual:0", 11)["state"] == "cancelled"
+    from test_tasks_v2 import refused
+    refused(import_row, book, rem, "readback", "todo:1", legacy, dict(saved, edits={old_id: "late"}))
+    refused(import_row, book, rem, "readback", "todo:1", legacy, dict(cleared, qset={old_id: 1}))
+    assert book.get("readback", imported["id"])["attrs"]["edit"] == "Manual"
     with patch("subprocess.run") as child:
         child.return_value.returncode = 1
         assert not request("/__tasks/add", b'{"text":"new"}')[1]["ok"]

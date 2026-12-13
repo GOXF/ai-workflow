@@ -9,7 +9,7 @@ from .tasks import FINAL
 
 STATES = {"future": "已安排", "due": "待入队", "unarranged": "未安排", "queued": "已排队",
           "delivered": "已送达", "unknown": "结果未知", "reconcile": "待对账", "stopped": "已停止",
-          "missed": "已错过", "cancelled": "已取消", "paused": "已暂停"}
+          "missed": "已错过", "cancelled": "已取消", "paused": "已暂停", "recorded": "旧端已登记 · 送达未知"}
 
 
 def evidence_link(url):
@@ -59,6 +59,7 @@ def draft(book, reminders, projects, day, capacity, facts, now):
                                  period=reminder["period"], channel=reminder["channel"] or "无通道",
                                  last=current["last"], deferred=current["deferred"]))
         rows.append(dict(id=tid, legacy=view["id"], project=p, title=view["text"], rev=item["rev"],
+                         aliases=[s[7:] for s in item["sources"] if s.startswith("legacy:")],
                          owner=a.get("owner") or item["state"]["holder"] or "待认领",
                          order=a.get("order", 0), group=view["grp"], q=view["q"], due=due,
                          original_due=item["original_due"], plan=date_choice, prior=original, carry=carry,
@@ -183,7 +184,8 @@ def adapt_generator(code):
     anchor = "    cur={i['id'] for i in items}"
     if code.count(anchor) != 1 or "runnorm_items(" in code:
         raise ValueError("unrecognized or already extended task generator")
-    return code.replace(anchor, "    items=runnorm_items(items,stamp)\n" + anchor)
+    return code.replace(anchor, "    items=runnorm_items(items,stamp)\n" + anchor +
+                        "\n    cur.update(k for i in items for k in i.get('rn_aliases',()))")
 
 
 def join_items(items, view, stamp, groups):
@@ -194,19 +196,22 @@ def join_items(items, view, stamp, groups):
     ids = set()
     for row in view["rows"]:
         key = row["legacy"]
-        if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", key) or key in ids:
+        aliases = {key, *row["aliases"]}
+        if aliases & ids or any(not re.fullmatch(r"[A-Za-z0-9_-]{1,20}", k) for k in aliases):
             raise ValueError("ambiguous task id")
-        ids.add(key)
-        target = result.get(key)
-        if target:
-            if target["proj"] != row["project"]:
-                raise ValueError("project mismatch")
-            continue
+        ids.update(aliases)
+        hits = aliases & result.keys()
+        if len(hits) > 1:
+            raise ValueError("several current rows for one stable task")
+        target = result.pop(hits.pop()) if hits else None
+        if target and target["proj"] != row["project"]:
+            raise ValueError("project mismatch")
         group = row["group"]
         if group != "other" and group not in {g[0] for g in groups}:
             groups.append((group, group, r"(?!)"))
-        target = dict(id=key, text=row["title"], full=row["title"], proj=row["project"], date="",
-                      q=row["q"], grp=group, due=row["due"], you=False, added=stamp)
+        if not target:
+            target = dict(full=row["title"], proj=row["project"], date="", you=False, added=stamp)
+        target.update(id=key, text=row["title"], q=row["q"], grp=group, due=row["due"], rn_aliases=sorted(aliases))
         if row["final"]:
             target["fin"] = "已完成" if row["phase"] == "done" else "已取消"
         result[key] = target

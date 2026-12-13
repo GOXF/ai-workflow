@@ -1,5 +1,6 @@
 """W07/H01/H02: durable events, racing owners, late receipts, DST, cancellations and #199."""
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import sys
@@ -19,6 +20,56 @@ def refused(fn, *args, **kwargs):
     except (ValueError, LookupError, PermissionError):
         return
     raise AssertionError("unverified action accepted")
+
+
+def legacy_updates(path):
+    first = dict(id="before", proj="p", text="First", grp="auto", q=3, due="2026-12-01")
+    a, b, c = ["2026-11-30T0%d:00" % n for n in (7, 8, 9)]
+    with closing(open_store(path)) as db:
+        book = Book(db)
+        rem = Reminders(book)
+        args = book, rem, "p", "todo:1"
+        refused(import_row, *args, dict(first, proj="other"), {})
+        refused(import_row, *args, first, {"remind": {"before": [a, "invalid"]}})
+        assert not book.all("p") and not db.execute("SELECT 1 FROM reminders").fetchone()
+        manual = dict(edits={"before": "人工"}, qset={"before": 2}, due={"before": "2026-12-05"},
+                      remind={"before": [a, b, b]})
+        sent = {"before|"+a: "2026-11-30 07:03"}
+        task = import_row(*args, first, manual, channel="stub", sent=sent)
+        assert task["original_due"] == first["due"] and task["attrs"]["due"] == "2026-12-05"
+        tid = task["id"]
+        key = "p", tid
+        assert db.execute("SELECT count(*) FROM reminders").fetchone()[0] == 2
+        early = rem.get(*key, "manual:0")["next_at"]
+        queued = rem.queue(*key, "manual:1", early+3600)["slot"]
+        prior = rem.queue(*key, "manual:0", early)
+        assert prior["state"] == "recorded" and not prior["last"]
+        assert not rem.reserve(prior["slot"], early)
+        renamed = dict(first, id="after", text="Changed")
+        change = dict(qset={"after": 1}, edits={"after": "人工更新"}, remind={"after": [c, a]})
+        saved = import_row(*args, renamed, change, channel="stub", sent=sent)
+        assert not rem.reserve(queued, early+3600)
+        assert (saved["id"], saved["legacy"], saved["attrs"]["q"], saved["attrs"]["edit"]) == (
+            tid, "before", 1, "人工更新")
+        assert saved["attrs"]["due"] == "2026-12-05"
+        assert book.resolve("p", "legacy:after") == tid
+        assert import_row(*args, first, manual, channel="stub", sent=sent) == saved
+        assert rem.preview(*key, "manual:0", early)["state"] == "recorded"
+        assert rem.preview(*key, "manual:1", early)["state"] == "cancelled"
+        assert rem.get(*key, "manual:2")["local"] == c
+        assert book.rebuild("p") == [saved]
+        assert not db.execute("SELECT 1 FROM slots WHERE status='delivered'").fetchone()
+        stopped = import_row(*args, renamed, {"remind": {"after": []}}, channel="stub", sent=sent)
+        assert rem.preview(*key, "manual:2", early+7200)["state"] == "cancelled"
+        assert import_row(*args, renamed, change, channel="stub", sent=sent) == stopped
+        assert rem.preview(*key, "manual:2", early+7200)["state"] == "cancelled"
+        late = "2026-12-01T10:00"
+        changed = {"remind": {"after": [late]}}
+        import_row(*args, renamed, changed, channel="stub", sent={})
+        paused = rem.pause(*key, "manual:3", 1)
+        import_row(*args, renamed, changed, channel="stub", sent={"before|"+late: "outbox"})
+        assert rem.preview(*key, "manual:3", early)["state"] == "recorded"
+        refused(rem.resume, *key, "manual:3", paused, early)
 
 
 def reminder_controls(path):
@@ -176,5 +227,7 @@ def exercise(tmp):
 if __name__ == "__main__":
     with TemporaryDirectory() as tmp:
         exercise(Path(tmp))
+        legacy_updates(Path(tmp) / "legacy.db")
+        print("W07: atomic #199 imports, human edits and rename, outbox != proof, no replay")
         reminder_controls(Path(tmp) / 'controls.db')
         print('W07: pause/restart/resume, skipped DST fold, 48h expiry, receipts, cancellation and plan revision')

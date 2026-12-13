@@ -37,7 +37,7 @@ class Reminders:
 
     def _check_delivery(self, key, due):
         pending = self.db.execute("SELECT 1 FROM slots" + WHERE +
-                                  " AND (status='unknown' OR (status='delivered' AND due>=?))", (*key, due))
+                                  " AND (status='unknown' OR (status IN ('delivered','recorded') AND due>=?))", (*key, due))
         if pending.fetchone():
             raise ValueError("reconcile prior delivery before rescheduling")
 
@@ -61,6 +61,19 @@ class Reminders:
             self.db.execute("INSERT OR REPLACE INTO reminders VALUES(?,?,?,?,?,?,?,?,0,?,1)",
                             (*key, expected + 1, local, zone, period, channel, due))
         return expected + 1
+
+    def legacy_sent(self, project, task, name):
+        """#199 counted an outbox handoff as sent. Suppress replay, never invent an ACK."""
+        with writing(self.db):
+            r = self.get(project, task, name)
+            key = project, task, name, r["revision"], r["next_at"]
+            if not r["enabled"] and r["change"] != "paused":
+                return
+            self.db.execute("DELETE FROM reminder_changes" + SLOT, key)
+            self.db.execute("""INSERT INTO slots VALUES(?,?,?,?,?,'recorded',NULL)
+                ON CONFLICT(project,task,name,revision,due) DO UPDATE SET status='recorded'
+                WHERE slots.status='queued'""", key)
+            self.db.execute("UPDATE reminders SET enabled=0" + WHERE, key[:3])
 
     def _change(self, key, expected, kind, to=None, now=None):
         with writing(self.db):
@@ -112,7 +125,7 @@ class Reminders:
             reason = "stopped"
         elif not r["enabled"]:
             reason = r["change"] if r["change"] in ("paused", "cancelled") else (
-                status[0] if status and status[0] in ("delivered", "missed") else "stopped")
+                status[0] if status and status[0] in ("delivered", "missed", "recorded", "unknown") else "stopped")
         elif not row["visible"]:
             reason = "reconcile"
         elif not r["channel"]:
@@ -172,7 +185,7 @@ class Reminders:
     def reserved(self, key, now):
         observed = self.preview(*key[:3], now)
         return (observed["slot"] == key and observed["state"] == "unknown"
-                and 0 <= now-key[-1] < 48*3600)
+                and self.get(*key[:3])["enabled"] == 1 and 0 <= now-key[-1] < 48*3600)
 
     def confirm(self, key, receipt, now):
         with writing(self.db):

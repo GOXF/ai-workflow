@@ -28,10 +28,15 @@ def open_store(path):
 
 @contextmanager
 def writing(db):
-    db.execute("BEGIN IMMEDIATE")
+    nested = db.in_transaction
+    db.execute("SAVEPOINT rn_write" if nested else "BEGIN IMMEDIATE")
     try:
         yield
-        db.commit()
+        db.execute("RELEASE rn_write" if nested else "COMMIT")
     except BaseException:
-        db.rollback()
+        if nested:
+            db.execute("ROLLBACK TO rn_write")
+            db.execute("RELEASE rn_write")
+        else:
+            db.rollback()
         raise

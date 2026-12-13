@@ -11,7 +11,7 @@ from runnorm.preview import original
 from runnorm.reminders import Reminders
 from runnorm.store import open_store
 from runnorm.tasks import Book
-from runnorm.today import confirm, draft, evidence_link, panel
+from runnorm.today import confirm, draft, evidence_link, panel, join_items
 
 TODAY, NOW = "2026-01-03", 1767403800
 
@@ -90,6 +90,29 @@ def planning(tmp):
         assert "已取消" in html and "上次送达" in html and "下次触发" not in html
 
 
+def renamed_source(tmp):
+    from contextlib import closing
+    from runnorm.legacy import import_row
+    with closing(open_store(tmp / "renamed.db")) as db:
+        book = Book(db)
+        rem = Reminders(book)
+        args = book, rem, "p", "todo:1"
+        first = dict(proj="p", text="Old", id="old", grp="manual", q=2)
+        new = dict(first, text="New", id="new", full="New")
+        import_row(*args, first, {"edits": {"old": "Manual label"}})
+        current = import_row(*args, new, {})
+        view = draft(book, rem, {"p"}, TODAY, 25, {}, NOW)
+        joined, = join_items([new], view, "stamp", [])
+        assert joined["id"] == "old" and joined["text"] == "Manual label"
+        assert new["id"] == "new" and new["text"] == "New"
+        refused(join_items, [first, new], view, "stamp", [])
+        refused(join_items, [dict(new, proj="q")], view, "stamp", [])
+        book.apply("p", current["id"], "finish", current["rev"], "finish", "owner", 0, NOW, evidence="ok")
+        final = draft(book, rem, {"p"}, TODAY, 25, {}, NOW)
+        closed, = join_items([new], final, "stamp", [])
+        assert closed["fin"] == "已完成"
+
+
 def exercise(tmp):
     db, book, reminders, facts = sample(tmp)
     projects = {"有序", "协作"}
@@ -135,4 +158,5 @@ if __name__ == "__main__":
     with TemporaryDirectory() as td:
         exercise(Path(td))
         planning(Path(td))
+        renamed_source(Path(td))
         print("W09: confirmed + manual capacity first, adaptive draft, independent next / prior receipts")
