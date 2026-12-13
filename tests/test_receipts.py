@@ -87,6 +87,7 @@ def exercise(tmp, db):
         assert f'class="wtab" data-p="{tab}"' in html
     assert "未发布到服务" in html and "another-project" not in html and "复核交付 1/1" in html
     assert "external-receipt" not in html and receipts(rules, "示例", names) == rows
+    assert "无通道 · 进度未安排" in html
     # A failed reload invalidates even a previous success for the same revision.
     def status():
         return next(row["reason"] for row in receipts(rules, "示例", names) if row["endpoint"] == "在线端")

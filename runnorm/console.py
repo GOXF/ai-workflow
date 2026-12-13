@@ -17,9 +17,35 @@ def time_label(at):
     return datetime.fromtimestamp(at, timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M 北京")
 
 
+def _progress(db, project):
+    if db.execute("SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('work','reports')").fetchone()[0] != 2:
+        return {}
+    rows = db.execute("""SELECT w.endpoint,w.task,w.active,coalesce(w.channel,'')<>'',
+            count(CASE WHEN r.state='queued' AND w.attempt=r.attempt THEN 1 END),
+            count(CASE WHEN r.state='delivered' AND w.attempt=r.attempt THEN 1 END),
+            count(CASE WHEN r.state='blocked' AND w.attempt=r.attempt THEN 1 END),
+            count(CASE WHEN r.state='unknown' THEN 1 END)
+        FROM work w LEFT JOIN reports r ON r.project=w.project AND r.task=w.task
+        WHERE w.project=? GROUP BY w.project,w.task ORDER BY w.task""", (project,))
+    result = {}
+    for endpoint, task, active, channel, queued, delivered, blocked, unknown in rows:
+        labels = []
+        if not active:
+            labels.append("进度已停止")
+        elif not channel:
+            labels.append("无通道 · 进度未安排")
+        for n, label in ((queued, "待发"), (delivered, "已送达"), (blocked, "拦截"), (unknown, "待核")):
+            if n:
+                labels.append(f"进度{label} {n}" + ("（含历史）" if label == "待核" else ""))
+        if labels:
+            result[endpoint, task] = " / ".join(labels)
+    return result
+
+
 def receipts(rules, project, expected):
     db = rules.db
     tip = rules.get()["seq"]
+    progress = _progress(db, project)
     registered = {r["name"]: r for r in db.execute("SELECT * FROM endpoints WHERE project=?", (project,))}
     denied = {r[0] for r in db.execute("SELECT name FROM denied")}
     rows = []
@@ -59,7 +85,8 @@ def receipts(rules, project, expected):
                          loaded=ep["loaded"] if ep else None,
                          verified=ep["verified"] if ep else None,
                          last_seen=ep["last_seen"] if ep else None,
-                         tasks=tasks, reason=status, next=action))
+                         tasks=tasks, reason=status, next=action,
+                         progress={t: progress[name, t] for t in tasks if (name, t) in progress}))
     return rows
 
 
@@ -85,7 +112,9 @@ def receipt_panel(rows):
         versions = [("v"+str(r[k])) if r[k] is not None else "未知"
                     for k in ("expected", "received", "loaded", "verified")]
         tone = "ok" if r["reason"] == "验证通过" else "warn"
-        values = [*versions, "、".join(r["tasks"]) or "—", time_label(r["last_seen"]), r["next"]]
+        progress = r.get("progress", {})
+        tasks = [t + (" · "+progress[t] if t in progress else "") for t in r["tasks"]]
+        values = [*versions, "、".join(tasks) or "—", time_label(r["last_seen"]), r["next"]]
         body.append(f'<tr><td>{text(r["project"])} / {text(r["endpoint"])}</td>'
                     f'<td class="{tone}">{text(r["reason"])}</td>'
                     + "".join(f"<td>{text(v)}</td>" for v in values) + "</tr>")

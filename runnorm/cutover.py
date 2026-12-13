@@ -116,10 +116,13 @@ class Pilot:
         keys = [r[0] for r in self.db.execute("""SELECT id FROM effects WHERE project=? AND kind=?
                AND status NOT IN ('confirmed','blocked') ORDER BY id""", (plan.project, plan.kind))]
         # A confirmed port receipt can still be missing its local projection after a crash.
-        table = {"notify": "slots", "writeback": "source_checks"}.get(plan.kind)
-        if table and self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
-            if self.db.execute(f"SELECT 1 FROM {table} WHERE project=? AND status='unknown'", (plan.project,)).fetchone():
+        tables = {"notify": (("slots", "status"), ("reports", "state")), "writeback": (("source_checks", "status"),)}
+        for table, field in tables.get(plan.kind, ()):
+            if (self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()
+                    and self.db.execute(f"SELECT 1 FROM {table} WHERE project=? AND {field}='unknown'",
+                                        (plan.project,)).fetchone()):
                 keys.append("projection")
+                break
         return keys
 
     def pending(self):
