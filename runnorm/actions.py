@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS effects (
 CREATE TABLE IF NOT EXISTS recoveries (
  id TEXT PRIMARY KEY, checks INTEGER, due INTEGER, last_error TEXT);
 """
-KINDS = {"notify", "writeback", "deploy", "dispatch", "cancel", "comment", "repair", "cutover", "retire"}
+KINDS = {"notify", "writeback", "deploy", "dispatch", "cancel", "comment", "repair", "cutover", "retire", "publish_rule"}
 
 
 @dataclass(frozen=True)

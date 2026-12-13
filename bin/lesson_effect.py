@@ -8,6 +8,7 @@
             修订后不满 WINDOW 天且没有新的同类（2026-12-07 加）
 同一文件同一节的多次升格合成一条报（日期取最早那次，2026-12-07 加）。
 「同类」是粗筛：同一文件名 + 同一节名（「」里的字，或节号/节名整段，不只取第一个词）。体检只报，结论由人看原文定。
+以上为旧口径。RunNorm 用 --evidence 授权样本.json，按版本、生效时间与已观察机会统计，不以天数代替分母。
 用法：python3 bin/lesson_effect.py [archive.md] [后来的教训文件…]（默认服务器 /root/ops 的 archive、LESSONS-done、LESSONS）"""
 import os
 import datetime, re, sys
@@ -147,5 +148,20 @@ def main(argv):
     return res
 
 
+def evidence(path):
+    """RunNorm 按已授权、脱敏的明确生效时间与机会数单列；不取服务器私密文件。"""
+    import json
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from runnorm.knowledge import evaluate
+    with open(path, encoding="utf-8") as f:
+        batch = json.load(f)
+    return [evaluate(change, batch["samples"], batch["now"]) for change in batch["changes"]]
+
+
 if __name__ == '__main__':
-    print('\n'.join(report(main(sys.argv[1:]))))
+    if sys.argv[1:2] == ["--evidence"]:
+        import json
+        if len(sys.argv) != 3: raise SystemExit("请指定一份授权证据")
+        print(json.dumps(evidence(sys.argv[2]), ensure_ascii=False))
+    else:
+        print('\n'.join(report(main(sys.argv[1:]))))
