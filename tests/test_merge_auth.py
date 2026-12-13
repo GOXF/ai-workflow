@@ -39,9 +39,11 @@ def scenario(flags=(), change=None, grant=None):
             run = dict(name=name, path=f".github/workflows/{name}.yml", status="completed", id=n,
                        conclusion="success", run_attempt=1, run_number=5, head_sha=HEAD if pr else BASE,
                        event="pull_request" if pr else "push", head_branch="main",
-                       pull_requests=[dict(number=9, head=dict(sha=HEAD))])
+                       pull_requests=[dict(number=9, head=dict(sha=HEAD), base=dict(sha=BASE))])
             if pr:
                 if change == "old-sha": run["head_sha"] = "c"*40
+                if change == "rebased": run["pull_requests"][0]["base"]["sha"] = "f"*40
+                if change == "late-red" and reads.count(path) > 1: run["conclusion"] = "failure"
                 if change == "wrong-pr": run["pull_requests"][0]["number"] = 8
                 if change == "spoof": run["path"] = ".github/workflows/other.yml"
                 if change == "event": run["event"] = "push"
@@ -53,6 +55,8 @@ def scenario(flags=(), change=None, grant=None):
         return {"workflow_runs": rows}
 
     def trusted(ticket):
+        if ticket == "fence-receipt" and change != "no-fence":
+            return dict(PERMIT, action="isolate_deployment", method=(grant or {}).get("method","squash"), base_sha="e"*40 if change == "stale-fence" else BASE)
         if ticket != "receipt": raise OSError
         return dict(PERMIT, **(grant or {}))
 
@@ -79,7 +83,9 @@ assert scenario(ok + ["--allow-red"]) == (4, [])
 assert scenario(ok + ["--train", "group"]) == (4, [])
 assert scenario(["--dry-run"]) == (0, [])
 assert scenario(ok + ["--method", "rebase"]) == (2, [])
-for bad in ("old-sha", "wrong-pr", "event", "draft", "missing", "no-base", "base-red", "red-retry",
+for bad in ("no-fence", "stale-fence"):
+    assert scenario(ok, change=bad) == (4, [])
+for bad in ("rebased", "late-red", "old-sha", "wrong-pr", "event", "draft", "missing", "no-base", "base-red", "red-retry",
             "pending", "skipped", "neutral", "failure", "spoof", "head-changed", "base-changed"):
     assert scenario(ok, change=bad) == (1, []), bad
 for method in ("squash", "merge"):

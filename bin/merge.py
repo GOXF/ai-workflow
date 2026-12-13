@@ -127,6 +127,15 @@ def main():
             or gh(f"/repos/{a.repo}/branches/" + urllib.parse.quote(expected['base'], safe=''))['commit']['sha']
             != expected['base_sha'] or not fp_ok(a.fp)[0]):
         print('✖ 审查后对象发生变化'); sys.exit(1)
+    # 许可不含部署。独立证明自动部署触发器已隔离；缺证时连合并也不执行。
+    fence = dict(expected, action='isolate_deployment')
+    if not guardstate.permits('fence-' + a.approval, fence):
+        print('✖ 未核实部署隔离；只合并的许可不能触发部署'); sys.exit(4)
+    why, _ = check(gh, a.repo, str(a.number), None, current)
+    if why or gh(f"/repos/{a.repo}/branches/" + urllib.parse.quote(expected['base'], safe=''))['commit']['sha'] != expected['base_sha']:
+        print('✖ 提交或必跑检查已变化'); sys.exit(1)
+    if not guardstate.permits('fence-' + a.approval, fence):
+        print('✖ 部署隔离回执已失效'); sys.exit(4)
     ok, msg = auth_ok(a.approval, expected)
     if not ok:
         print(msg); sys.exit(4)

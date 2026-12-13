@@ -17,7 +17,7 @@ def policy(repo):
     return {}
 
 
-def green(gh, repo, sha, event, target):
+def green(gh, repo, sha, event, target, base_sha=None):
     required = policy(repo).get(event)
     if (not isinstance(required, list) or not required or
             any(not isinstance(p, str) or not re.fullmatch(r'[\w.-]+\.ya?ml', p) for p in required)):
@@ -33,6 +33,7 @@ def green(gh, repo, sha, event, target):
                 return ['运行与目标提交或事件不匹配']
             if event == 'pull_request':
                 if not any(p.get('number') == int(target) and p.get('head', {}).get('sha') == sha
+                           and base_sha and p.get('base', {}).get('sha') == base_sha
                            for p in run.get('pull_requests') or []):
                     continue
             elif run.get('head_branch') != target:
@@ -98,15 +99,15 @@ def check(gh, repo, num, train=None, pr=None):
         why.append('PR 文件列表超过可核验上限')
     ok, msg = walkcheck.check(files, pr.get('body'))
     if not ok: why.append(msg.lstrip('✖ '))
+    base = pr['base']
+    why += green(gh, repo, pr['head']['sha'], 'pull_request', num, base.get('sha'))
+    why += ['目标分支：' + w for w in green(gh, repo, base.get('sha'), 'push', base['ref'])]
     # 只用于禁止打包，不授予带红合并权。
     fixmain = '修主线' in pr['title'] or any(l.strip().startswith('修主线') for l in (pr.get('body') or '').splitlines())
     if train:
         if fixmain: why.append('修主线的 PR 单独合，不进打包')
         else: why += check_train(gh, repo, pr, train)
         return why, '打包 %s 全绿' % train
-    why += green(gh, repo, pr['head']['sha'], 'pull_request', num)
-    base = pr['base']
-    why += ['目标分支：' + w for w in green(gh, repo, base.get('sha'), 'push', base['ref'])]
     return why, '本次 PR 和目标提交的必跑流程均成功'
 
 

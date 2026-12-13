@@ -16,7 +16,7 @@ def fake(prs, runs, contains, main_after, commit_prs, mb='c'*39+'0', train_sha='
             number = next((int(n) for n, v in prs.items() if v['head']['sha'] == sha), 1)
             return {'workflow_runs': [dict(r, id=1, path='.github/workflows/check.yml', run_number=1,
                 run_attempt=1, head_sha=sha, event=event, head_branch='train/x' if sha == train_sha else 'main',
-                pull_requests=[dict(number=number, head=dict(sha=sha))]) for r in runs.get(key, [])]}
+                pull_requests=[dict(number=number, head=dict(sha=sha), base=dict(sha='0'*40))]) for r in runs.get(key, [])]}
         if 'runs?branch=' in p: return {'workflow_runs': runs.get('main', [])}
         if '/branches/' in p: return {'commit': {'sha': train_sha}}
         if m := re.match(r'/repos/r/compare/(\w+)\.\.\.(\w+)$', p):
@@ -34,19 +34,22 @@ def pr(h, title='x'): return {'state': 'open', 'draft': False, 'mergeable': True
 prs = {'1': pr('a'*39+'1'), '2': pr('a'*39+'2'), '3': pr('a'*39+'3', '修主线 x')}
 
 # 打包绿、第一个还没合：放行
-gh = fake(prs, {'b'*39+'1': G, 'c'*39+'0': G}, {'a'*39+'1', 'a'*39+'2'}, [], {})
+gh = fake(prs, {'b'*39+'1': G, 'c'*39+'0': G, 'a'*39+'1': G, 'a'*39+'2': G, 'main': G}, {'a'*39+'1', 'a'*39+'2'}, [], {})
 assert mc.check(gh, 'r', '1', 'train/x')[0] == []
 # 第一个已合（主线多了 C1，属于本批）：第二个仍放行——旧写法「基于当前主线」会在这里拦
-gh = fake(prs, {'b'*39+'1': G, 'c'*39+'0': G}, {'a'*39+'1', 'a'*39+'2'}, ['C1'], {'C1': [{'head': {'sha': 'a'*39+'1'}}]})
+gh = fake(prs, {'b'*39+'1': G, 'c'*39+'0': G, 'a'*39+'1': G, 'a'*39+'2': G, 'main': G}, {'a'*39+'1', 'a'*39+'2'}, ['C1'], {'C1': [{'head': {'sha': 'a'*39+'1'}}]})
 assert mc.check(gh, 'r', '2', 'train/x')[0] == []
+# 打包绿不能代替单个 PR 的红灯
+mixed = fake(prs, {'b'*39+'1': G, 'c'*39+'0': G, 'a'*39+'1': R, 'main': G}, {'a'*39+'1'}, [], {})
+assert mc.check(mixed, 'r', '1', 'train/x')[0]
 # 主线进了本批以外的提交：拦
-gh = fake(prs, {'b'*39+'1': G, 'c'*39+'0': G}, {'a'*39+'1', 'a'*39+'2'}, ['C9'], {'C9': [{'head': {'sha': 'a'*39+'9'}}]})
+gh = fake(prs, {'b'*39+'1': G, 'c'*39+'0': G, 'a'*39+'1': G, 'a'*39+'2': G, 'main': G}, {'a'*39+'1', 'a'*39+'2'}, ['C9'], {'C9': [{'head': {'sha': 'a'*39+'9'}}]})
 assert any('本批以外' in w for w in mc.check(gh, 'r', '2', 'train/x')[0])
 # 打包红：拦
 gh = fake(prs, {'b'*39+'1': R, 'c'*39+'0': G}, {'a'*39+'1', 'a'*39+'2'}, [], {})
 assert mc.check(gh, 'r', '1', 'train/x')[0]
 # PR 头不在打包里：拦
-gh = fake(prs, {'b'*39+'1': G, 'c'*39+'0': G}, {'a'*39+'1'}, [], {})
+gh = fake(prs, {'b'*39+'1': G, 'c'*39+'0': G, 'a'*39+'1': G, 'a'*39+'2': G, 'main': G}, {'a'*39+'1'}, [], {})
 assert any('不在打包' in w for w in mc.check(gh, 'r', '2', 'train/x')[0])
 # 开跑时主线红：拦
 gh = fake(prs, {'b'*39+'1': G, 'c'*39+'0': R}, {'a'*39+'1'}, [], {})
