@@ -1,30 +1,60 @@
 #!/usr/bin/env python3
-"""合并前查绿：python3 /root/ops/bin/merge-check.py GOXF/<仓库> <PR号> [--train <打包分支>]
-私有库免费版没有分支保护，靠这一步拦住「红了照样合」。
-通过（退出码 0）才合；不通过列出原因（退出码 1）。用户原话同意带着红合并时，把原话写进 PR 再合。
-本 PR 就是修主线的：标题写「修主线」或正文单独一行以「修主线」开头，自身全绿即放行（主线红降为提醒）；修主线的 PR 不进打包。
---train：几个 PR 合到打包分支（如 train/2026-12-02）跑一次门槛，绿了按顺序合。放行条件（见 CI.md「打包合并」）：
-  打包分支最新提交的 CI 全绿；本 PR 的头提交包含在打包里；打包开跑时的主线是绿的；
-  那之后主线进的每个提交都属于本批（对应 PR 的头提交也在打包里）。本 PR 自己不用再跑 CI。
-"""
-import json, os, sys, time, urllib.request
+"""合并前只读校验：按仓库、事件、工作流路径、PR 和精确提交检查；不接受正文放行。"""
+import hashlib, json, os, re, sys, time, urllib.parse, urllib.request
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ci'))
-import walkcheck   # 规则类改动要有五种身份走查（2026-12-11 加）
-import owner   # 「负责」行检查（2026-12-06 加，依据：用户 2026-12-06 12:23 北京）
+import guardstate, owner, walkcheck
 
 
-def latest_runs(gh, repo, q):
+def policy(repo):
+    if repo == 'GOXF/ai-workflow':
+        return {'pull_request': ['check.yml', 'oldai.yml', 'owner.yml'], 'push': ['check.yml']}
+    try:
+        data = guardstate.trusted('workflows-' + hashlib.sha256(repo.encode()).hexdigest())
+        if data.get('repo') == repo:
+            return data
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
+def green(gh, repo, sha, event, target):
+    required = policy(repo).get(event)
+    if (not isinstance(required, list) or not required or
+            any(not isinstance(p, str) or not re.fullmatch(r'[\w.-]+\.ya?ml', p) for p in required)):
+        return ['没有受信的必跑工作流清单']
+    if not re.fullmatch('[a-f0-9]{40}', sha or ''):
+        return ['目标提交无效']
     latest = {}
-    for r in gh('/repos/%s/actions/runs?%s&per_page=50' % (repo, q))['workflow_runs']:
-        if r['name'] not in latest: latest[r['name']] = r   # 同一流程只看最新一次
-    return list(latest.values())
-
-
-def red(runs, what):
-    why = [] if runs else ['%s没有任何 CI 运行（CI 没跑）' % what]
-    for r in runs:
-        if r['status'] != 'completed': why.append('%sCI 未完成：%s' % (what, r['name']))
-        elif r['conclusion'] not in ('success', 'skipped', 'neutral'): why.append('%sCI %s：%s' % (what, r['conclusion'], r['name']))
+    for page in range(1, 11):
+        url = f'/repos/{repo}/actions/runs?head_sha={sha}&event={event}&per_page=100&page={page}'
+        runs = gh(url)['workflow_runs']
+        for run in runs:
+            if run.get('head_sha') != sha or run.get('event') != event:
+                return ['运行与目标提交或事件不匹配']
+            if event == 'pull_request':
+                if not any(p.get('number') == int(target) and p.get('head', {}).get('sha') == sha
+                           for p in run.get('pull_requests') or []):
+                    continue
+            elif run.get('head_branch') != target:
+                continue
+            path = run.get('path')
+            if not path or any(type(run.get(k)) is not int or run[k] < 1
+                               for k in ('run_number', 'run_attempt', 'id')):
+                return ['工作流身份或代次不明']
+            order = run['run_number'], run['run_attempt'], run['id']
+            if path not in latest or order > latest[path][0]:
+                latest[path] = (order, run)
+            elif order == latest[path][0] and run != latest[path][1]:
+                return ['同一代次结果冲突']
+        if len(runs) < 100:
+            break
+    else:
+        return ['工作流结果未读完']
+    missing = {'.github/workflows/' + name for name in required} - latest.keys()
+    why = [f'{target} 缺必跑流程 {p}' for p in sorted(missing)]
+    for path, (_, run) in latest.items():
+        if run.get('status') != 'completed' or run.get('conclusion') != 'success':
+            why.append(f'{target} 的 {path} 未成功')
     return why
 
 
@@ -35,13 +65,12 @@ def contains(gh, repo, train_sha, sha):
 
 def check_train(gh, repo, pr, train):
     why, base = [], pr['base']['ref']
-    tsha = gh('/repos/%s/branches/%s' % (repo, train))['commit']['sha']
-    why += red(latest_runs(gh, repo, 'head_sha=' + tsha), '打包 %s ' % train)
+    tsha = gh('/repos/%s/branches/%s' % (repo, urllib.parse.quote(train, safe='')))['commit']['sha']
+    why += green(gh, repo, tsha, 'push', train)
     if not contains(gh, repo, tsha, pr['head']['sha']): why.append('本 PR 的头提交不在打包 %s 里（打包后又推了新提交？重打包）' % train)
     cmp = gh('/repos/%s/compare/%s...%s' % (repo, base, tsha))
     mb = cmp['merge_base_commit']['sha']   # 打包开跑时的主线
-    done = [r for r in latest_runs(gh, repo, 'head_sha=' + mb) if r['status'] == 'completed' and r['conclusion'] != 'cancelled']   # 被 concurrency 取消的不算红，往前找上一次真正跑完的
-    if any(r['conclusion'] != 'success' for r in done): why.append('打包开跑时的主线 %s 是红的：先单独合修主线的 PR，再重打包' % mb[:7])
+    why += ['主线：' + w for w in green(gh, repo, mb, 'push', base)]
     for c in gh('/repos/%s/compare/%s...%s' % (repo, mb, base))['commits']:   # 之后主线进的提交
         prs = gh('/repos/%s/commits/%s/pulls' % (repo, c['sha']))
         if not prs or not all(contains(gh, repo, tsha, p['head']['sha']) for p in prs):
@@ -49,42 +78,36 @@ def check_train(gh, repo, pr, train):
     return why
 
 
-def check(gh, repo, num, train=None):
-    pr = gh('/repos/%s/pulls/%s' % (repo, num))
-    why, notes = [], []
+def check(gh, repo, num, train=None, pr=None):
+    pr = pr or gh('/repos/%s/pulls/%s' % (repo, num))
+    why = []
     if pr['state'] != 'open': why.append('PR 不是打开状态')
     if pr['draft']: why.append('还是草稿')
-    if pr.get('mergeable') is False: why.append('有冲突')
+    if pr.get('mergeable') is not True: why.append('有冲突或可合并状态未知')
     u = pr.get('user') or {}
     if not owner.is_bot(u.get('login'), u.get('type', '')):
         ok, msg, _ = owner.check(pr.get('body'), time.gmtime(time.time() + 8 * 3600).tm_year)
         if not ok: why.append('「负责」行不合格：' + msg)
-    if not train:
-        files, page = [], 1
-        while True:
-            got = gh('/repos/%s/pulls/%s/files?per_page=100&page=%d' % (repo, num, page))
-            files += [f['filename'] for f in got]
-            if len(got) < 100: break
-            page += 1
-        ok, msg = walkcheck.check(files, pr.get('body'))
-        if not ok: why.append(msg.lstrip('✖ '))
-    # 只认标题，或正文里单独一行以「修主线」开头（正文顺带提到这个词不算）
+    files, page = [], 1
+    while True:
+        got = gh('/repos/%s/pulls/%s/files?per_page=100&page=%d' % (repo, num, page))
+        files += [f[k] for f in got for k in ('filename', 'previous_filename') if k in f]
+        if len(got) < 100: break
+        page += 1
+    if pr.get('changed_files', 0) > 3000:
+        why.append('PR 文件列表超过可核验上限')
+    ok, msg = walkcheck.check(files, pr.get('body'))
+    if not ok: why.append(msg.lstrip('✖ '))
+    # 只用于禁止打包，不授予带红合并权。
     fixmain = '修主线' in pr['title'] or any(l.strip().startswith('修主线') for l in (pr.get('body') or '').splitlines())
     if train:
         if fixmain: why.append('修主线的 PR 单独合，不进打包')
         else: why += check_train(gh, repo, pr, train)
         return why, '打包 %s 全绿' % train
-    runs = latest_runs(gh, repo, 'head_sha=' + pr['head']['sha'])   # 令牌没有 Checks 权限，用 Actions 运行记录
-    why += red(runs, '这个提交')
-    base = pr['base']['ref']
-    done = [r for r in gh('/repos/%s/actions/runs?branch=%s&per_page=5' % (repo, base))['workflow_runs'] if r['status'] == 'completed' and r['conclusion'] != 'cancelled']   # 被 concurrency 取消的不算红，往前找上一次真正跑完的
-    mainred = bool(done) and done[0]['conclusion'] != 'success'
-    if mainred:
-        if fixmain and runs and not why:
-            print('⚠ 主线 %s 是红的（%s），但本 PR 标了「修主线」且自身全绿，放行；合并后看主线是否转绿' % (base, done[0]['name']))
-        else:
-            why.append('目标分支 %s 本身是红的（%s）：先修绿主线；如果本 PR 就是修主线的，在标题写「修主线」' % (base, done[0]['name']))
-    return why, '%d 个流程全绿%s' % (len(runs), '' if mainred else '，%s 主线绿' % base)
+    why += green(gh, repo, pr['head']['sha'], 'pull_request', num)
+    base = pr['base']
+    why += ['目标分支：' + w for w in green(gh, repo, base.get('sha'), 'push', base['ref'])]
+    return why, '本次 PR 和目标提交的必跑流程均成功'
 
 
 def main():

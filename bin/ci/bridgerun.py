@@ -94,15 +94,23 @@ def gate_ok(st, gate):
 
 
 class BridgeRunners:
-    def __init__(self, cfg, jitconfig, log, run=run_ps, machines=None):
+    def __init__(self, cfg, jitconfig, log, run=run_ps, machines=None, inventory=None):
         self.machines = cfg.get("bridge_runners", {}) or {}
         self.jitconfig, self.log, self.run = jitconfig, log, run
+        self.inventory = inventory or (lambda: machines)
         self.sent = {}   # job_id -> (机器名, 交出时间)：已交出去的任务，不再重复发
         self.lmap = caps.label_map(cfg)
         self.caps = {n: caps.bridge_caps(n, cfg, machines) for n in self.machines}
 
     def ok(self, name, labels, waited):
-        return accepts(labels, self.caps[name], waited, self.machines[name].get("claim_delay", CLAIM_DELAY), self.lmap)
+        entry = self.machines[name]
+        inventory = self.inventory()
+        machine = caps.identity(inventory, name)
+        if not machine or any(k in machine and entry.get(k) != machine[k] for k in ("bridge_url", "key_file")):
+            return False
+        fresh = caps.bridge_caps(name, machines=inventory)
+        return (caps.enabled(entry) and bool(fresh) and fresh == self.caps[name]
+                and accepts(labels, fresh, waited, entry.get("claim_delay", CLAIM_DELAY), self.lmap))
 
     def wants(self, labels, waited):
         """有没有哪台桥机器能接这个任务（dispatch 据此放进 WIN_QUEUED）。"""
@@ -122,7 +130,10 @@ class BridgeRunners:
                 continue
             _, repo, jid, labels = todo[0]
             want = ["self-hosted", "Windows", "X64", POOL] + [l for l in labels if l.lower() not in BASE_LABELS | {POOL}]
-            cfg = self.jitconfig(repo, f"{name}-{repo}-{jid}", want)
+            if not self.ok(name, labels, caps.age(todo[0][0])): continue
+            cfg = self.jitconfig(repo, f"{name}-{repo}-{jid}", want,
+                                 lambda: self.ok(name, labels, caps.age(todo[0][0])))
+            if not self.ok(name, labels, caps.age(todo[0][0])): continue
             r = self.run(m, start_cmd(d, jid, cfg), 40)
             if r and "STARTED=1" in r:
                 self.sent[jid] = (name, time.time()); out.append((jid, name))

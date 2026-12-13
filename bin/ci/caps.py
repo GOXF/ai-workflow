@@ -3,7 +3,7 @@
 他们的区分无非就是什么机器能跑他们」；14:32「按推荐，批了」（含开发机任务按 Windows 算）。
 能力不另登记（2026-12-13 15:17 北京用户纠正「机器为什么要登记能力？不应该登记系统以及他的配置这些吗？实际哪些能跑AI不都能判断出来？」，
 取代同日「设定 caps + 私密配置 caps」）：机器能给什么从机器清单（/root/ops/machines.json，格式 templates/machines.example.json）推出，
-清单读不到或没有本机条目时按本机实测；内存、负载够不够仍由调度按容量实时判断（dispatch.room_for_heavy、桥 80% 门槛）。
+清单缺失、禁用或身份不唯一时不派发；内存、负载够不够仍由调度按容量实时判断（dispatch.room_for_heavy、桥 80% 门槛）。
 
 任务需求 needs(标签)：
 - 忽略 self-hosted、goxf-any、light、ci-pick（调度用的标记，不是需求）；
@@ -19,8 +19,6 @@ POOL = "goxf-any"            # 新写法的公共池标记：runs-on: [self-host
 ALIAS = {"aarch64": "arm64", "x86_64": "x64", "amd64": "x64", "darwin": "macos"}
 # goxf-server 保守按「必须 x86」算（老写法里写 goxf-server 多半为了 x86）；用户拍板后可改成只 linux（PR #165「未确定」）
 DEFAULT_LABEL_NEEDS = {"goxf-server": ["linux", "x64"], "goxf-a1": ["linux"], "goxf-win": ["windows"]}
-FALLBACK_PEERS = {"goxf-server": ["linux", "x64"], "goxf-a1": ["linux", "arm64"]}   # 清单读不到时「谁都跑不了」提醒用的猜测
-BRIDGE_DEFAULT = {"windows", "x64"}
 BUILD_KINDS = {"ci", "server", "dev", "local", "prod"}   # 清单里能当编译机的种类（sandbox、github 不算）
 
 
@@ -62,7 +60,7 @@ def needs(labels, cfg=None, lmap=None):
 
 
 def can_run(need, have):
-    return set(need) <= set(have)
+    return bool(have) and set(need) <= set(have)
 
 
 def self_hosted(labels):
@@ -71,19 +69,44 @@ def self_hosted(labels):
 
 # ---- 机器清单 ----
 def load_machines(path):
-    """读机器清单（列表）；读不到、格式不对返回 None（调用方退回本机实测，调度不停）。"""
+    """读机器清单（列表）；读不到、格式不对返回 None（不派发）。"""
     try:
         with open(path) as f: data = json.load(f)
     except (OSError, ValueError, TypeError):
         return None
-    return [m for m in data if isinstance(m, dict)] if isinstance(data, list) else None
+    if not isinstance(data, list) or not all(isinstance(m, dict) for m in data):
+        return None
+    for m in data:
+        for field in ("labels", "tools"):
+            raw = m.get(field, [])
+            if not (isinstance(raw, str) or isinstance(raw, list) and all(isinstance(x, str) for x in raw)):
+                return None
+    return data
+
+
+def enabled(m):
+    return (bool(m) and m.get("can_run", True) is True and m.get("enabled", True) is True
+            and m.get("disabled", False) is False)
+
+
+def identity(machines, name):
+    if not isinstance(name, str) or not name.strip():
+        return None
+    found = [m for m in machines or [] if norm(m.get("name", "")) == norm(name)]
+    if len(found) != 1 or not enabled(found[0]):
+        return None
+    m = found[0]
+    if (isinstance(m.get("name"), str) and isinstance(m.get("kind"), str)
+            and m["kind"] in BUILD_KINDS and isinstance(m.get("os"), str) and m["os"].strip()):
+        return m
 
 
 def find_self(machines, label):
-    """本机条目：labels 含本机编译机标签的那一条。"""
-    for m in machines or []:
-        if norm(label) in _set(m.get("labels")): return m
-    return None
+    if not label:
+        return None
+    found = [m for m in machines or [] if norm(label) in _set(m.get("labels"))]
+    if len(found) == 1:
+        return identity(machines, found[0].get("name"))
 
 
 def machine_caps(m, arch=None):
@@ -98,13 +121,8 @@ def local_os(system=None):
 
 
 def own_caps(s, machines=None, system=None):
-    """本机能力：清单里本机条目推出；没有清单或没有本机条目时按本机实测（系统 + 架构 + 本机标签）。"""
-    me = find_self(machines, s.get("label", ""))
-    if me:
-        c = machine_caps(dict(me, os=me.get("os") or local_os(system)), s.get("arch"))
-    else:
-        c = {local_os(system), norm(s.get("arch") or platform.machine())}
-    return c | _set(s.get("label"))
+    me = find_self(machines, s.get("label"))
+    return machine_caps(me, s.get("arch")) if me else set()
 
 
 def apply_capacity(s, me):
@@ -117,25 +135,16 @@ def apply_capacity(s, me):
 
 
 def bridge_caps(name, cfg=None, machines=None):
-    """只有桥的 Windows 机器：清单里同名、kind prod/dev、os windows 的条目推出；找不到按 windows + x64。"""
-    m = next((x for x in machines or [] if x.get("name") == name), None)
-    base = machine_caps(m) if m and m.get("kind") in ("prod", "dev") and norm(m.get("os") or "") == "windows" else set(BRIDGE_DEFAULT)
-    return base | set(dev_labels(cfg))
+    m = identity(machines, name)
+    if not m or m["kind"] not in ("prod", "dev") or norm(m["os"]) != "windows":
+        return set()
+    return machine_caps(m)
 
 
 def pool_caps(s, cfg=None, bridges=None, machines=None, system=None):
-    """所有已知编译机的能力（主服务器用来判断「谁都跑不了」才提醒）：本机、清单里的编译机、桥机器、开发机。"""
-    cfg = cfg or {}
-    out = [own_caps(s, machines, system)]
-    if machines is None:
-        for lab, c in FALLBACK_PEERS.items():
-            if norm(lab) != norm(s.get("label", "")): out.append(_set(c) | {norm(lab)})
-    else:
-        out += [machine_caps(m) for m in machines
-                if m.get("kind") in BUILD_KINDS and m.get("can_run", True) is not False and m.get("os")]
-    out += [bridge_caps(n, cfg, machines) for n in (bridges or {})]
-    out += [{"windows", "x64", lab} for lab in dev_labels(cfg)]
-    return out
+    """标签能映射需求，不能凭标签或默认能力凭空补出一台可用机器。"""
+    return [machine_caps(m) for m in machines or []
+            if identity(machines, m.get("name")) is m]
 
 
 def anyone(need, pool):

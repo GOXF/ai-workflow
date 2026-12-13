@@ -35,15 +35,16 @@ def fake(st):
 jits = []
 cfg = {"bridge_runners": {"prod": {"bridge_url": "x", "key_file": "y", "max": 2}}}
 q = [("2026-12-13T01:00:00Z", "GoPlus", 7, ["self-hosted", "goxf-win"]), ("2026-12-13T00:00:00Z", "DeskBox", 5, ["self-hosted", "windows"])]
-br = b.BridgeRunners(cfg, lambda *a: jits.append(a) or "CFG", lambda *a: None, fake("CPU=20\nMEM=50\nRUNNERS=0\nREADY=1"))
+machines = [dict(name="prod", kind="prod", os="windows")]
+br = b.BridgeRunners(cfg, lambda *a: jits.append(a) or "CFG", lambda *a: None, fake("CPU=20\nMEM=50\nRUNNERS=0\nREADY=1"), machines=machines)
 assert br.step(q, [7, 5]) == [(5, "prod")]                  # 先排先接，一轮一个
 assert jits[0][2][:4] == ["self-hosted", "Windows", "X64", "goxf-win"]
 assert br.step(q, [7, 5]) == [(7, "prod")]                  # 已交出的不重发
 assert br.step(q, [7, 5, 9]) == []                          # 9 没超 claim_delay
 assert br.wants(["self-hosted", "goxf-win"], 0) and not br.wants(["self-hosted", "linux"], 999)
-br = b.BridgeRunners(cfg, lambda *a: "CFG", lambda *a: None, fake("CPU=85\nMEM=50\nRUNNERS=0\nREADY=1"))
+br = b.BridgeRunners(cfg, lambda *a: "CFG", lambda *a: None, fake("CPU=85\nMEM=50\nRUNNERS=0\nREADY=1"), machines=machines)
 assert br.step(q, [7, 5]) == []                             # 过门槛不接
-br = b.BridgeRunners(cfg, lambda *a: "CFG", lambda *a: None, fake("CPU=10\nMEM=10\nRUNNERS=2\nREADY=1"))
+br = b.BridgeRunners(cfg, lambda *a: "CFG", lambda *a: None, fake("CPU=10\nMEM=10\nRUNNERS=2\nREADY=1"), machines=machines)
 assert br.step(q, [7, 5]) == []                             # 到 max 不接
 assert "'--jitconfig','CFG'" in b.start_cmd("D:\\aiw-ci", 5, "CFG") and "BelowNormal" in b.start_cmd("D:\\aiw-ci", 5, "CFG")
 print("test_bridgerun 通过")

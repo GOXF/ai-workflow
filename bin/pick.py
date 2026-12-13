@@ -46,7 +46,7 @@ def in_quiet(quiet, now=None):
 
 
 def probe(m, timeout=12):
-    if not m.get("can_run", True):
+    if m.get("can_run", True) is not True or m.get("disabled", False) is not False or m.get("enabled", True) is not True:
         return {}  # 规则禁止派活的不连（甲骨文这类连只读也省掉）
     if m.get("kind") in ("sandbox", "github"):
         return {"ONLINE": 1, "BUSY": 0}  # 不用查：各自独立、按需起
@@ -78,7 +78,7 @@ def probe(m, timeout=12):
 
 def judge(m, s, need, now=None):
     """返回 (能不能派, 原因)。"""
-    if not m.get("can_run", True):
+    if m.get("can_run", True) is not True or m.get("disabled", False) is not False or m.get("enabled", True) is not True:
         return False, "规则禁止派活"
     if need.get("os") and m.get("os", "linux") != need["os"]:
         return False, "系统不对"

@@ -1,5 +1,9 @@
 """dispatch 改派逻辑离线测试：python3 tests/test_dispatch.py（不连 GitHub、不起编译机）"""
-import importlib.util, os, tempfile
+import importlib.util, os, tempfile, json
+cfg = tempfile.TemporaryDirectory()
+os.environ.update(GOXF_CI_MACHINES=os.path.join(cfg.name, "machines"), GOXF_CI_CONFIG=os.path.join(cfg.name, "cfg"), GOXF_CI_ARCH="x64")
+with open(os.environ["GOXF_CI_MACHINES"], "w") as f:
+    json.dump([dict(name="server", kind="ci", os="linux", arch="x64", labels=["goxf-server"])], f)
 spec = importlib.util.spec_from_file_location('d', os.path.join(os.path.dirname(__file__), '..', 'bin', 'ci', 'dispatch.py'))
 d = importlib.util.module_from_spec(spec); spec.loader.exec_module(d)
 d.ALERTS = tempfile.mktemp()
@@ -41,17 +45,25 @@ def fake_api(m, path, body=None, state={'n': 0}):
         state['n'] += 1
         if state['n'] == 1: raise urllib.error.HTTPError(path, 409, 'Conflict', {}, io.BytesIO(b''))
         return {'encoded_jit_config': 'CFG'}
-    if m == 'GET': return {'runners': [{'id': 9, 'name': 'server-app-1', 'status': 'offline'},
+    if m == 'GET': return {'runners': [{'id': 9, 'name': 'server-app-1', 'status': 'offline', 'busy': False},
                                        {'id': 8, 'name': 'server-app-2', 'status': 'offline'}]}
     return {}
 d.api, d.log = fake_api, lambda *a: None
-assert d.jitconfig('app', 'server-app-1', []) == 'CFG'
+assert d.jitconfig('app', 'server-app-1', [], lambda: True) == 'CFG'
 assert [c for c in calls if c[0] == 'DELETE'] == [('DELETE', f'/repos/{d.OWNER}/app/actions/runners/9')]
+# 409 后禁用：不能删除、不能第二次申请注册。
+calls.clear()
+steps = iter((True, False))
+d.api = lambda m, p, b=None: fake_api(m, p, b, {"n": 0})
+try: d.jitconfig('app', 'server-app-1', [], lambda: next(steps))
+except PermissionError: pass
+else: raise AssertionError
+assert [method for method, _ in calls] == ['POST', 'GET']
 def busy_api(m, path, body=None):
     if path.endswith('generate-jitconfig'): raise urllib.error.HTTPError(path, 409, 'Conflict', {}, io.BytesIO(b''))
     return {'runners': [{'id': 9, 'name': 'server-app-1', 'status': 'online'}]}
 d.api = busy_api
-try: d.jitconfig('app', 'server-app-1', []); assert False
+try: d.jitconfig('app', 'server-app-1', [], lambda: True); assert False
 except urllib.error.HTTPError as e: assert e.code == 409
 
 # 排队超过 10 分钟：每个任务只提醒一次

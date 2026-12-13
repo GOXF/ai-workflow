@@ -30,7 +30,7 @@ class PickWatch:
 
     def busy(self, label):
         m = self.machine(label) if (self.enabled and label) else None
-        if not m or not m.get("can_run", True):
+        if not m or m.get("can_run", True) is not True or m.get("disabled", False) is not False or m.get("enabled", True) is not True:
             return None   # 清单没有、或规则禁止连（没放开的甲骨文机器）：说不准
         name, t = m.get("name", label), self.now()
         hit = self.cache.get(name)
