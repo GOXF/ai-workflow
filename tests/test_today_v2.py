@@ -127,11 +127,14 @@ def exercise(tmp):
     assert all(r["stale"] and "未知" in r["block"] for r in missing["rows"])
     assert db.total_changes == before
     html = original(view)
+    assert "读不到东京 AMD 的推送状态" in html and "合成复核" in html
+    assert "<!--A:" not in html and "未发布测试版本" in html
     import re, json
     data = {name:json.loads(re.search('<script id="'+name+'-data" type="application/json">(.*?)</script>', html, re.S)[1])
             for name in ("tasks", "board")}
     for name in data:
         assert {i["id"] for i in data[name]["tasks"]} == {r["legacy"] for r in view["rows"]}
+    assert any(s.get("ok") is None for s in data["board"]["schedule"] if s["id"].endswith(".timer"))
     assert "rn-today" not in overlay(html)
     page = overlay(html, today=view)
     assert "实况未知" in page and "原期限" in page and "凭据 104" in page

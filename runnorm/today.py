@@ -182,8 +182,14 @@ def panel(view):
 def adapt_generator(code):
     """Insert only after #199 has assigned original IDs and before history is generated."""
     anchor = "    cur={i['id'] for i in items}"
-    if code.count(anchor) != 1 or "runnorm_items(" in code:
+    stats = "; c=S.get('cnt'); L=S.get('last',{})"
+    units = "    U=S.get('units',{})"
+    active = "ok=x.get('ActiveState','')=='active'"
+    if any(code.count(s) != 1 for s in (anchor, stats, units, active)) or "runnorm_items(" in code:
         raise ValueError("unrecognized or already extended task generator")
+    # #199 assigns counters only inside the local-unit loop, which may be empty.
+    code = code.replace(stats, "").replace(units, units + stats)
+    code = code.replace(active, active + " if x.get('ActiveState') else None")
     return code.replace(anchor, "    items=runnorm_items(items,stamp)\n" + anchor +
                         "\n    cur.update(k for i in items for k in i.get('rn_aliases',()))")
 

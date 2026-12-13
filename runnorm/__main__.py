@@ -9,12 +9,34 @@ from .store import encode
 
 def main():
     parser = argparse.ArgumentParser(description="以临时账本和合成通道复演同一条待办")
-    parser.add_argument("command", choices=["demo"])
-    parser.parse_args()
+    parser.add_argument("command", choices=["demo", "preview"])
+    parser.add_argument("output", type=Path, nargs="?", help="preview 专用：仓库外不存在的 .html 文件")
+    args = parser.parse_args()
+    dest = args.output
+    if (args.command == "preview") != bool(dest):
+        parser.error("用法：demo 或 preview 新文件.html")
+    if dest:
+        if dest.is_symlink() or dest.exists() or dest.suffix.lower() != ".html":
+            parser.error("只写新的 HTML，不覆盖已有文件")
+        dest = dest.resolve()
+        if Path(__file__).resolve().parents[1] in dest.parents or not dest.parent.is_dir():
+            parser.error("请选择仓库外已存在的目录")
     if not __debug__:
         parser.error("验收不可关闭断言")
-    with TemporaryDirectory() as tmp:
-        print(encode(replay(Path(tmp) / "joint.db")))
+    if dest:
+        from .preview import synthetic
+        from .store import digest
+        report, page = synthetic()
+        body = page.encode()
+        with dest.open("xb") as out:
+            out.write(body)
+        if dest.read_bytes() != body:
+            raise OSError("预览文件回读不一致")
+        report.update(preview=str(dest), sha256=digest(body))
+    else:
+        with TemporaryDirectory() as tmp:
+            report = replay(Path(tmp) / "joint.db")
+    print(encode(report))
 
 
 if __name__ == "__main__":

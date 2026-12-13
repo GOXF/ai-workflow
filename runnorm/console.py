@@ -107,6 +107,8 @@ def receipt_panel(rows):
         body.append(f'<tr><td>{text(r["project"])} / {text(r["endpoint"])}</td>'
                     f'<td class="{tone}">{text(r["reason"])}</td>'
                     + "".join(f"<td>{text(v)}</td>" for v in values) + "</tr>")
+    if not body:
+        body.append('<tr><td colspan="9">未接入规则账本 · 实际版本未知</td></tr>')
     return ('<article class="rn" id="rn-sync"><h3>规则同步回执</h3><p>只读 · 页面刷新不代表执行端生效。</p>'
             '<div class="rn-scroll" role="region" aria-label="逐端同步状态" tabindex="0">'
             f'<table><thead><tr>{cells}</tr></thead><tbody>{"".join(body)}</tbody></table></div></article>')
@@ -148,6 +150,9 @@ def overlay(html, *, sync=None, today=None, shadow=None, runs=None, health=None,
         html = html.replace(LIVE, LIVE + FRESH, 1)
     if today is not None:
         from .today import panel
+        if html.count(PUSH) != 1 or html.count("!s.ok?'没在跑'") != 1:
+            raise ValueError("missing #199 schedule status")
+        html = html.replace(PUSH, PUSH_STATE, 1).replace("!s.ok?'没在跑'", "s.ok==null?'状态未知':!s.ok?'没在跑'", 1)
         html = insert(html, '<div class="ag-p" id="t1">', panel(today))
         task_api = "return{render:render}})();"
         if html.count(task_api) != 1:
@@ -155,8 +160,15 @@ def overlay(html, *, sync=None, today=None, shadow=None, runs=None, health=None,
         html = html.replace(task_api, """return{render:render,open:function(id){if(byId[id])detail(byId[id])}}})();
 document.querySelectorAll('[data-rn-open]').forEach(a=>a.addEventListener('click',function(){
  setTimeout(()=>TG.open(a.dataset.rnOpen),0)}));""", 1)
-    return insert(html, "<head>", STYLE)
+    return insert(html, '<meta charset="utf-8">', STYLE)
 
+
+PUSH = """st.className='ag-st'+(P.ok?(P.wx&&ok===bg.length?'':' warn'):' bad');
+st.textContent=(P.ok?(P.wx?'推送正常':'微信不通，走 ntfy'):'手机收不到推送')+' · 后台 '+ok+'/'+bg.length+' 在跑';"""
+PUSH_STATE = """var unknown=!P||!P.detail||P.detail==='读不到';
+st.className='ag-st'+(unknown?' warn':P.ok?(P.wx&&ok===bg.length?'':' warn'):' bad');
+st.textContent=(unknown?'推送状态未知':P.ok?(P.wx?'推送正常':'微信不通，走 ntfy'):'手机收不到推送')+
+  (!bg.length?' · 后台未接入':bg.some(b=>b.state==='未知')?' · 后台状态不全':' · 后台 '+ok+'/'+bg.length+' 在跑');"""
 
 LIVE = "function render(j){var now=Date.now()/1e3,M={};"
 FRESH = """if(!j||j.err||!Number.isFinite(j.at)||j.at>now||now-j.at>300||

@@ -78,6 +78,15 @@ def exercise(tmp):
     created = service.adopt(*args, confirmed=True)
     assert created["attrs"]["plan"] == "2026-01-04" and created["attrs"]["evidence"] == "task:"+tid
     assert created == service.adopt(*args, confirmed=True) and len(book.all("p")) == before+1
+    refreshed = service.day("reviewer", "p", DAY, ZONE)
+    accepted = next(r for r in refreshed["rows"] if r["task"] == tid)
+    assert accepted["adopted"] == created["id"]
+    updated = draft(book, rem, {"p"}, DAY, 60, {}, begin)
+    page = overlay(original(updated), today=updated, reflection=refreshed)
+    assert "已采纳 · 查看待办" in page and "建议明日复核，待确认" not in page
+    assert 'data-rn-open="'+created["id"][:20]+'"' in page
+    book.ingest("p", "rename", "task:one", "renamed")
+    assert service.adopt(*args, confirmed=True) == created
     grants.remove("summary")
     assert all(e["kind"] != "summary" for e in service.recall("reviewer", "p", "review"))
     assert db.execute("SELECT count(*) FROM reflection_index WHERE kind='summary'").fetchone()[0] == 0

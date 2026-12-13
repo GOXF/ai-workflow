@@ -23,6 +23,31 @@ from runnorm.today import draft
 from test_tasks_v2 import refused
 
 
+def offline(tmp):
+    page = tmp / "review.html"
+    args = [sys.executable, "-B", "-X", "utf8", "-m", "runnorm", "preview", str(page)]
+    proc = subprocess.run(args, cwd=ROOT, capture_output=True, timeout=80)
+    assert proc.returncode == 0, proc.stderr
+    html = page.read_text(encoding="utf8")
+    assert "RunNorm · 有序" in html and "未发布测试版本" in html
+    assert b'<meta charset="utf-8">' in page.read_bytes()[:1024]
+    for key in ("rn-today", "rn-reflection", "rn-sync", "rn-shadow", "rn-runs", "rn-health"):
+        assert html.count(f'id="{key}"') == 1
+    assert "connect-src 'none'" in html and "fetch(" not in html and "localStorage" not in html
+    assert not re.search(r'<a\b[^>]*\bhref="(?!#)', html)
+    assert "上次送达" in html and "复核改进" in html and "demo-ack" not in html
+    assert "已采纳 · 查看待办" in html and "推送状态未知" in html and "后台未接入" in html
+    assert "<!--A:" not in html and "合成复核" in html and "推送状态" in html
+    assert "读取规则原文失败" not in html and "候选" in html
+    result = json.loads(proc.stdout)
+    assert result["mode"] == "synthetic" and result["real_notifications"] == 0
+    assert result["preview"] == str(page) and result["unauthorized_writes"] == 0
+    for command in (args, args[:-1], args[:-1]+[str(tmp/"wrong.txt")], args[:-1]+[str(ROOT/"unexpected.html")]):
+        assert subprocess.run(command, cwd=ROOT, capture_output=True, timeout=80).returncode != 0
+    assert page.read_text(encoding="utf8") == html and not (tmp/"wrong.txt").exists()
+    assert not (ROOT/"unexpected.html").exists()
+
+
 def exercise(tmp):
     with snapshot(CONSOLE) as archive:
         path = archive.extract("console/src/todo_close.py", tmp)
@@ -66,3 +91,5 @@ def exercise(tmp):
 if __name__ == "__main__":
     with TemporaryDirectory() as folder:
         exercise(Path(folder))
+        offline(Path(folder))
+        print("W22: #199 build() with synthetic ports, six projections, offline CLI denies overwrite")

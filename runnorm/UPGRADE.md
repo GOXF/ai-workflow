@@ -6,7 +6,7 @@
 
 1. 在干净的已审查检出内、具备固定 #199 提交时执行 `python -B -X utf8 baseline/compat.py build NEW_OUTPUT`。只从已提交对象的固定清单取源。`compatibility.zip` 是旧读投影、守卫、Rust 源码与演练；`recovery.zip` 还含相同兼容包、恢复器和本文。`ENTRIES.json` 逐项列差异、出处、恢复入口、已知周期下限和未核角色；工作流方括号项表示页签，不是新网址。
 2. 单独保留 `SHA256.json`，交接前在可信渠道复核包和恢复器摘要。使用已验证检出里的 `python -B -X utf8 baseline/restore.py PACKAGE.zip EXPECTED_SHA256 NEW_DIRECTORY`；或先独立核对恢复器再运行。两个包均只释放到**不存在的新目录**，不接触运行目录或传入现有数据库。摘要或复读失败时不得使用中间产物。
-3. 在新目录中以 CPython 3.10+、已缓存对应依赖的 Rust 工具链执行 `cargo build --release --offline --locked -p runnorm-core`，然后 `python -B -X utf8 -m runnorm demo`、`python -B -X utf8 tests/test_action_guards.py` 和 `python -B -X utf8 tests/test_cutover_v2.py`。可用 `python -B -X utf8 -c "from runnorm.preview import original; print(len(original()))"` 验证不依赖 Git 的 #199 预览。固定五个公开输入逐项校验后仅在临时目录执行生成器的回放函数，不能作为原封不动的生产服务发布。
+3. 在新目录中以 CPython 3.10+、已缓存对应依赖的 Rust 工具链执行 `cargo build --release --offline --locked -p runnorm-core`，然后 `python -B -X utf8 -m runnorm demo`、`python -B -X utf8 tests/test_action_guards.py` 和 `python -B -X utf8 tests/test_cutover_v2.py`。可用 `python -B -X utf8 -m runnorm preview ../review.html` 在解包目录外创建未发布的离线合成页，验证不依赖 Git 的 #199 预览。只接受新文件；未随包分发的规则发布源标记为未接入，不伪造回执。固定五个公开输入逐项校验后仅在临时目录执行生成器的回放函数，不能作为原封不动的生产服务发布。
 4. 恢复后的命令行回交仅接已有、单独验证过的私有账本；恢复包不带账本，不从源码副本发布规则。旧试验版未绑定尝试和接管代次的回交须先对账，再重新签发。真实升级另行审批。受限环境先核对每个外部调用方和扩展、原模板、备份可读性、渲染差异、已加载单元和进程实际版本。确认两端共用业务键、账本与围栏，不得另起第二套发送、回写和渲染。未核入口保持原状，兼容包不是独立生产副本。
 
 ## 退回与原入口

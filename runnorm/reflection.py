@@ -97,6 +97,7 @@ class Reflection:
             old = legacy_row(t)
             rows.append(dict(task=t["id"], legacy=old["id"], title=old["text"],
                              planned=planned, delivered=delivered, facts=known, recurring=recurring,
+                             adopted=self.book.resolve(project, "review:"+suggestion) if suggestion else None,
                              proofs=[e["proof"] for e in seen],
                              deferred=fields.get("deferral") if "deferred" in facts else None,
                              inference="疑似重复问题，待核对" if recurring else "",
@@ -112,23 +113,34 @@ class Reflection:
             raise ValueError("missing or revoked proposal")
         tomorrow = (date.fromisoformat(day) + timedelta(days=1)).isoformat()
         key = "review:" + proposal
+        if not self._allowed(actor, project, "review", "adopt"):
+            raise PermissionError("approval revoked")
+        if row["adopted"]:
+            return self.book.get(project, row["adopted"])
         return self.book.ingest(project, key, key, f"复核改进 · {row['title']} · {tomorrow}",
                                 fields=dict(plan=tomorrow, confirmed=True, evidence="task:"+row["task"]))
 
 
 def panel(view, today):
-    authorized = {(r["project"], r["id"], r["legacy"]) for r in today["rows"]}
+    authorized = {(r["project"], r["id"]): r["legacy"] for r in today["rows"]}
     rows = []
     for r in view["rows"]:
-        if (view["project"], r["task"], r["legacy"]) not in authorized:
+        if authorized.get((view["project"], r["task"])) != r["legacy"]:
             raise ValueError("missing project task link")
         link = f'<a href="#tasks" data-rn-open="{text(r["legacy"])}">{text(r["title"])}</a>'
+        follow = "建议明日复核，待确认" if r["suggestion"] else "—"
+        if r["adopted"]:
+            key = authorized.get((view["project"], r["adopted"]))
+            if not key:
+                raise ValueError("missing adopted task link")
+            follow = f'<a href="#tasks" data-rn-open="{text(key)}">已采纳 · 查看待办</a>'
         fields = ["已确认" if r["planned"] else "计划未核", "、".join(r["facts"]) or "暂无",
-                  r["deferred"] or "—", r["inference"] or "—", r["unknown"] or "—",
-                  "建议明日复核，待确认" if r["suggestion"] else "—"]
-        rows.append(f"<tr><td>{link}</td>" + "".join(f"<td>{text(v)}</td>" for v in fields) + "</tr>")
+                  "、".join(p[:12] for p in r["proofs"]) or "—", r["deferred"] or "—",
+                  r["inference"] or "—", r["unknown"] or "—"]
+        rows.append(f"<tr><td>{link}</td>" + "".join(f"<td>{text(v)}</td>" for v in fields)
+                    + f"<td>{follow}</td></tr>")
     return ('<article class="rn" id="rn-reflection"><h3>项目复盘 · ' + text(view["project"]) + '</h3>'
             f'<p>{text(view["day"])} · {text(view["zone"])} · 仅依据授权证据，不读取个人自问。</p>'
             '<div class="rn-scroll" role="region" tabindex="0" aria-label="项目复盘"><table>'
-            '<thead><tr><th>原任务</th><th>计划</th><th>事实</th><th>延期原因</th><th>推测</th>'
+            '<thead><tr><th>原任务</th><th>计划</th><th>事实</th><th>证据摘要</th><th>延期原因</th><th>推测</th>'
             '<th>未知</th><th>改进</th></tr></thead><tbody>' + "".join(rows) + '</tbody></table></div></article>')

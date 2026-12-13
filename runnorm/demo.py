@@ -34,6 +34,11 @@ class MemoryPort:
         return dict(key=key, state="unknown")
 
 
+def review_for(book):
+    return Reflection(book, lambda a, p, u, k: (a, p, u) == (ACTOR, PROJECT, "review")
+                      and k in {"read", "receipt", "summary", "adopt", "zone:"+ZONE})
+
+
 def replay(path, keywords=None):
     if path.exists() or not __debug__:
         raise ValueError("requires an empty test directory and assertions")
@@ -107,8 +112,7 @@ def replay(path, keywords=None):
         for expected in ("settled", "already-settled"):
             assert src.settle(PROJECT, event, True, parse, later+1) == expected
         assert not rem.reserve(stale, later+2) and rem.queue(*key, later+2)["state"] == "stopped"
-        review = Reflection(book, lambda a, p, u, k: (a, p, u) == (ACTOR, PROJECT, "review")
-                            and k in {"read", "receipt", "summary", "adopt", "zone:"+ZONE})
+        review = review_for(book)
         proof = book.get(PROJECT, task)["attrs"]["evidence"]
         data = dict(task=task, project=PROJECT, at=later+2, evidence=proof, verified=True, delivered=True)
         review.capture(ACTOR, PROJECT, "review", "receipt", "merged", lambda: dict(data, kind="receipt"), closed=True)
