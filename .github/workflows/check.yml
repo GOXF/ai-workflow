@@ -48,6 +48,7 @@ jobs:
           python3 tests/test_handoff_v2.py
           python3 tests/test_http_v2.py
           python3 tests/test_today_v2.py
+          python3 tests/test_sources_v2.py
       - name: 教训命令与沙箱检查离线测试
         run: python3 tests/test_lesson_add.py && python3 tests/test_sandbox_check.py
       - name: 参考资料库离线测试与索引校验
