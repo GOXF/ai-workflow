@@ -224,9 +224,130 @@ def exercise(tmp):
     print("W07: 2 claimants → 1 owner; stale release denied; event rebuild; 2 old IDs; DST +25h; done stops slots")
 
 
+def legacy_state(path):
+    """A renamed #199 row still uses the projected key when the original browser saves it."""
+    first = dict(id="old", proj="p", text="Before", auto="auto", q=3, due="2026-01-10")
+    second = dict(first, id="middle", text="Middle")
+    third = dict(first, id="new", text="After")
+    a, b = "2026-01-03T08:00", "2026-01-03T09:00"
+
+    def save(n, **values):
+        data = dict(assign={}, order={}, qset={}, edits={}, due={}, done={}, remind={},
+                    saved="2026-01-01 07:00:%02d" % n)
+        data.update(values)
+        return data
+
+    with closing(open_store(path)) as db:
+        book = Book(db)
+        rem = Reminders(book)
+        args = book, rem, "p", "todo:1"
+        initial = save(1, remind={"old": [a]})
+        item = import_row(*args, first, initial, channel="stub")
+        key = "p", item["id"]
+        when = rem.get(*key, "manual:0")["next_at"]
+        queued = rem.queue(*key, "manual:0", when)["slot"]
+        import_row(*args, second, initial, channel="stub")
+        update = save(2, assign={"old": "chosen"}, order={"chosen": ["other", "old"]},
+                      qset={"middle": 1}, edits={"middle": "Manual"}, remind={"middle": [b]})
+        changed = import_row(*args, third, update, channel="stub")
+        assert changed["id"] == key[1] and changed["legacy"] == "old"
+        assert legacy_row(changed)["text"] == "Manual"
+        assert tuple(changed["attrs"][k] for k in ("group", "order", "q")) == ("chosen", 1, 1)
+        assert not rem.reserve(queued, when)
+        assert rem.get(*key, "manual:1")["local"] == b
+        assert rem.queue(*key, "manual:1", when+3600)["state"] == "queued"
+        for conflicting in ({"edits": {"old": "A", "new": "B"}}, {"remind": {"middle": [a], "new": [b]}},
+                            {"order": {"auto": ["old", "new"]}}):
+            refused(import_row, *args, third, save(3, **conflicting))
+            assert book.get(*key) == changed
+        old = rem.preview(*key, "manual:1", when+3600)["slot"]
+        done = import_row(*args, third, save(4, done={"old": "2026-01-01 07:00"}, remind={"old": [b]}))
+        assert done["state"]["phase"] == "done" and not rem.reserve(old, when+3600)
+        assert rem.preview(*key, "manual:1", when+3600)["state"] == "stopped"
+        assert book.rebuild("p") == [done]
+        assert import_row(*args, third, update) == done
+
+    with closing(open_store(path)) as db:
+        book = Book(db)
+        rem = Reminders(book)
+        args = book, rem, "q", "todo:1"
+        row = dict(first, proj="q", qa=3, q=1)
+        initial = save(1, assign={"old": "chosen"}, order={"chosen": ["first", "old"]}, qset={"old": 1},
+                       edits={"old": "Overlay"}, due={"old": "2026-01-17"}, remind={"old": [a]})
+        obj = import_row(*args, row, initial, channel="stub")
+        key = "q", obj["id"]
+        assert obj["attrs"]["edit"] == "Overlay"
+        partial = import_row(*args, row, {"saved": save(2)["saved"]})
+        assert partial["attrs"] == obj["attrs"]
+        # The old tasks.json only has id, proj, text. Absence is not a new default.
+        thin = {k: row[k] for k in ("id", "proj", "text")}
+        cleared = import_row(*args, thin, save(3))
+        assert tuple(cleared["attrs"][k] for k in ("group", "order", "q", "edit", "due")) == (
+            "auto", 0, 3, "", first["due"])
+        assert cleared["original_due"] == first["due"]
+        changed = import_row(*args, row, save(4, edits={"old": "Second"}))
+        book.apply(*key, "manual:local", changed["rev"], "edit", "planner", 0, 1, changes={"edit": "Local"})
+        assert import_row(*args, row, save(5, edits={"old": "Second"}))["attrs"]["edit"] == "Local"
+        refused(import_row, *args, row, save(6, edits={"old": "Conflict"}))
+        assert import_row(*args, row, save(7))["attrs"]["edit"] == "Local"
+
+    with closing(open_store(path)) as db:
+        book = Book(db)
+        rem = Reminders(book)
+        args = book, rem, "r", "todo:1"
+        row = dict(first, proj="r")
+        obj = import_row(*args, row, save(1, remind={"old": [a, b]}), channel="stub")
+        key = "r", obj["id"]
+        slot = rem.queue(*key, "manual:0", when)["slot"]
+        rem.cancel(*key, "manual:1", 1)  # A local cancellation is not a #199 deletion.
+        import_row(*args, row, save(2), channel="stub")
+        assert rem.preview(*key, "manual:0", when)["state"] == "cancelled"
+    with closing(open_store(path)) as db:
+        book = Book(db)
+        rem = Reminders(book)
+        args = book, rem, "r", "todo:1"
+        again = save(3, remind={"old": [a, b]})
+        import_row(*args, row, again, channel="stub")
+        assert rem.preview(*key, "manual:0", when)["state"] == "due"
+        assert rem.preview(*key, "manual:1", when)["state"] == "cancelled"
+        assert not rem.reserve(slot, when)
+        fresh = rem.queue(*key, "manual:0", when)["slot"]
+        assert fresh != slot and rem.reserve(fresh, when)
+        rem.confirm(fresh, "receipt", when)
+        import_row(*args, row, save(4), channel="stub")
+        import_row(*args, row, save(5, remind={"old": [a]}), channel="stub")
+        assert rem.preview(*key, "manual:0", when)["state"] == "delivered"
+
+        # A late outbox record while removed must also suppress a later re-add, even after restart.
+        args = book, rem, "s", "todo:1"
+        row = dict(first, proj="s")
+        initial = save(1, remind={"old": [a]})
+        obj = import_row(*args, row, initial, channel="stub")
+        key = "s", obj["id"]
+        import_row(*args, row, save(2), channel="stub")
+        import_row(*args, row, save(2), channel="stub", sent={"old|"+a: "outbox"})
+        assert rem.preview(*key, "manual:0", when)["state"] == "recorded"
+    with closing(open_store(path)) as db:
+        book = Book(db)
+        rem = Reminders(book)
+        import_row(book, rem, "s", "todo:1", row, save(3, remind={"old": [a]}), channel="stub")
+        assert rem.queue(*key, "manual:0", when)["state"] == "recorded"
+
+        args = book, rem, "held", "todo:1"
+        obj = import_row(*args, dict(first, proj="held"), initial, channel="stub")
+        key = "held", obj["id"]
+        owner = book.apply(*key, "claim", obj["rev"], "claim", "holder", 0, 1, until=when+1)
+        slot = rem.queue(*key, "manual:0", when)["slot"]
+        pending = import_row(*args, dict(second, proj="held"), save(2, done={"old": "2026-01-01 07:00"}))
+        assert pending["state"] == owner["state"] and not pending["visible"]
+        assert rem.preview(*key, "manual:0", when)["state"] == "reconcile" and not rem.reserve(slot, when)
+
+
 if __name__ == "__main__":
     with TemporaryDirectory() as tmp:
         exercise(Path(tmp))
+        legacy_state(Path(tmp) / "snapshots.db")
+        print("W07: #199 stable aliases, complete resets, explicit reschedule, no stale reservation")
         legacy_updates(Path(tmp) / "legacy.db")
         print("W07: atomic #199 imports, human edits and rename, outbox != proof, no replay")
         reminder_controls(Path(tmp) / 'controls.db')

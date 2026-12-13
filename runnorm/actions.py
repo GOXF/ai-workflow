@@ -234,19 +234,30 @@ class Actions:
                 reason='retry intent' WHERE id=?""", (now, action.key))
         return self._submit(actor, action, ticket, port, still_current)
 
-    def recover_send(self, actor, action, ticket, port, reminders, slot):
-        return self._notify(actor, action, ticket, port, reminders, slot, recovery=True)
+    def recover_send(self, actor, action, ticket, port, reminders, slot, *, source_current=None):
+        return self._notify(actor, action, ticket, port, reminders, slot, recovery=True, source_current=source_current)
 
-    def send(self, actor, action, ticket, port, reminders, slot):
-        return self._notify(actor, action, ticket, port, reminders, slot, recovery=False)
+    def send(self, actor, action, ticket, port, reminders, slot, *, source_current=None):
+        return self._notify(actor, action, ticket, port, reminders, slot, recovery=False, source_current=source_current)
 
-    def _notify(self, actor, action, ticket, port, reminders, slot, *, recovery):
+    def _notify(self, actor, action, ticket, port, reminders, slot, *, recovery, source_current):
         if (reminders.db is not self.db or action.kind != "notify" or not isinstance(slot, tuple)
-                or len(slot) != 5 or (action.project, action.object) != slot[:2] or action.version != digest(slot)):
+                or len(slot) != 5 or not isinstance(slot[2], str) or (action.project, action.object) != slot[:2]
+                or action.version != digest(slot)):
+            return "denied"
+
+        def bound():
+            if not slot[2].startswith("manual:"):
+                return True
+            legacy = self.db.execute("SELECT 1 FROM legacy_reads WHERE project=? AND task=?", slot[:2]).fetchone()
+            return not legacy or (self.writer is not None and callable(source_current))
+
+        if not recovery and not bound():
             return "denied"
 
         def current():
-            return reminders.reserved(slot, self.clock())
+            return (bound() and (source_current is None or source_current() is True)
+                    and reminders.reserved(slot, self.clock()))
 
         if recovery:
             status = self._locked_recovery(actor, action, ticket, port, current)

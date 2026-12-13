@@ -67,7 +67,8 @@ class Reminders:
         with writing(self.db):
             r = self.get(project, task, name)
             key = project, task, name, r["revision"], r["next_at"]
-            if not r["enabled"] and r["change"] != "paused":
+            # An old outbox can surface after removal. A later re-add must still reconcile it.
+            if not r["enabled"] and r["change"] not in ("paused", "cancelled"):
                 return
             self.db.execute("DELETE FROM reminder_changes" + SLOT, key)
             self.db.execute("""INSERT INTO slots VALUES(?,?,?,?,?,'recorded',NULL)

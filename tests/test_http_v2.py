@@ -112,6 +112,18 @@ def exercise(tmp):
     refused(import_row, book, rem, "readback", "todo:1", legacy, dict(saved, edits={old_id: "late"}))
     refused(import_row, book, rem, "readback", "todo:1", legacy, dict(cleared, qset={old_id: 1}))
     assert book.get("readback", imported["id"])["attrs"]["edit"] == "Manual"
+    # The old page continues to save under the original projected ID after a source rename.
+    renamed = dict(legacy, id="new", text="Renamed")
+    with patch("time.time", return_value=time.time()+4):
+        assert request("/__tasks/state", json.dumps(dict(edits={old_id: "After rename"})).encode())[1]["ok"]
+    reset = import_row(book, rem, "readback", "todo:1", renamed, request("/__tasks/state")[1])
+    assert legacy_row(reset)["text"] == "After rename" and legacy_row(reset)["id"] == old_id
+    assert (reset["attrs"]["group"], reset["attrs"]["order"], reset["attrs"]["q"], reset["attrs"]["due"]) == (
+        "other", 0, 4, "2026-01-01")
+    with patch("time.time", return_value=time.time()+6):
+        assert request("/__tasks/state", json.dumps(dict(done={old_id: "2026-01-03 08:10"})).encode())[1]["ok"]
+    final = import_row(book, rem, "readback", "todo:1", renamed, request("/__tasks/state")[1])
+    assert final["id"] == imported["id"] and final["state"]["phase"] == "done"
     with patch("subprocess.run") as child:
         child.return_value.returncode = 1
         assert not request("/__tasks/add", b'{"text":"new"}')[1]["ok"]
