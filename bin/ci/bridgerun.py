@@ -72,6 +72,9 @@ def start_cmd(d, job_id, cfg):
     return (f"$j='{j}';Remove-Item $j -Recurse -Force -ErrorAction SilentlyContinue;"
             f"Copy-Item '{d}\\dist' $j -Recurse;"
             f"Set-Content \"$j\\.env\" \"RUNNER_TOOL_CACHE={d}\\cache\\toolcache`nnpm_config_cache={d}\\cache\\npm`nnpm_config_store_dir={d}\\cache\\pnpm-store\";"
+            # 一次性编译机不跑 config，没有 .path；shell: bash 要 Git\bin 在 PATH 里（机器 PATH 只有 Git\cmd 时会 bash: command not found）
+            "$gb=Join-Path $env:ProgramFiles 'Git\\bin';"
+            "if(Test-Path \"$gb\\bash.exe\"){Set-Content \"$j\\.path\" ($gb+';'+$env:Path) -NoNewline};"
             f"$p=Start-Process -FilePath \"$j\\run.cmd\" -ArgumentList '--jitconfig','{cfg}' -WorkingDirectory $j -WindowStyle Hidden -PassThru;"
             "Start-Sleep 3;Get-CimInstance Win32_Process -Filter \"Name='Runner.Listener.exe'\"|?{$_.ExecutablePath -like \"$j\\*\"}|"
             "%{(Get-Process -Id $_.ProcessId).PriorityClass='BelowNormal'};'STARTED=1'")

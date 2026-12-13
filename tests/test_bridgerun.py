@@ -47,3 +47,5 @@ br = b.BridgeRunners(cfg, lambda *a: "CFG", lambda *a: None, fake("CPU=10\nMEM=1
 assert br.step(q, [7, 5]) == []                             # 到 max 不接
 assert "'--jitconfig','CFG'" in b.start_cmd("D:\\aiw-ci", 5, "CFG") and "BelowNormal" in b.start_cmd("D:\\aiw-ci", 5, "CFG")
 print("test_bridgerun 通过")
+_sc = b.start_cmd("D:\\aiw-ci", 5, "CFG")
+assert "\\.path" in _sc and "Git\\bin" in _sc and _sc.index(".path") < _sc.index("Start-Process")  # 一次性编译机 PATH 带 Git\bin（shell: bash）
