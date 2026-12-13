@@ -8,17 +8,27 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 from datetime import datetime, timezone, timedelta
+from zipfile import ZipFile
+
+from .store import digest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "baseline"))
 from inventory import CONSOLE, snapshot
 
 
+INPUTS = ("console/src/gen.py", "console/src/template.html", "console/render.py",
+          "console/vars.example.json", "console/src/wfgen.py")
+PIN = "e85cba78212fe88495c5f88bc2c65a545a6ab0983ba9fdee9aa81fa80743e104"
+
+
 def original(today=None):
-    with TemporaryDirectory() as folder, snapshot(CONSOLE) as archive:
+    packed = ROOT / "baseline" / "preview.zip"
+    with TemporaryDirectory() as folder, (ZipFile(packed) if packed.exists() else snapshot(CONSOLE)) as archive:
+        if digest({name: digest(archive.read(name)) for name in INPUTS}) != PIN:
+            raise ValueError("unrecognized console inputs")
         root = Path(folder)
-        for path in ("console/src/gen.py", "console/src/template.html", "console/render.py",
-                     "console/vars.example.json", "console/src/wfgen.py"):
+        for path in INPUTS:
             archive.extract(path, root)
         source = root / "console/src"
         render = runpy.run_path(str(root / "console/render.py"))["render"]
