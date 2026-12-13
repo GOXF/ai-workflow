@@ -1,4 +1,5 @@
 """W08: one task on all six paths, bound to an existing principal at each host boundary."""
+from contextlib import closing
 from html.parser import HTMLParser
 import json
 from pathlib import Path
@@ -25,9 +26,7 @@ class Form(HTMLParser):
             self.packet = json.loads(fields["value"])
 
 
-def exercise(tmp):
-    path = tmp / "handoff.db"
-    db = open_store(path)
+def roundtrip(db, path, cli_root):
     releases = Releases(db)
     releases.publish(ROOT, 1)
     work = Work(releases)
@@ -38,15 +37,16 @@ def exercise(tmp):
     releases.register("demo-end", "demo")
     releases.assign("demo-end", tid, ["workflow"], "running")
     work.start("demo", tid, "demo-end", "reader", 1)
-    intake = Intake(book, work.current)
+    intake = Intake(book, work.handoff)
     intake.grant(*identity, export=True, submit=True)
     now = int(time.time())
     records = {}
 
     def cli(action, body):
-        args = [sys.executable, "-B", "-X", "utf8", "-m", "runnorm.handoff", str(path), *identity, action]
-        return json.loads(subprocess.run(args, input=json.dumps(body).encode(), cwd=ROOT, capture_output=True,
-                                         timeout=15, check=True).stdout)
+        args = [sys.executable, "-E", "-B", "-X", "utf8", "-m", "runnorm.handoff", str(path), *identity, action]
+        result = subprocess.run(args, input=json.dumps(body).encode(), cwd=cli_root, capture_output=True, timeout=15)
+        assert result.returncode == 0, result.stderr
+        return json.loads(result.stdout)
 
     def request(url, method, body, auth=True):
         return routes(intake, identity, url, method, body, now, auth)
@@ -109,14 +109,40 @@ def exercise(tmp):
     # Proxy loses the reply after the commit. A manual no-upload resubmission is idempotent.
     packet = intake.issue(identity, tid, "chat", now)
     intake.submit(identity, packet, "handoff-note", now)
-    db.close()
-    db = open_store(path)
-    work = Work(Releases(db))
-    intake = Intake(Book(db), work.current)
-    assert intake.submit(identity, packet, "handoff-note", now)["replay"]
-    intake.book.apply("demo", tid, "changed", 1, "edit", "reader", 0, now, changes={"priority": 3})
-    refused(intake.submit, identity, packet, "handoff-note", now)
-    db.close()
+    return tid, identity, packet, now
+
+
+def exercise(tmp, cli_root=ROOT):
+    path = tmp / "handoff.db"
+    with closing(open_store(path)) as db:
+        tid, identity, packet, now = roundtrip(db, path, cli_root)
+    with closing(open_store(path)) as db:
+        work = Work(Releases(db))
+        intake = Intake(Book(db), work.handoff)
+        assert intake.submit(identity, packet, "handoff-note", now)["replay"]
+        intake.book.apply("demo", tid, "changed", 1, "edit", "reader", 0, now, changes={"priority": 3})
+        refused(intake.submit, identity, packet, "handoff-note", now)
+        former = intake.issue(identity, tid, "chat", now)
+        work.finish("demo", tid, "reader", (1, 1))
+        refused(intake.issue, identity, tid, "chat", now)
+        work.start("demo", tid, "demo-end", "reader", now)
+        refused(intake.submit, identity, former, "previous attempt", now)
+        previous = intake.issue(identity, tid, "chat", now)
+        new = work.take("demo", tid, "reader", (2, 1), "successor", "demo-end")
+        refused(intake.submit, identity, previous, "old holder", now)
+        outstanding = intake.issue(identity, tid, "chat", now)
+        work.rules.revoke("demo-end")
+        refused(intake.submit, identity, outstanding, "late", now)
+        refused(intake.issue, identity, tid, "chat", now)
+        assert not db.execute("SELECT 1 FROM handbacks WHERE ref=?", (outstanding["ref"],)).fetchone()
+        work.finish("demo", tid, "successor", new)
+        work.rules.register("backup", "demo")
+        work.rules.assign("backup", tid, ["workflow"], "running")
+        work.start("demo", tid, "backup", "reader", now)
+        work.rules.disable_rule("ci")
+        packet = intake.issue(identity, tid, "chat", now)
+        work.rules.disable_rule("workflow")
+        refused(intake.submit, identity, packet, "withdrawn", now)
     print("W08: chat/file/browser/http/cli/mcp: 6 reviewed, 1 task; missing/duplicate, revocation, proxy loss checked")
 
 

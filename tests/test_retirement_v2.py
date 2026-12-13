@@ -16,6 +16,7 @@ from runnorm.actions import Action, Actions
 from runnorm.cutover import DAY, Pilot, Plan
 from runnorm.retirement import Review, coverage, register_clients
 from runnorm.store import open_store
+from test_handoff_v2 import exercise as handoff
 from test_tasks_v2 import refused
 
 AT = 1800000000
@@ -116,6 +117,9 @@ def recover(tmp):
         assert {p.relative_to(target).as_posix() for p in target.rglob("*") if p.is_file()} == set(PUBLIC) | {
             "baseline/preview.zip", "ENTRIES.json"}
         assert all((target / p).read_bytes() == data for p, data in approved.items())
+        # Keep the synthetic ledger outside the restored source. Both CLI invocations use the unpacked copy.
+        with TemporaryDirectory(dir=tmp) as ledger:
+            handoff(Path(ledger), cli_root=target)
         try:
             restore(path, sha(blob), target)
         except FileExistsError:

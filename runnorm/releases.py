@@ -176,8 +176,11 @@ class Releases:
                     or (stage == "verified" and ep["loaded"] != seq)):
                 raise ValueError("out-of-order acknowledgement")
             if error:
-                self.db.execute("UPDATE endpoints SET error=?,last_seen=? WHERE name=?",
-                                ("reload failed" if stage == "loaded" else "verification failed", now, name))
+                # Even a reload of the same revision needs fresh proof after a failure.
+                self.db.execute("""UPDATE endpoints SET verified=NULL,loaded=?,error=?,last_seen=?
+                                   WHERE name=?""",
+                                (None if stage == "loaded" else ep["loaded"],
+                                 "reload failed" if stage == "loaded" else "verification failed", now, name))
             else:
                 self.db.execute(f"UPDATE endpoints SET {stage}=?,last_seen=?,error=NULL WHERE name=?",
                                 (seq, now, name))

@@ -49,22 +49,32 @@ class Work:
             raise LookupError("unregistered task")
         return row
 
+    def _enabled(self, scope):
+        return set(scope).isdisjoint(key for key, in self.db.execute("SELECT name FROM denied"))
+
     def current(self, project, task):
         r = self.row(project, task)
         return self.assignment(project, task, r["endpoint"])["required"]
+
+    def handoff(self, project, task):
+        r = self.row(project, task)
+        self.rules.endpoint(r["endpoint"])
+        rule = self.assignment(project, task, r["endpoint"])
+        if not r["active"] or not self._enabled(json.loads(rule["scope"])):
+            raise PermissionError("inactive assignment or withdrawn rule")
+        return rule["required"], r["attempt"], r["generation"]
 
     def _check(self, project, task, holder, token, version, now, write):
         r = self.row(project, task)
         ep = self.db.execute("SELECT * FROM endpoints WHERE name=?", (r["endpoint"],)).fetchone()
         rule = self.assignment(project, task, r["endpoint"])
         scope = json.loads(rule["scope"])
-        denied = {key for key, in self.db.execute("SELECT name FROM denied")}
         trusted = ep["verified"]
         verified = (bool(trusted) and not ep["error"] and
                     projection(self.rules.get(trusted), scope) == rule["required"])
         result = decide("gate", required=rule["required"], supplied=version,
                         owner=holder == r["holder"] and token == (r["attempt"], r["generation"]),
-                        authorized=bool(ep["allowed"]) and not denied.intersection(scope),
+                        authorized=bool(ep["allowed"]) and self._enabled(scope),
                         active=bool(r["active"]), verified=verified, closed=ep["mode"] == "chat", write=write)
         self.db.execute("INSERT INTO gates VALUES(?,?,?,?,?,?,?)",
                         (project, task, r["endpoint"], rule["required"], write, result["reason"], now))

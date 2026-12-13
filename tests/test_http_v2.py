@@ -35,7 +35,7 @@ def exercise(tmp):
     book = Book(db)
     tid = book.ingest("project", "1", "todo:1", "Task")["id"]
     auth = "project", "synthetic"
-    intake = Intake(book, lambda *_: "v1")
+    intake = Intake(book, lambda *_: ("v1", 1, 1))
     intake.grant(*auth, submit=True)
     hooked = mount(server["H"], lambda handler: (intake, auth), lambda: 10)
     cookie = server["mk"]("synthetic")

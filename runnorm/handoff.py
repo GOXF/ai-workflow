@@ -75,14 +75,14 @@ class Intake:
             if not present(item):
                 raise ValueError("inactive task")
             view = legacy_row(item)
-            version = self.applicable(identity[0], task)
+            version, attempt, generation = self.applicable(identity[0], task)
             if not version:
                 raise PermissionError("missing applicable version")
             packet = dict(ref=uuid4().hex, project=identity[0], task=task, rev=item["rev"],
                           version=version, title=view["text"], due=view["due"], kind=kind, expires=now+86400)
             self.db.execute("INSERT INTO tickets VALUES(?,?,?,?,?,?,?,?,?,?)",
                             (packet["ref"], *identity, access["generation"], task, item["rev"], kind, version,
-                             packet["expires"], digest(packet)))
+                             packet["expires"], digest([packet, attempt, generation])))
             return packet
 
     def _validate(self, identity, packet, now):
@@ -91,12 +91,14 @@ class Intake:
         kind = packet.get("kind")
         access = self._access(identity, kind, True)
         ticket = self.db.execute("SELECT * FROM tickets WHERE ref=?", (packet.get("ref"),)).fetchone()
-        if (not ticket or ticket["issued_hash"] != digest(packet)
-                or (ticket["project"], ticket["principal"], ticket["generation"]) != (*identity, access["generation"])
+        if (not ticket or (ticket["project"], ticket["principal"], ticket["generation"]) != (*identity, access["generation"])
                 or ticket["expires"] <= now):
             raise PermissionError("packet binding expired or changed")
+        version, attempt, generation = self.applicable(identity[0], ticket["task"])
+        if ticket["issued_hash"] != digest([packet, attempt, generation]):
+            raise PermissionError("packet changed or previous attempt")
         row = self.book.get(identity[0], ticket["task"])
-        if not present(row) or row["rev"] != ticket["rev"] or self.applicable(identity[0], ticket["task"]) != ticket["required"]:
+        if not present(row) or row["rev"] != ticket["rev"] or version != ticket["required"]:
             raise ValueError("outdated task or rules")
         return ticket
 
@@ -196,7 +198,7 @@ def cli():
         from .work import Work
         from .releases import Releases
         work = Work(Releases(db))
-        intake = Intake(Book(db), work.current)
+        intake = Intake(Book(db), work.handoff)
         identity = args.project, args.principal
         body = json.load(sys.stdin)
         now = int(time.time())

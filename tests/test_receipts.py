@@ -1,4 +1,5 @@
 """W06 | real endpoint reads, process reload and independent readback in a temp directory."""
+from contextlib import closing
 import json
 from pathlib import Path
 import sys
@@ -12,13 +13,16 @@ from runnorm.preview import original
 from runnorm.store import open_store
 from runnorm.releases import Releases
 from runnorm.work import Work
-from test_release_sync import HISTORY, history
+from test_release_sync import HISTORY, history, rejected
 
 
 def preview(tmp):
+    with closing(open_store(tmp / "state.db")) as db:
+        return exercise(tmp, db)
+
+
+def exercise(tmp, db):
     epoch = 1767402000
-    ledger = tmp / "state.db"
-    db = open_store(ledger)
     rules = Releases(db)
     work = Work(rules)
 
@@ -64,9 +68,22 @@ def preview(tmp):
         assert f'class="wtab" data-p="{tab}"' in html
     assert "未发布到服务" in html and "another-project" not in html and "复核交付 1/1" in html
     assert receipts(rules, "示例", names) == rows
+    # A failed reload invalidates even a previous success for the same revision.
+    def status():
+        return next(row["reason"] for row in receipts(rules, "示例", names) if row["endpoint"] == "在线端")
+    rules.acknowledge("在线端", 2, "loaded", epoch + 207, error=True)
+    assert status() == "未发布到服务"
+    rejected(rules.acknowledge, "在线端", 2, "verified", epoch + 207)
+    rules.acknowledge("在线端", 2, "loaded", epoch + 208)
+    assert status() == "已加载 · 待验证"
+    rules.acknowledge("在线端", 2, "verified", epoch + 209)
+    assert status() == "验证通过"
+    rules.acknowledge("在线端", 2, "verified", epoch + 210, error=True)
+    assert status() == "验证失败"
+    rules.acknowledge("在线端", 2, "loaded", epoch + 211)
+    assert status() == "已加载 · 待验证"
     danger = overlay(template, sync=[dict(rows[0], endpoint="<script>invalid</script>")])
     assert "&lt;script&gt;invalid" in danger and "<script>invalid</script>" not in danger
-    db.close()
     print("U08/U10: online + offline verified, chat reviewed with load unknown; 4 original tabs, 7 rows")
     return html, rows
 
