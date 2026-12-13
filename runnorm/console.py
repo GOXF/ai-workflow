@@ -4,7 +4,7 @@ from html import escape
 import json
 
 from .handoff import reviewed_tasks
-from .releases import load_and_verify  # Legacy import path for managed readers.
+from .releases import RELOAD_PENDING, load_and_verify  # Legacy import path for managed readers.
 
 
 def text(value):
@@ -61,6 +61,8 @@ def receipts(rules, project, expected):
                 status, action = "已撤权", "停止派发，核对在途动作"
             elif blocked:
                 status, action = "适用规则已停用", f"暂停受影响的 {blocked} 项任务，重新核验范围"
+            elif ep["error"] == RELOAD_PENDING:
+                status, action = "加载待核", "等待回执；中断后先回读实际版本"
             elif ep["error"] == "reload failed":
                 status, action = "未发布到服务", "修复加载并取回执"
             elif ep["error"]:

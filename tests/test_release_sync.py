@@ -130,6 +130,98 @@ def exercise(tmp):
     print("U01/U02/U09: 169→170, catch-up 1→4, duplicate=0, corrupt rejected, rollback=5, revoked denied")
 
 
+def reload_overlap(tmp):
+    """A second connection can deliver a newer version while the first consumer is still loading."""
+    import json
+    from contextlib import closing
+    from runnorm.console import receipt_panel, receipts
+    from runnorm.store import writing
+    from runnorm.releases import load_and_verify
+
+    ledger = tmp / "overlap.db"
+    active = tmp / "consumer.json"
+    calls = []
+
+    def readback(_):
+        return {k: digest(v.encode()) for k, v in json.loads(active.read_bytes()).items()}
+
+    def apply(files):
+        calls.append(files["workflow"])
+        active.write_bytes(json.dumps(files).encode())
+        return readback(files)
+
+    with closing(open_store(ledger)) as primary, closing(open_store(ledger)) as secondary:
+        push, poll = Releases(primary), Releases(secondary)
+        push.publish(tmp / "169", 1)
+        push.register("a", "project")
+        push.register("b", "project")
+        other = []
+
+        def compete(files):
+            def consume(body):
+                other.append(body["workflow"])
+                return {k: digest(v.encode()) for k, v in body.items()}
+            poll.sweep(2, "poll", loaders={"a": apply, "b": consume})
+            assert not calls and len(other) == 1
+            poll.publish(tmp / "170", 2)
+            poll.sweep(3, "push", loaders={"a": apply})
+            view = next(row for row in receipts(poll, "project", []) if row["endpoint"] == "a")
+            assert view["reason"] == "加载待核" and view["received"] == 2
+            assert "中断后先回读实际版本" in receipt_panel([view])
+            assert view["loaded"] is view["verified"] is None and not calls
+            return apply(files)
+
+        push.sweep(1, "push", loaders={"a": compete})
+        assert len(calls) == 1 and push.endpoint("a")["verified"] is None
+        for signal in ("poll", "push"):
+            poll.sweep(4, signal, loaders={"a": apply})
+        assert len(calls) == 2 and calls[0] != calls[1]
+        assert json.loads(active.read_bytes())["workflow"] == poll.read("a", "workflow")["text"]
+        assert poll.endpoint("a")["verified"] == 2
+
+        def stop(files):
+            apply(files)
+            raise SystemExit(73)  # Applied by the consumer, but its ACK never reached the publisher.
+
+        push.restore(1, 3)
+        try:
+            push.sweep(5, "poll", loaders={"a": stop})
+        except SystemExit as exc:
+            assert exc.code == 73
+        else:
+            raise AssertionError("consumer was not interrupted")
+    with closing(open_store(ledger)) as reopened:
+        poll = Releases(reopened)
+        poll.sweep(6, "poll", loaders={"a": apply})
+        assert len(calls) == 3 and poll.endpoint("a")["verified"] is None
+        assert load_and_verify(poll, "a", 7, readback)
+        poll.sweep(8, "push", loaders={"a": apply})
+        assert len(calls) == 3 and poll.endpoint("a")["verified"] == 3
+
+        # A digest from the old process is not evidence that the current delivery was loaded.
+        poll.restore(2, 4)
+        poll.sync("a", 9)
+        assert not load_and_verify(poll, "a", 10, readback)
+        endpoint = poll.endpoint("a")
+        assert endpoint["error"] == "verification failed" and endpoint["loaded"] is endpoint["verified"] is None
+        rejected(poll.acknowledge, "a", 4, "verified", 11)
+        poll.sweep(12, "push", loaders={"a": apply})
+        assert len(calls) == 3 and load_and_verify(poll, "a", 13, apply)
+        assert len(calls) == 4 and poll.endpoint("a")["verified"] == 4
+
+        poll.restore(1, 5)
+        poll.sync("a", 15)
+        poll.sweep(14, "poll", loaders={"a": apply})  # An older poll resumed after the push.
+        assert len(calls) == 4
+        with writing(reopened):
+            rejected(lambda: poll.sweep(16, "push", loaders={"a": apply}))
+        assert len(calls) == 4
+        poll.sweep(17, "push", loaders={"a": apply})
+        assert len(calls) == 5 and poll.endpoint("a")["verified"] == 5
+    print("W04/W06: overlapping push and poll, newer delivery, interrupted reload, read-only recovery")
+
+
 if __name__ == "__main__":
     with TemporaryDirectory() as folder:
         exercise(Path(folder))
+        reload_overlap(Path(folder))

@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bin"))
 import rulecatalog as catalog
 import rulefp
 
+RELOAD_PENDING = "reload pending"
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS releases (
  seq INTEGER PRIMARY KEY, checksum TEXT NOT NULL, body TEXT NOT NULL);
@@ -158,7 +159,10 @@ class Releases:
                 mid = self.get(skipped)["entries"]
                 changed.update(k for k in mid if mid[k] != data["entries"][k])
             self.db.execute("INSERT INTO changes VALUES(?,?,?,?)", (name, seq, encode(sorted(changed)), now))
-            self.db.execute("UPDATE endpoints SET received=?,last_seen=?,error=NULL WHERE name=?", (seq, now, name))
+            # A newer delivery is not proof that an earlier reload has finished.
+            self.db.execute("""UPDATE endpoints SET received=?,last_seen=?,
+                               error=CASE WHEN error=? THEN error END WHERE name=?""",
+                            (seq, now, RELOAD_PENDING, name))
             return sorted(changed)
 
     def read(self, name, key):
@@ -195,21 +199,28 @@ class Releases:
         for ep in self.db.execute("SELECT name FROM endpoints WHERE allowed=1 AND mode='managed'").fetchall():
             name = ep["name"]
             result[name] = self.sync(name, now, signal)
-            current = self.endpoint(name)
-            if loaders and name in loaders and not current["error"] and current["verified"] != current["received"]:
-                load_and_verify(self, name, now, loaders[name])
+            if loaders and name in loaders:
+                load_and_verify(self, name, now, loaders[name], automatic=True)
         return result
 
 
-def load_and_verify(rules, name, now, loader):
+def load_and_verify(rules, name, now, loader, *, automatic=False):
     """One authorized snapshot per reload. The loader must report what it actually read."""
     db = rules.db
+    if db.in_transaction:
+        raise ValueError("reload intent must commit before calling the consumer")
     with writing(db):
         ep = rules.endpoint(name)
         seq = ep["received"]
         if not seq or ep["mode"] == "chat":
             raise PermissionError("no managed delivery")
-        if type(now) is not int or now < ep["last_seen"]:
+        # Decide and claim in the same transaction. Explicit recovery can read back a lost ACK.
+        if type(now) is not int:
+            raise ValueError("integer reload timestamp required")
+        if automatic and (ep["error"] or ep["verified"] == seq or now < ep["last_seen"]
+                          or seq != db.execute("SELECT max(seq) FROM releases").fetchone()[0]):
+            return False
+        if now < ep["last_seen"]:
             raise ValueError("stale reload")
         entries = rules.get(seq)["entries"]
         denied = {row[0] for row in db.execute("SELECT name FROM denied")}
@@ -220,7 +231,8 @@ def load_and_verify(rules, name, now, loader):
                       DO UPDATE SET generation=generation+1""", (name,))
         query = "SELECT generation FROM reloads WHERE endpoint=?"
         generation = db.execute(query, (name,)).fetchone()[0]
-        db.execute("UPDATE endpoints SET loaded=NULL,verified=NULL,last_seen=?,error=NULL WHERE name=?", (now, name))
+        db.execute("UPDATE endpoints SET loaded=NULL,verified=NULL,last_seen=?,error=? WHERE name=?",
+                   (now, RELOAD_PENDING, name))
     expected = {k: entries[k]["sha256"] for k in files}
     try:
         loaded = loader(files)
@@ -231,13 +243,22 @@ def load_and_verify(rules, name, now, loader):
             current = rules.endpoint(name)
         except PermissionError:
             return False
-        if (db.execute(query, (name,)).fetchone()[0] != generation or current["received"] != seq
-                or current["last_seen"] > now):
+        if db.execute(query, (name,)).fetchone()[0] != generation or current["error"] != RELOAD_PENDING:
+            return False
+        if current["received"] != seq:
+            # Leave the new revision unverified. A subsequent sweep can load it after a clean return.
+            if loaded == expected:
+                db.execute("UPDATE endpoints SET error=NULL WHERE name=?", (name,))
+            return False
+        if current["last_seen"] > now:
             return False
         if not isinstance(loaded, dict) or denied != {r[0] for r in db.execute("SELECT name FROM denied")}:
             rules.acknowledge(name, seq, "loaded", now, error=True)
             return False
+        if loaded != expected:
+            # A readback of a different revision cannot establish "loaded" for this one.
+            db.execute("UPDATE endpoints SET error='verification failed' WHERE name=?", (name,))
+            return False
         rules.acknowledge(name, seq, "loaded", now)
-        matches = loaded == expected
-        rules.acknowledge(name, seq, "verified", now, error=not matches)
-        return matches
+        rules.acknowledge(name, seq, "verified", now)
+        return True
