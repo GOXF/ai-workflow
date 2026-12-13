@@ -209,6 +209,20 @@ def revoke_during_approval(tmp):
 
 def checks(tmp):
     revoke_during_approval(tmp)
+    for i, (offset, proof) in enumerate(((0, "conflict"), (1, "overlap"), (DAY, "same"))):
+        replay = Lab(tmp / f"overlap-{i}.db", "render")
+        replay.start()
+        start = replay.now
+        replay.now += DAY*2
+        interval = dict(start=start, stop=start+DAY, proof="same", single=True, authorized=True, executions=1, receipts=1)
+        replay.overrides["interval"] = interval
+        replay.pilot.observe_day()
+        replay.pilot.observe_day()
+        assert replay.pilot.week()["days"] == 1
+        interval.update(start=start+offset, stop=start+offset+DAY, proof=proof)
+        refused(replay.pilot.observe_day)
+        assert replay.pilot.state()["phase"] == "frozen" and not replay.calls
+        replay.db.close()
     for kind in ("notify", "writeback", "create", "render"):
         lab = Lab(tmp / (kind+".db"), kind)
         lab.start()

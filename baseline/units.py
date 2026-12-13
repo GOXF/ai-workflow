@@ -12,7 +12,9 @@ from tempfile import TemporaryDirectory
 from inventory import CONSOLE, snapshot
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from runnorm.acceptance import TEMPLATES
 from runnorm.http import adapt_refresh
+from runnorm.store import digest
 
 TARGETS = {"ci-state": "cistat", "expiry-remind": "expiry_remind", "expiry-whois": "expiry_whois",
            "infra-page-gen": "gen", "infra-page-refresh": "refresh", "reflect-push": "reflect_push",
@@ -79,6 +81,7 @@ def audit():
             shutil.copy2(backup, unit)
             assert unit.read_bytes() == ("prior:"+name).encode()
             units.append(row)
+        assert digest({u["name"]: u["source"] for u in units}) == TEMPLATES
         for name in ("watch.py", "todo_close.py"):
             assert f"'flock', '-w', '170', '{LOCK}'" in (dest / name).read_text(encoding="utf-8")
         raw = (dest / "refresh.py").read_text(encoding="utf-8")

@@ -2,6 +2,7 @@
 from dataclasses import asdict, dataclass
 import json
 
+from .acceptance import request as acceptance_request
 from .actions import Action, Actions, guardstate
 from .store import digest, encode, writing
 
@@ -9,6 +10,7 @@ DAY = 86400
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS writer_events (
  epoch INTEGER PRIMARY KEY, phase TEXT, writer TEXT, at INTEGER, reason TEXT, proof TEXT);
+CREATE TABLE IF NOT EXISTS writer_reviews (epoch INTEGER PRIMARY KEY, evidence TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS writer_checks (
  epoch INTEGER, start INTEGER, stop INTEGER, executions INTEGER, proof TEXT UNIQUE,
  PRIMARY KEY(epoch,start));
@@ -62,10 +64,18 @@ class Pilot:
         result["plan"] = Plan(**config["plan"])
         return result
 
+    def _accepted(self, plan, sample):
+        report = sample.get("acceptance")
+        review = acceptance_request(plan, sample["running"], report, self.ops.clock())
+        if not self.ops.permitted(report["reviewer"], review, sample.get("review_ticket")):
+            raise PermissionError("independent W22 acceptance required")
+        return review.version
+
     def _read(self, plan, epoch, writers):
         sample = self.observe(plan, epoch)
         now = self.ops.clock()
         if (not isinstance(sample, dict) or sample.get("scope") != digest(asdict(plan))
+                or (self.mode == "observed" and sample.get("mode") != "observed")
                 or type(sample.get("epoch")) is not int or sample["epoch"] != epoch
                 or type(sample.get("at")) is not int or not 0 <= now-sample["at"] <= 60
                 or sample.get("sensitive") is not False or sample.get("writers") != writers
@@ -75,6 +85,10 @@ class Pilot:
                 or not sample["rendered"] == sample["loaded"] == sample["running"]
                 or type(sample.get("inflight")) is not int or sample["inflight"] < 0):
             raise ValueError("single writer, live revision or current source unverified")
+        if self.mode == "observed" and writers == [plan.replacement]:
+            accepted = self.db.execute("SELECT evidence FROM writer_reviews WHERE epoch=?", (epoch,)).fetchone()
+            if not accepted or self._accepted(plan, sample) != accepted[0]:
+                raise ValueError("W22 sign-off changed")
         return sample
 
     def _event(self, phase, writer, epoch, reason, proof):
@@ -169,6 +183,8 @@ class Pilot:
             raise ValueError("not idle")
         detail = dict(plan=asdict(plan), mode=self.mode, target=target, state=sample["original"],
                       revision=sample["running"])
+        if self.mode == "observed" and target == plan.replacement:
+            detail["acceptance"] = self._accepted(plan, sample)
         return Action(plan.project, "cutover", plan.kind, str(s["epoch"]), encode(detail))
 
     def transfer(self, actor, target, ticket):
@@ -177,6 +193,11 @@ class Pilot:
             action = self.request(target)
             if actor != s["plan"].owner or not self.ops.permitted(actor, action, ticket):
                 raise PermissionError("separate owner approval required")
+            if self.request(target) != action:
+                raise ValueError("observation changed during approval")
+            if self.mode == "observed" and target == s["plan"].replacement:
+                self.db.execute("INSERT INTO writer_reviews VALUES(?,?)",
+                                (s["epoch"]+1, json.loads(action.detail)["acceptance"]))
             self._event("active", target, s["epoch"]+1, "approved", action.expected(actor))
         return self.state()
 
@@ -190,18 +211,25 @@ class Pilot:
             sample = self._read(p, s["epoch"], [p.replacement])
             r = sample["interval"]
             if (not all(type(r[k]) is int for k in ("start", "stop", "executions", "receipts"))
-                    or r["executions"] < 0 or r["receipts"] != r["executions"] or not r["proof"]
+                    or r["executions"] < 0 or r["receipts"] != r["executions"]
+                    or not isinstance(r["proof"], str) or not r["proof"].strip()
                     or r["stop"] - r["start"] != DAY or r["stop"] > sample["at"] or r["start"] < s["since"]
                     or r["single"] is not True or r["authorized"] is not True or self.pending()):
                 raise ValueError("unverified interval")
+            with writing(self.db):
+                if self.state() != s or self.pending():
+                    raise ValueError("pilot changed")
+                row = (s["epoch"], r["start"], r["stop"], r["executions"], digest(r["proof"]))
+                prior = self.db.execute("""SELECT * FROM writer_checks WHERE proof=?
+                    OR (epoch=? AND start<? AND stop>?)""", (row[-1], row[0], row[2], row[1])).fetchone()
+                if prior:
+                    if tuple(prior) == row:
+                        return
+                    raise ValueError("reused proof or overlapping observation")
+                self.db.execute("INSERT INTO writer_checks VALUES(?,?,?,?,?)", row)
         except (ValueError, OSError, TypeError, LookupError):
             self._freeze(s["epoch"], "unsafe observation")
             raise ValueError("frozen: incomplete execution or receipt evidence") from None
-        with writing(self.db):
-            if self.state() != s:
-                raise ValueError("pilot changed")
-            self.db.execute("INSERT INTO writer_checks VALUES(?,?,?,?,?)",
-                            (s["epoch"], r["start"], r["stop"], r["executions"], digest(r["proof"])))
 
     def week(self):
         s = self.state()
@@ -217,10 +245,12 @@ class Pilot:
         return dict(mode=self.mode, days=days, executions=count, end=end, ready=ready, proof=digest(proofs))
 
     def signoff(self):
-        report = self.week()
-        if not report["ready"]:
-            raise ValueError("no current week of independent evidence")
         s = self.state()
+        report = self.week()
+        if not report["ready"] or self.state() != s:
+            raise ValueError("no current week of independent evidence")
         p = s["plan"]
-        self._read(p, s["epoch"], [p.replacement])
+        sample = self._read(p, s["epoch"], [p.replacement])
+        if sample["inflight"] or self.week() != report or self.state() != s:
+            raise ValueError("pilot is not idle")
         return Action(p.project, "cutover", "week:"+p.kind, str(s["epoch"]), encode([asdict(p), report]))

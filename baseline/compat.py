@@ -15,10 +15,11 @@ from units import TIMES
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from runnorm.acceptance import PERIODS
 from runnorm.preview import INPUTS, PIN
 from runnorm.store import digest, encode
 
-MODULES = """__init__ __main__ actions agent console cutover demo engine execution handoff health http
+MODULES = """__init__ __main__ acceptance actions agent console cutover demo engine execution handoff health http
              legacy preview reflection releases reminders retirement scheduling sources store tasks today trial work"""
 GUARDS = "bridgerun caps dispatch guardstate overflow owner reap settings stuck walkcheck"
 PUBLIC = ("""GLOBAL-RULES.md WORKFLOW.md CI.md Cargo.toml Cargo.lock core/Cargo.toml baseline/main.rs
@@ -74,16 +75,14 @@ def inventory():
             if source not in z.namelist():
                 raise ValueError("missing rendering command")
             add("command", name, source, "冻结写入后比对原模板与已核备份")
-        periods = {"ci-state": 120, "task-remind": 300, "infra-page-gen": 3600,
-                   "expiry-remind": 86400, "expiry-whois": 86400, "reflect-push": 50400}
-        if set(periods) != set(TIMES):
+        if set(PERIODS) != set(TIMES):
             raise ValueError("timer coverage changed")
         for path in sorted(z.namelist()):
             if path.startswith("console/systemd/") and not path.endswith("/"):
                 unit = Path(path)
                 group = {"ci": "ci", "expiry": "expiry", "reflect": "life", "task": "tasks"}
                 add(unit.suffix[1:], unit.name, path, "原单元及受限备份 → 核对加载版本与状态",
-                    group.get(unit.stem.split("-")[0], "all"), periods.get(unit.stem) if unit.suffix == ".timer" else None)
+                    group.get(unit.stem.split("-")[0], "all"), PERIODS.get(unit.stem) if unit.suffix == ".timer" else None)
         add("callback", "watch poll", "console/src/watch.py", "原轮询入口 → 核对最近成功回执", minimum=600)
         add("downstream", "registered repositories", "受限仓库清单", "按已签收的原仓库接入记录恢复")
         add("dormant", "offline clients", "受限客户端清单", "恢复旧别名与补扫，撤权不回滚")

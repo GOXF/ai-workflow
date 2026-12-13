@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS pilot (
  singleton INTEGER PRIMARY KEY CHECK(singleton=1), project TEXT NOT NULL, kind TEXT NOT NULL,
  plan TEXT NOT NULL, phase TEXT NOT NULL, writer TEXT NOT NULL, epoch INTEGER NOT NULL, since INTEGER NOT NULL);
 """
-KINDS = {"notify", "writeback", "create", "render", "deploy", "dispatch", "cancel", "comment", "repair", "cutover", "retire", "publish_rule"}
+KINDS = {"notify", "writeback", "create", "render", "deploy", "dispatch", "cancel", "comment", "repair", "acceptance", "cutover", "retire", "publish_rule"}
 
 
 @dataclass(frozen=True)
@@ -108,6 +108,8 @@ class Actions:
         return old["status"]
 
     def execute(self, actor, action, ticket, port, prepare=None):
+        if action.kind in {"acceptance", "cutover", "retire"}:
+            return "denied"  # Review tickets never authorize an external effect.
         return self._run(actor, action, ticket, port, prepare, None)
 
     def _run(self, actor, action, ticket, port, prepare, current):

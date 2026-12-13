@@ -61,6 +61,7 @@ jobs:
           python3 tests/test_knowledge_v2.py
           python3 tests/test_routing_v2.py
           python3 tests/test_joint_v2.py
+          python3 tests/test_acceptance_v2.py
           python3 tests/test_cutover_v2.py
           python3 tests/test_retirement_v2.py
       - name: 教训命令与沙箱检查离线测试
