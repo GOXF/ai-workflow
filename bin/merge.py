@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""合并只用这个：python3 /root/ops/bin/merge.py GOXF/<仓库> <PR号> [<PR号>...] --fp <指纹> [--train <打包分支>] [--allow-red] [--dry-run] [--method squash|merge] [--reread]
+"""合并只用这个：python3 /root/ops/bin/merge.py GOXF/<仓库> <PR号> [<PR号>...] --fp <指纹> --auth "<用户原话（含时间）>" [--train <打包分支>] [--allow-red] [--dry-run] [--method squash|merge] [--reread]
 按顺序：先跑 merge-check.py，通过才合并（默认 squash）并删分支；任何一个不过就停，后面的不合。
 --fp（必填，2026-12-09 改，不传拒绝合并）：你的通用规则副本记下的 12 位指纹。和服务器当前 GLOBAL-RULES.md 的不一致就拒绝合并（退出码 3），
   先重读规则、覆盖副本再合（2026-12-05 加，依据：教训 2026-12-03 对指纹和 merge.py 写在同一条命令里，指纹变了也照合）。
 --reread：GLOBAL-RULES.md 最近 24 小时内改过时必须加，表示你已重读全文、覆盖副本；不加就拒绝（退出码 3）。
   （2026-12-08 加，依据：教训 12-03、12-07、12-08 同类 3 次，直接把服务器当前指纹传给 --fp、没先重读副本；用户 2026-12-08 16:19 北京「需要」）
+--auth（必填，--dry-run 除外，2026-12-13 加，依据：教训 2026-12-13 13:45 北京，用户回「好」被当成合并授权误合 PR；用户 13:25 同意转来）：贴用户授权合并的原话和时间；
+  原话里没有「合并」二字就拒绝（退出码 4）。只回「好」「可以」不算，要先问清「合并 #号？」得到回答再合。
 --dry-run：只做指纹核对和 merge-check，不合并、不删分支。
 --allow-red：用户原话同意带着红合并时用；PR 正文必须有一行以「用户同意带红合并：」开头，写原话。
 --method merge：普通合并、保留历史，用于同步上游等要保留对方提交的 PR（2026-12-06 加，依据：用户 2026-12-06 11:24 北京批；squash 会把上游提交压成一个，下次同步重复冲突）。
@@ -19,6 +21,15 @@ METHODS = ('squash', 'merge')   # 不开放 rebase：会改写对方提交
 def rules_fp(path=RULES):
     with open(path, 'rb') as f:
         return hashlib.sha256(f.read()).hexdigest()[:12]
+
+
+def auth_ok(text):
+    """授权原话必须点名「合并」，只回「好」不算。返回 (能否继续, 说明)。"""
+    if not text or not text.strip():
+        return False, '✖ 没传 --auth：贴用户授权合并的原话和时间（原话要含「合并」二字）'
+    if '合并' not in text:
+        return False, '✖ --auth 原话里没有「合并」二字：「好」不等于授权，先问用户「合并 #号 吗？」再合'
+    return True, '授权依据：%s' % text.strip()
 
 
 def fp_ok(given, path=RULES):
@@ -79,9 +90,10 @@ def main():
     train = a[a.index('--train') + 1] if '--train' in a else None
     fp = a[a.index('--fp') + 1] if '--fp' in a else None
     method = a[a.index('--method') + 1] if '--method' in a else 'squash'
+    auth = a[a.index('--auth') + 1] if '--auth' in a else None
     if method not in METHODS:
         print('✖ --method 只能是 %s' % '、'.join(METHODS)); sys.exit(2)
-    skip = {'--allow-red', '--dry-run', '--reread', '--train', train, '--fp', fp, '--method', method}
+    skip = {'--allow-red', '--dry-run', '--reread', '--train', train, '--fp', fp, '--method', method, '--auth', auth}
     repo, nums = a[0], [x for x in a[1:] if x not in skip]
     ok, msg = fp_ok(fp)
     print(msg)
@@ -93,6 +105,11 @@ def main():
             print(msg)
         if not ok:
             sys.exit(3)
+    if not dry:
+        ok, msg = auth_ok(auth)
+        print(msg)
+        if not ok:
+            sys.exit(4)
     for n in nums:
         pr = api('GET', '/repos/%s/pulls/%s' % (repo, n))
         cmd = [sys.executable, os.path.join(HERE, 'merge-check.py'), repo, n] + (['--train', train] if train else [])
