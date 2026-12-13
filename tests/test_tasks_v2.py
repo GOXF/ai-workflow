@@ -1,0 +1,125 @@
+"""W07/H01/H02: durable events, racing owners, late receipts, DST, cancellations and #199."""
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import sys
+import threading
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from runnorm.legacy import import_row, legacy_row
+from runnorm.reminders import Reminders, occurrence
+from runnorm.store import open_store
+from runnorm.tasks import Book, Review
+
+
+def refused(fn, *args, **kwargs):
+    try:
+        fn(*args, **kwargs)
+    except (ValueError, LookupError, PermissionError):
+        return
+    raise AssertionError("unverified action accepted")
+
+
+def exercise(tmp):
+    path = tmp / "tasks.db"
+    db = open_store(path)
+    book = Book(db)
+    reminders = Reminders(book)
+    first = dict(id="old", text="First", q=2, due="2026-05-01", grp="auto")
+    state = dict(assign={"old": "chosen"}, order={"chosen": ["older", "old"]}, qset={"old": 1},
+                 edits={"old": "Manual"}, remind={"old": ["2026-04-28T09:00", "2026-04-29T18:10"]})
+    item = import_row(book, reminders, "p", "issue:1", first, state, channel="fake")
+    assert import_row(book, reminders, "p", "issue:1", first, state, channel="fake") == item
+    tid = item["id"]
+    assert book.resolve("p", "legacy:old") == tid
+    refused(book.ingest, "p", "second", "issue:2", "First")
+    refused(book.ingest, "p", "second", "issue:2", "Different", legacy="old")
+    renamed = book.ingest("p", "rename", "issue:1", "New name", legacy="new")
+    assert renamed["id"] == tid and renamed["attrs"] == item["attrs"]
+    assert book.resolve("p", "legacy:new") == tid
+    assert book.resolve("p", "legacy:old") == tid and not book.resolve("other", "legacy:new")
+    old = legacy_row(renamed)
+    assert old["id"] == "old"
+    assert (old["text"], old["order"], old["q"], old["grp"], old["due"]) == ("Manual", 1, 1, "chosen", "2026-05-01")
+    planned = book.apply("p", tid, "plan", 2, "edit", "owner", 0, 1,
+                         changes=dict(plan="2026-04-29", priority=2, minutes=45, capacity=70, depends=[],
+                                      deferral="waiting", commitment="first", confirmed=True))
+    assert planned["original_due"] == "2026-05-01"
+    barrier = threading.Barrier(2)
+    def race(actor):
+        conn = open_store(path)
+        other = Book(conn)
+        barrier.wait()
+        try:
+            return other.apply("p", tid, "claim:"+actor, 3, "claim", actor, 0, 2, until=30)
+        except Review:
+            return None
+        finally:
+            conn.close()
+    with ThreadPoolExecutor(2) as pool:
+        winners = [i for i in pool.map(race, ("A", "B")) if i]
+    assert len(winners) == 1
+    holder = winners[0]["state"]["holder"]
+    refused(book.apply, "p", tid, "early", 4, "take", "C", 1, 20, until=90, confirm=True)
+    refused(book.apply, "p", tid, "expired", 4, "take", "C", 1, 35, until=90, confirm=True)
+    book.apply("p", tid, "contact", 4, "contact", "C", 1, 36, evidence="note/1")
+    refused(book.apply, "p", tid, "unconfirmed", 5, "take", "C", 1, 38, until=90)
+    taken = book.apply("p", tid, "confirmed", 5, "take", "C", 1, 40, until=90, confirm=True)
+    assert taken["state"]["attempt"] == 1 and taken["state"]["generation"] == 2
+    refused(book.apply, "p", tid, "release", 6, "release", holder, 1, 42)
+    refused(book.apply, "p", tid, "release", 6, "release", holder, 2, 42)
+    r = ("p", tid, "manual:0")
+    at = reminders.get(*r)["next_at"]
+    slot = reminders.queue(*r, at)["slot"]
+    assert reminders.delay(*r, 1, at+300) == 2
+    assert not reminders.reserve(slot, at)
+    db.close()
+    db = open_store(path)
+    book = Book(db)
+    reminders = Reminders(book)
+    assert book.rebuild("p") == [taken]
+    assert reminders.preview(*r, at)["state"] == "future"
+    now = at+300
+    key = reminders.queue(*r, now)["slot"]
+    assert reminders.preview(*r, now)["state"] == "queued"
+    assert reminders.reserve(key, now) and not reminders.reserve(key, now)
+    assert reminders.confirm(key, "receipt", now)
+    assert not reminders.confirm(key, "receipt", now)
+    refused(reminders.confirm, key, "another", now)
+    r2 = ("p", tid, "manual:1")
+    later = reminders.get(*r2)["next_at"]
+    queued = reminders.queue(*r2, later)["slot"]
+    done = book.apply("p", tid, "done", 6, "finish", "C", 2, 60, evidence="proof")
+    assert not reminders.reserve(queued, later)
+    assert not reminders.get(*r2)["enabled"]
+    refused(book.apply, "p", tid, "late", 7, "edit", "C", 3, 75, changes={"q": 2})
+    assert book.rebuild("p") == [done]
+    assert book.ingest("p", "late-source", "issue:1", "older")["title"] == "New name"
+    b = book.ingest("p", "source2", "issue:2", "DST")
+    dst = ("p", b["id"], "daily")
+    reminders.schedule(*dst, "2026-11-01T01:30", "America/New_York", "daily", "stub")
+    due = reminders.get(*dst)["next_at"]
+    assert due == occurrence("2026-11-01T05:30", "UTC", "once")
+    k = reminders.queue(*dst, due)["slot"]
+    assert reminders.reserve(k, due)
+    assert reminders.confirm(k, "first-fold", due)
+    assert reminders.preview(*dst, due+3600)["state"] == "future"
+    assert reminders.get(*dst)["next_at"] == due + 25*3600
+    book.apply("p", b["id"], "missing", 1, "missing", "import", 0, 100)
+    assert reminders.queue(*dst, due+25*3600)["state"] == "reconcile"
+    c = book.ingest("p", "third", "issue:3", "no-channel")
+    no_channel = ("p", c["id"], "ping")
+    reminders.schedule(*no_channel, "2026-01-01T12:10", "Asia/Shanghai")
+    assert reminders.queue(*no_channel, now)["state"] == "unarranged"
+    old_done = import_row(book, reminders, "p", "legacy-task", dict(first, id="z", text="old done"),
+                          {"done": {"z": "yes"}, "remind": {"z": ["2026-01-01T10:00"]}})
+    assert old_done["state"]["phase"] == "done"
+    refused(reminders.get, "p", old_done["id"], "manual:0")
+    db.close()
+    print("W07: 2 claimants → 1 owner; stale release denied; event rebuild; 2 old IDs; DST +25h; done stops slots")
+
+
+if __name__ == "__main__":
+    with TemporaryDirectory() as tmp:
+        exercise(Path(tmp))

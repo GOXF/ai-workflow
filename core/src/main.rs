@@ -1,4 +1,5 @@
 //! Pure decisions over JSON lines. The adapter, not this binary, owns I/O and authority.
+mod task;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::io::{self, BufRead, Write};
@@ -6,6 +7,15 @@ use std::io::{self, BufRead, Write};
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Request {
+    Transition {
+        change: task::Change,
+    },
+    Occurrence {
+        local: String,
+        zone: String,
+        period: String,
+        index: u32,
+    },
     Gate {
         required: String,
         supplied: String,
@@ -27,6 +37,13 @@ enum Request {
 
 fn decide(req: Request) -> Result<Value, &'static str> {
     match req {
+        Request::Transition { change } => task::change(change),
+        Request::Occurrence {
+            local,
+            zone,
+            period,
+            index,
+        } => task::occurrence(local, zone, period, index),
         Request::Gate {
             required,
             supplied,
