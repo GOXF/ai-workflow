@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""只读 MCP 服务：把本仓库的工作流规则发布给 AI 工具，永远读仓库当前文件（不留副本）。
+"""只读 MCP 服务：把本仓库的工作流规则发布给 AI 工具，默认现读仓库；受管端只读已送达版本。
 
 两种读法，内容相同：
   1. Skills 扩展（skills/list、skills/get、resources/read）：Claude、Claude Code 等自动发现、按需加载。
@@ -82,7 +82,7 @@ def skill_files(name, snapshot=None):
 
 
 # 接上 MCP 时，不少平台会把 instructions 和工具描述自动放进 AI 上下文，相当于开会话的提醒（近似钩子）。
-START_HINT = ('GOXF/ai-workflow 工作流规则，只读，永远是仓库最新版。'
+START_HINT = ('GOXF/ai-workflow 工作流规则，只读，受管端以已送达版本为准。'
               '每个新对话开工第一件事：调 fingerprint，和你存的规则副本指纹比；'
               '没有副本或指纹不同，就调 get_rule 取 global-rules 全文，先核对定制差异，更新副本并记下新指纹；'
               '同一对话里开 PR 前、合并前各再比一次。选型或借鉴新东西前先调 ref_search。')
@@ -122,14 +122,14 @@ def build():
     @mcp.tool
     def fingerprint() -> dict:
         """各规则当前指纹，用来核对本地副本是否过期。每个新对话开工先调这个；与副本不同就 get_rule 重取。
-        total 是规则总指纹（含 CI.md、docs/ 等全部规则文档，与 audit.py --fp 一致，2026-12-13 加）：变了而 get_rule 取不到的那份，请用户或有服务器通道的 AI 转述。"""
+        total 按原算法计算；默认核对仓库，受管端只核已送达的可读正文。变了而 get_rule 取不到的那份，请用户或有服务器通道的 AI 转述。"""
         snapshot = published()
         if snapshot:
             rows = snapshot["entries"]
             result = {k: v["sha256"][:12] for k, v in rows.items()}
-            paths = rulefp.rule_files(ROOT)
-            pairs = [(p, result[rulecatalog.BY_PATH[p.replace(os.sep, "/")]]) for p in paths
-                     if rulecatalog.BY_PATH.get(p.replace(os.sep, "/")) in rows]
+            # Catalog order is the legacy order. Only glob members used native separators.
+            pairs = [(p if p in rulefp.RULE_FILES else os.path.normpath(p), result[name])
+                     for p, name in rulecatalog.BY_PATH.items() if name in rows]
             if len(pairs) != len(rows):
                 raise ValueError("legacy path mapping incomplete")
             return dict(result, total=rulefp.total(pairs), applicable=snapshot["applicable"], seq=snapshot["seq"])
@@ -155,12 +155,22 @@ def build():
 
 def main(a):
     if '--check' in a:
-        for n, (rel, _) in sorted(available().items()):
-            print('%-15s %-20s %s' % (n, rel, fp(_read(rel))))
-        missing = sorted(set(RULES) - set(available()))
+        import sqlite3
+        try:
+            snapshot = published()
+        except (OSError, ValueError, sqlite3.Error):
+            print('无法读取已送达版本', file=sys.stderr)
+            return 1
+        visible = available(snapshot)
+        if snapshot is not None and not visible:
+            print('没有可读规则', file=sys.stderr)
+            return 1
+        for n, (rel, _) in sorted(visible.items()):
+            print('%-15s %-20s %s' % (n, rel, fp(_read(rel, snapshot))))
+        missing = sorted(set(RULES) - visible.keys()) if snapshot is None else []
         if missing:
             print('缺文件：', ', '.join(missing)); return 1
-        print('applicable', rulefp.applicable(ROOT))
+        print('applicable', snapshot['applicable'] if snapshot is not None else rulefp.applicable(ROOT))
         return 0
     mcp = build()
     if '--http' in a:

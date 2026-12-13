@@ -16,8 +16,11 @@ def git(*args):
 
 def dirty_tracked():
     """已跟踪文件里被改的（不算没跟踪的新文件）。"""
-    out = git('status', '--porcelain', '--untracked-files=no').stdout
-    return sorted(l[3:].strip() for l in out.splitlines() if l.strip())
+    result = git('status', '--porcelain', '--untracked-files=no')
+    if result.returncode:
+        sys.stderr.write(result.stderr or "无法核对工作区状态\n")
+        return None
+    return sorted(l[3:].strip() for l in result.stdout.splitlines() if l.strip())
 
 
 def blocked_files(stderr):
@@ -45,6 +48,8 @@ def alert(kind, files, now=None):
 
 def main():
     files = dirty_tracked()
+    if files is None:
+        return 1
     if files:
         alert('dirty', files)
     r = git('pull', '-q', '--ff-only')
@@ -55,6 +60,13 @@ def main():
             alert('blocked', b)
     elif not files:
         if os.environ.get("AIW_RULE_LEDGER"):
+            # A local edit may have arrived while Git was fetching.
+            current = dirty_tracked()
+            if current is None:
+                return 1
+            if current:
+                alert('dirty', current)
+                return 0
             sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
             from runnorm.pull import after_pull
             after_pull()  # 只同步已批准的本地版本；pull 本身不赋予发布权

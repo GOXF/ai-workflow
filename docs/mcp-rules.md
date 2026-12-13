@@ -1,6 +1,6 @@
 # 规则服务（MCP）
 
-bin/mcp-rules.py 把本仓库的工作流规则以只读 MCP 服务发布，内容每次请求现读仓库文件，不留副本。计划与验收见 docs/plans/skills-over-mcp.md。
+bin/mcp-rules.py 把本仓库的工作流规则以只读 MCP 服务发布，默认每次请求现读仓库文件；受管端只读已送达版本。计划与验收见 docs/plans/skills-over-mcp.md。
 
 ## 发布哪些
 2026-12-14 改：普通工具覆盖 bin/rulecatalog.py 明列的 27 份公开规则、说明与模板，名称和原相对路径都可读取；保留原 7 个 Skills 名和旧 total 算法。applicable 另核稳定标识、路径、内容与适用关系。目录不全、重复来源、关系循环或链接越界时拒绝；不暴露运行配置。详见 `baseline/W03.md`，先核对项目定制再更新。
@@ -20,5 +20,5 @@ claude mcp add aiw -- python3 <仓库>/bin/mcp-rules.py
 已部署（2026-12-01 北京）：地址 <规则服务地址> 见服务器 local.md，令牌用 secret 取（条目名见 local.md；运行副本 /root/keys/aiw-mcp-token.txt）；服务随 /root/ops 每 30 分钟 pull 自动更新，不用重启。各工具怎么接见 onboarding.md「规则服务」。体检 audit.py 会在服务器本机调 fingerprint，和仓库指纹不一致或连不上就报 ✖。
 
 ## 自检
-- `python3 bin/mcp-rules.py --check`：列出各规则和指纹（与 `sha256sum 文件 | cut -c1-12` 一致），缺文件则失败。CI 会跑。
+- `python3 bin/mcp-rules.py --check`：默认核对仓库指纹（与 `sha256sum 文件 | cut -c1-12` 一致），缺文件则失败。配置受管端时，自检、正文和总指纹均只使用该端已送达的可读内容；停用项不列出，无权或无可读规则则自检失败。自检成功不代表已加载。
 - `npx @modelcontextprotocol/inspector --cli --protocol-era modern python3 bin/mcp-rules.py --method skills/list --verify`：按 SEP-2640 校验摘要、大小、frontmatter。

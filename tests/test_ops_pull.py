@@ -14,6 +14,7 @@ with tempfile.TemporaryDirectory() as d:
     open(os.path.join(work, 'CHANGELOG.md'), 'w').write('a\n'); sh('git', 'add', '.', cwd=work); sh('git', 'commit', '-qm', 'one', cwd=work); sh('git', 'push', '-q', 'origin', 'HEAD:main', cwd=work)
     sh('git', 'clone', '-q', up, ops)
     os.environ.update(AIW_OPS=ops, OPS_PULL_ALERTS=os.path.join(d, 'ALERTS.md'), OPS_PULL_STATE=os.path.join(d, 'state'))
+    os.environ.pop('AIW_RULE_LEDGER', None)  # Never import a host's release ledger.
     spec.loader.exec_module(op)
     alerts = lambda: open(os.environ['OPS_PULL_ALERTS']).read() if os.path.exists(os.environ['OPS_PULL_ALERTS']) else ''
     # 1 干净：拉取成功、不提醒
@@ -34,3 +35,25 @@ with tempfile.TemporaryDirectory() as d:
     sh('git', 'checkout', '--', 'CHANGELOG.md', cwd=ops)
     assert op.main() == 0 and not os.path.exists(os.environ['OPS_PULL_STATE'])
     print('ok')
+
+    # A failed status is not a clean tree. A local edit can also arrive during the pull.
+    import sys
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    deliveries = []
+    hook = SimpleNamespace(after_pull=lambda: deliveries.append("received"))
+    clean = subprocess.CompletedProcess([], 0, "", "")
+    changed = subprocess.CompletedProcess([], 0, " M WORKFLOW.md\n", "")
+    unknown = subprocess.CompletedProcess([], 3, "", "status unavailable\n")
+    with patch.dict(sys.modules, {"runnorm.pull": hook}), patch.dict(os.environ, AIW_RULE_LEDGER="unused"):
+        for before, after in ((unknown, clean), (clean, unknown), (clean, changed), (changed, clean), (clean, clean)):
+            deliveries.clear()
+            with patch.object(op, "git", side_effect=[before, clean, after]) as calls:
+                code = op.main()
+            assert bool(code) == (unknown in (before, after))
+            assert deliveries == (["received"] if before == after == clean else [])
+            if before == unknown:
+                assert calls.call_count == 1
+            if before == clean:
+                assert [c.args[0] for c in calls.call_args_list] == ["status", "pull", "status"]
+    print("W04: status before and after pull, dirty or unknown never delivers")

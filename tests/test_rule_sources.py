@@ -135,3 +135,42 @@ with patch.dict(sys.modules, {"fastmcp": sdk, "fastmcp.skills.provider": SimpleN
         assert app.tools["get_rule"](path)["fingerprint"] == values[key]
     refused(app.tools["get_rule"], "../local.md")
 print("MCP callbacks OK: legacy 7, readable 27, old and applicable fingerprints")
+
+# A managed endpoint can have a different working tree, or none at all.
+from contextlib import closing, redirect_stderr, redirect_stdout
+from io import StringIO
+sys.path.insert(0, str(ROOT))
+from runnorm.releases import Releases
+from runnorm.store import open_store
+
+with TemporaryDirectory() as tmp:
+    ledger = Path(tmp) / "release.db"
+    with closing(open_store(ledger)) as db, patch.dict(os.environ, AIW_RULE_LEDGER=str(ledger), AIW_RULE_ENDPOINT="desk"):
+        rules = Releases(db)
+        rules.register("desk", "demo")
+        rules.publish(ROOT, 1)
+        rules.sync("desk", 1)
+        rows = rules.get(1)["entries"]
+        expected = {name:row["sha256"][:12] for name, row in rows.items()}
+        total = rulefp.total([(p, expected[c.BY_PATH[p.replace(os.sep, "/")]]) for p in rulefp.rule_files(ROOT)])
+        m.ROOT = str(Path(tmp) / "no-local-rules")
+        managed = app.tools["fingerprint"]()
+        assert managed == dict(expected, total=total, seq=1, applicable=values["applicable"])
+        assert managed["global-rules"] != values["global-rules"]
+        rules.disable_rule("lessons")
+        visible = app.tools["fingerprint"]()
+        assert "lessons" not in visible and visible["total"] != total
+        assert len(asyncio.run(app.provider.load_skills())) == 6
+        with redirect_stdout(StringIO()) as out:
+            assert m.main(["--check"]) == 0
+        lines = out.getvalue().splitlines()
+        assert {s.split()[0]:s.split()[-1] for s in lines[:-1]} == {k:v for k,v in expected.items() if k != "lessons"}
+        assert lines[-1] == "applicable " + values["applicable"]
+        for key in rows:
+            rules.disable_rule(key)
+        with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
+            assert m.main(["--check"]) != 0 and not out.getvalue() and "没有可读规则" in err.getvalue()
+            rules.revoke("desk")
+            assert m.main(["--check"]) != 0 and not out.getvalue() and "无法读取" in err.getvalue()
+        refused(app.tools["fingerprint"])
+print("W03/W04: managed check and total use delivered bytes, omitted disabled rules, revoked denied")
