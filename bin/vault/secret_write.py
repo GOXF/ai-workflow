@@ -25,10 +25,12 @@ NO_PLACE = ('没有找到可写集合「%s」，没写任何东西。需要密�
             '邀请 AI 账号并给这个集合「可编辑」→ 在成员列表里「确认」它。见服务器私密说明 projects/Vaultwarden.md。')
 
 
-def _folder_id(bw, project):
+def _folder_id(bw, project, guard=None):
     for f in bw.jlist('folders'):
         if f.get('name') == project:
             return f['id']
+    if guard:
+        guard(None)
     return bw.create('folder', {'name': project})['id']
 
 
@@ -42,7 +44,7 @@ def _out(name, pw, print_pw, verb):
         print('%s：%s（已读回确认；取密码：secret "%s"）' % (verb, name, name))
 
 
-def store(bw, project, site, account, value, notes, uri=None, username=None):
+def store(bw, project, site, account, value, notes, uri=None, username=None, guard=None):
     """把一个值写进「AI 新建」并读回确认。查重、找集合都在这里；返回条目名。"""
     site_n = V.norm_site(site)
     if not site_n or not account.strip() or (uri is None and '.' not in site_n):
@@ -62,11 +64,13 @@ def store(bw, project, site, account, value, notes, uri=None, username=None):
     item = {
         'organizationId': tgt[0] if tgt else None,
         'collectionIds': [tgt[1]] if tgt else [],
-        'folderId': _folder_id(bw, project),
+        'folderId': _folder_id(bw, project, guard),
         'type': 1, 'name': name, 'favorite': False, 'reprompt': 0, 'fields': [], 'notes': notes,
         'login': {'uris': [{'match': None, 'uri': uri or 'https://' + site_n}],
                   'username': (username or account).strip(), 'password': value, 'totp': None},
     }
+    if guard:
+        guard(item)
     created = bw.create('item', item)
     bw.sync(force=True)
     back = bw.get_item(created['id'])
@@ -98,7 +102,7 @@ def cmd_import(bw, site, account, project, note, by, uri, src, username):
     print('已录：%s（已读回确认，长度 %d）' % (name, len(value)))
 
 
-def cmd_rotate(bw, name, length, note, by, print_pw):
+def rotate(bw, name, length, note, by, guard=None):
     bw.sync(force=True)
     hits = [i for i in bw.items() if i.get('name') == name]
     if not hits:
@@ -116,6 +120,8 @@ def cmd_rotate(bw, name, length, note, by, print_pw):
     pw = gen_password(length)
     full['login']['password'] = pw
     full['notes'] = (full.get('notes') or '') + '\n改密：%s；日期：%s；原因：%s' % (by, V.beijing_now(), note or '（未写）')
+    if guard:
+        guard(full)
     bw.edit_item(it['id'], full)
     bw.sync(force=True)
     back = bw.get_item(it['id'])
@@ -124,4 +130,9 @@ def cmd_rotate(bw, name, length, note, by, print_pw):
         raise V.VaultError('改后读回不一致：%s。不要拿新密码去网站提交。' % name, V.EXIT_VERIFY)
     if old and old not in hist:
         raise V.VaultError('新密码已存，但旧密码没进历史：%s。去网页后台核对后再提交。' % name, V.EXIT_VERIFY)
+    return pw
+
+
+def cmd_rotate(bw, name, length, note, by, print_pw):
+    pw = rotate(bw, name, length, note, by)
     _out(name, pw, print_pw, '已改（旧值在密码历史里）')
