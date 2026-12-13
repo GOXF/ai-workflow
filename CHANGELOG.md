@@ -9,6 +9,11 @@
 - templates/machines.example.json、docs/machine-pick.md 录入表：main-server 示例加 labels，新可选栏 tools、mem_per_heavy/mem_reserve 说明。
 - tests/test_any_free.py（新，临时机器清单测 x64/aarch64、清单缺失退回实测、tools）；test_dispatch、test_dispatch_pick、test_bridgerun 改用例；check.yml 加跑 test_any_free、test_bridgerun。
 - 规则（用户：「工作流的规则也调整成这样」）：CI.md「先看这条」「怎么用」「东京 A1」「多机分工」、WORKFLOW ③6、STANDARD.md「CI 放哪」改为 runs-on 只写需求 [self-hosted, goxf-any, linux|windows]（可加 x64/arm64/docker），不写具体机器标签。旧说法：「统一写 [self-hosted, goxf-a1]，必须 x86 写 goxf-server，必须 Windows 写 windows-latest」「A1 离线 3 分钟、开发机离线 10 分钟才改派」。docs/machine-pick.md「实现」第 3–5 条；计划任务清单打勾。不改 GLOBAL-RULES；templates/ci-min 暂留 goxf-a1 老写法（部署前新写法没人接）。
+## 2026-12-13 北京 · 令牌密码可以进聊天、记忆（依据：用户 2026-12-13 14:38「不，这句话去掉，钥匙可以进对话」、14:41「令牌密码都可以进聊天进记忆」北京）
+- GLOBAL-RULES 三·安全第一条：令牌、密码、MCP 链接可在聊天里发、可进记忆；凡上传 GitHub 的一律不写，所有项目、公开私有都算（用户 14:56）。原文括号里的 12-05 取代说明挪到 docs/global-rules-detail.md。
+- templates/OPENING.md：WebSSH 密码一句去掉「不进聊天」。
+- docs/global-rules-detail.md 记原话与取代关系。
+
 ## 2026-12-13 北京 · 教训第三批：合并要授权原话、看凭据用 keyinfo、新收尾规则回扫存量（依据：教训 2026-12-13 13:25、13:45、13:50 北京；待用户批）
 - bin/merge.py：新必填 --auth "<用户原话+时间>"（--dry-run 除外），原话没有「合并」二字退出码 4；tests/test_merge_auth.py。
 - 新 bin/keyinfo.py：看凭据文件只出行数、长度、前缀类型、sha8；WORKFLOW「规则只在仓库」节、docs/vault.md 各一句；tests/test_keyinfo.py。
