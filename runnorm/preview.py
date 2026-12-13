@@ -138,17 +138,36 @@ def _snapshot(db):
 
 
 def _receipts(db, project, task, now):
-    from .console import receipts, load_and_verify
-    from .releases import Releases
+    from .console import receipts
+    from .handoff import Intake
+    from .releases import Releases, load_and_verify
+    from .tasks import Book
+    from .work import Work
     if (ROOT / "baseline/preview.zip").is_file():
         return []  # Recovery bundles deliberately exclude the rule publisher's source set.
     rules = Releases(db)
     rules.publish(ROOT, 1)
-    for name, mode in (("在线演示", "managed"), ("等待联网", "offline"), ("纯聊天", "chat")):
+    for name, mode in (("在线演示", "managed"), ("等待联网", "offline"), ("离线恢复", "offline"),
+                       ("待加载", "managed"), ("纯聊天", "chat")):
         rules.register(name, project, mode)
         rules.assign(name, task, ["workflow"], "queued")
-    rules.sync("在线演示", now-1)
-    load_and_verify(rules, "在线演示", now, lambda files: {k: digest(v.encode()) for k, v in files.items()})
+
+    def loader(files):
+        return {k: digest(v.encode()) for k, v in files.items()}
+
+    rules.sweep(now-3, "push", loaders={"在线演示": loader})
+    rules.sync("离线恢复", now-2, "resume")
+    load_and_verify(rules, "离线恢复", now-1, loader)
+    work = Work(rules)
+    book = Book(db)
+    identity = project, book.get(project, task)["state"]["holder"]
+    work.start(project, task, "纯聊天", identity[1], now-2)
+    intake = Intake(book, work.handoff)
+    intake.grant(*identity, submit=True)
+    packet = intake.issue(identity, task, "chat", now-1)
+    intake.submit(identity, packet, "synthetic-handoff", now-1)
+    intake.review(identity, packet, "演示复核人", now, lambda t, proof, version:
+                  (t, proof, version) == (task, "synthetic-handoff", work.current(project, task)))
     return receipts(rules, project, ["未登记样例"])
 
 

@@ -75,6 +75,16 @@ def exercise(tmp):
     rejected(app.read, "closed", "workflow")
     rejected(app.acknowledge, "online", 1, "loaded", 3)
     rejected(app.acknowledge, "online", 2, "verified", 3)
+    calls = []
+
+    def consume(files):
+        calls.append(len(files))
+        return {k: digest(text.encode()) for k, text in files.items()}
+
+    with patch.dict(os.environ, AIW_RULE_LEDGER=str(ledger)):
+        after_pull(loaders={"online": consume})
+        after_pull(loaders={"online": consume})
+    assert calls == [27] and app.endpoint("online")["verified"] == 2
     # Two more versions, one with a transient doc change.
     doc = current / "docs" / "diagrams.md"
     old = doc.read_bytes()

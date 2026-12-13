@@ -48,6 +48,36 @@ def assemble(parts):
     return json.loads(body)
 
 
+def _brief(ref, item, kind, version, expires):
+    view = legacy_row(item)
+    return dict(ref=ref, project=item["project"], task=item["id"], rev=item["rev"], version=version,
+                title=view["text"], due=view["due"], kind=kind, expires=expires)
+
+
+def reviewed_tasks(db, project, endpoint):
+    """Only an independent W08 review counts, not a successful rules check or a stale handback."""
+    tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if not {"work", "tasks", "access", "tickets", "handbacks"} <= tables:
+        return set()
+    rows = db.execute("""SELECT t.*, w.attempt, w.generation AS epoch, s.snapshot, s.checksum
+        FROM tickets t JOIN handbacks h ON h.ref=t.ref AND h.reviewed=1 AND h.reviewer<>t.principal
+        JOIN tasks s ON s.project=t.project AND s.task=t.task AND s.rev=t.rev
+        JOIN access x ON x.project=t.project AND x.principal=t.principal AND x.generation=t.generation
+        JOIN work w ON w.project=t.project AND w.task=t.task AND w.holder=t.principal
+        JOIN assignments a ON a.project=t.project AND a.task=t.task AND a.endpoint=w.endpoint
+        WHERE t.project=? AND w.endpoint=? AND a.required=t.required AND x.read_ok AND x.return_ok
+        AND (t.kind<>'file' OR x.export_ok)""", (project, endpoint))
+    result = set()
+    for row in rows:
+        item = json.loads(row["snapshot"])
+        if digest(item) != row["checksum"]:
+            raise ValueError("damaged reviewed task")
+        packet = _brief(row["ref"], item, row["kind"], row["required"], row["expires"])
+        if digest([packet, row["attempt"], row["epoch"]]) == row["issued_hash"]:
+            result.add(row["task"])
+    return result
+
+
 class Intake:
     def __init__(self, book, applicable):
         self.book, self.db, self.applicable = book, book.db, applicable
@@ -74,12 +104,10 @@ class Intake:
             item = self.book.get(identity[0], task)
             if not present(item):
                 raise ValueError("inactive task")
-            view = legacy_row(item)
             version, attempt, generation = self.applicable(identity[0], task)
             if not version:
                 raise PermissionError("missing applicable version")
-            packet = dict(ref=uuid4().hex, project=identity[0], task=task, rev=item["rev"],
-                          version=version, title=view["text"], due=view["due"], kind=kind, expires=now+86400)
+            packet = _brief(uuid4().hex, item, kind, version, now+86400)
             self.db.execute("INSERT INTO tickets VALUES(?,?,?,?,?,?,?,?,?,?)",
                             (packet["ref"], *identity, access["generation"], task, item["rev"], kind, version,
                              packet["expires"], digest([packet, attempt, generation])))
@@ -117,7 +145,7 @@ class Intake:
     def review(self, identity, packet, reviewer, now, verify):
         with writing(self.db):
             ticket = self._validate(identity, packet, now)
-            if not reviewer or reviewer == identity[1]:
+            if not isinstance(reviewer, str) or not reviewer.strip() or reviewer.strip() == identity[1]:
                 raise PermissionError("independent review required")
             ref = ticket["ref"]
             row = self.db.execute("SELECT * FROM handbacks WHERE ref=?", (ref,)).fetchone()
@@ -126,6 +154,7 @@ class Intake:
             if row["reviewed"] is not None:
                 return bool(row["reviewed"])
             passed = verify(ticket["task"], row["evidence"], ticket["required"]) is True
+            self._validate(identity, packet, now)
             self.db.execute("UPDATE handbacks SET reviewer=?,reviewed=? WHERE ref=?", (reviewer, passed, ref))
             return passed
 

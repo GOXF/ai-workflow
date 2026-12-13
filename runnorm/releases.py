@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import sys
+from subprocess import SubprocessError
 
 from .store import digest, encode, writing
 
@@ -21,6 +22,7 @@ CREATE TABLE IF NOT EXISTS assignments (
 CREATE TABLE IF NOT EXISTS changes (
  endpoint TEXT, seq INTEGER, changed TEXT, at INTEGER, PRIMARY KEY(endpoint,seq));
 CREATE TABLE IF NOT EXISTS denied (name TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS reloads (endpoint TEXT PRIMARY KEY, generation INTEGER NOT NULL);
 """
 
 
@@ -181,12 +183,61 @@ class Releases:
                                    WHERE name=?""",
                                 (None if stage == "loaded" else ep["loaded"],
                                  "reload failed" if stage == "loaded" else "verification failed", now, name))
+            elif stage == "loaded":
+                self.db.execute("UPDATE endpoints SET loaded=?,verified=NULL,last_seen=?,error=NULL WHERE name=?",
+                                (seq, now, name))
             else:
-                self.db.execute(f"UPDATE endpoints SET {stage}=?,last_seen=?,error=NULL WHERE name=?",
+                self.db.execute("UPDATE endpoints SET verified=?,last_seen=?,error=NULL WHERE name=?",
                                 (seq, now, name))
 
-    def sweep(self, now, signal="poll"):
+    def sweep(self, now, signal="poll", *, loaders=None):
         result = {}
         for ep in self.db.execute("SELECT name FROM endpoints WHERE allowed=1 AND mode='managed'").fetchall():
-            result[ep["name"]] = self.sync(ep["name"], now, signal)
+            name = ep["name"]
+            result[name] = self.sync(name, now, signal)
+            current = self.endpoint(name)
+            if loaders and name in loaders and not current["error"] and current["verified"] != current["received"]:
+                load_and_verify(self, name, now, loaders[name])
         return result
+
+
+def load_and_verify(rules, name, now, loader):
+    """One authorized snapshot per reload. The loader must report what it actually read."""
+    db = rules.db
+    with writing(db):
+        ep = rules.endpoint(name)
+        seq = ep["received"]
+        if not seq or ep["mode"] == "chat":
+            raise PermissionError("no managed delivery")
+        if type(now) is not int or now < ep["last_seen"]:
+            raise ValueError("stale reload")
+        entries = rules.get(seq)["entries"]
+        denied = {row[0] for row in db.execute("SELECT name FROM denied")}
+        files = {key: row["text"] for key, row in entries.items() if key not in denied}
+        if not files:
+            raise PermissionError("no readable rules")
+        db.execute("""INSERT INTO reloads VALUES(?,1) ON CONFLICT(endpoint)
+                      DO UPDATE SET generation=generation+1""", (name,))
+        query = "SELECT generation FROM reloads WHERE endpoint=?"
+        generation = db.execute(query, (name,)).fetchone()[0]
+        db.execute("UPDATE endpoints SET loaded=NULL,verified=NULL,last_seen=?,error=NULL WHERE name=?", (now, name))
+    expected = {k: entries[k]["sha256"] for k in files}
+    try:
+        loaded = loader(files)
+    except (OSError, ValueError, SubprocessError):
+        loaded = None
+    with writing(db):
+        try:
+            current = rules.endpoint(name)
+        except PermissionError:
+            return False
+        if (db.execute(query, (name,)).fetchone()[0] != generation or current["received"] != seq
+                or current["last_seen"] > now):
+            return False
+        if not isinstance(loaded, dict) or denied != {r[0] for r in db.execute("SELECT name FROM denied")}:
+            rules.acknowledge(name, seq, "loaded", now, error=True)
+            return False
+        rules.acknowledge(name, seq, "loaded", now)
+        matches = loaded == expected
+        rules.acknowledge(name, seq, "verified", now, error=not matches)
+        return matches

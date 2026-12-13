@@ -39,6 +39,8 @@ def offline(tmp):
     assert "已采纳 · 查看待办" in html and "推送状态未知" in html and "后台未接入" in html
     assert "<!--A:" not in html and "合成复核" in html and "推送状态" in html
     assert "读取规则原文失败" not in html and "候选" in html
+    assert "复核交付 1/1" in html and "封闭端 · 加载未知" in html and "synthetic-handoff" not in html
+    assert "离线恢复" in html and "已送达 · 加载未知" in html and "已登记 · 无回执" in html
     result = json.loads(proc.stdout)
     assert result["mode"] == "synthetic" and result["real_notifications"] == 0
     assert result["preview"] == str(page) and result["unauthorized_writes"] == 0

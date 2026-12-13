@@ -1,7 +1,10 @@
 """Fragments for #199, never an independent console or a source of authority."""
 from datetime import datetime, timezone, timedelta
 from html import escape
+import json
 
+from .handoff import reviewed_tasks
+from .releases import load_and_verify  # Legacy import path for managed readers.
 
 
 def text(value):
@@ -14,54 +17,33 @@ def time_label(at):
     return datetime.fromtimestamp(at, timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M 北京")
 
 
-def load_and_verify(rules, name, now, loader):
-    """The loader must return the digests it actually read. A refresh is not a load."""
-    ep = rules.endpoint(name)
-    seq = ep["received"]
-    if not seq or ep["mode"] == "chat":
-        raise PermissionError("no managed delivery")
-    package = rules.get(seq)
-    files = {key: rules.read(name, key)["text"] for key in package["entries"]}
-    try:
-        loaded = loader(files)
-    except (OSError, ValueError):
-        rules.acknowledge(name, seq, "loaded", now, error=True)
-        return False
-    if not isinstance(loaded, dict):
-        rules.acknowledge(name, seq, "loaded", now, error=True)
-        return False
-    rules.acknowledge(name, seq, "loaded", now)
-    matches = loaded == {key: row["sha256"] for key, row in package["entries"].items()}
-    rules.acknowledge(name, seq, "verified", now, error=not matches)
-    return matches
-
-
 def receipts(rules, project, expected):
     db = rules.db
     tip = rules.get()["seq"]
     registered = {r["name"]: r for r in db.execute("SELECT * FROM endpoints WHERE project=?", (project,))}
+    denied = {r[0] for r in db.execute("SELECT name FROM denied")}
     rows = []
     for name in sorted(set(expected) | registered.keys()):
         ep = registered.get(name)
         status, action = "未登记", "核对归属后登记"
-        tasks = [x[0] for x in db.execute("""SELECT task FROM assignments
-                     WHERE project=? AND endpoint=? ORDER BY task""", (project, name))]
+        assigned = db.execute("""SELECT task,scope FROM assignments
+                     WHERE project=? AND endpoint=? ORDER BY task""", (project, name)).fetchall()
+        tasks = [row[0] for row in assigned]
+        blocked = sum(not denied.isdisjoint(json.loads(row[1])) for row in assigned)
         if ep:
             if not ep["allowed"]:
                 status, action = "已撤权", "停止派发，核对在途动作"
+            elif blocked:
+                status, action = "适用规则已停用", f"暂停受影响的 {blocked} 项任务，重新核验范围"
             elif ep["error"] == "reload failed":
                 status, action = "未发布到服务", "修复加载并取回执"
             elif ep["error"]:
                 status, action = "验证失败", "核对实际加载摘要"
             elif ep["mode"] == "chat":
                 status, action = "封闭端 · 加载未知", "只核验交付"
-                if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='gates'").fetchone():
-                    ok = db.execute("""SELECT count(DISTINCT a.task) FROM assignments a JOIN gates g
-                        ON a.project=g.project AND a.task=g.task AND a.endpoint=g.endpoint
-                        WHERE a.project=? AND a.endpoint=? AND g.requested_write=0
-                        AND g.version=a.required AND g.reason='ok'""", (project, name)).fetchone()[0]
-                    if ok:
-                        action = f"按现行版本复核交付 {ok}/{len(tasks)}，不授写权"
+                ok = len(reviewed_tasks(db, project, name))
+                if ok:
+                    action = f"按现行版本复核交付 {ok}/{len(tasks)}，不授写权"
             elif not ep["received"]:
                 status, action = "已登记 · 无回执", "检查通道"
             elif ep["received"] != tip:

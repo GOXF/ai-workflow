@@ -7,7 +7,7 @@ from .releases import Releases
 from .store import open_store
 
 
-def after_pull():
+def after_pull(*, loaders=None):
     path = os.environ.get("AIW_RULE_LEDGER")
     if not path:
         return
@@ -16,7 +16,7 @@ def after_pull():
         raise ValueError("explicit existing release ledger required")
     db = open_store(root)
     try:
-        Releases(db).sweep(int(time.time()))
+        Releases(db).sweep(int(time.time()), loaders=loaders)
     finally:
         db.close()
 
