@@ -38,7 +38,7 @@ secret catalog [输出.md] [--check|--scan]
 
 ## 替用户注册、改密码的顺序
 1. `secret new <网站> <账号> --note <用途>`（改密码：`secret rotate <条目名>`），看到「已存」。
-2. 再去网站提交；填表要密码时 `secret <网站> --user <账号>` 取，不让用户手输，不贴进聊天。
+2. 再去网站提交；填表要密码时 `secret <网站> --user <账号>` 取，不让用户手输。
 3. 网站提交失败（账号名被占等）：条目留着，在 notes 里说明，或告诉用户由用户在网页后台删；不要换个名字再建一条同账号的。
 4. 接了服务器命令 MCP（有 run_command）的等同 SSH，照样在服务器跑 secret。只接了只读规则 MCP 或两样都没有的：不经 MCP 外放密码，按 onboarding 问用户，或用工具自己的密钥存储（2026-12-09 加，依据：全流程走查漏洞，用户 2026-12-09 20:50 北京批）。
 
@@ -67,7 +67,7 @@ secret catalog [输出.md] [--check|--scan]
 - 别的电脑或沙箱：`bin/vault/vault-tunnel`（Linux/macOS/Windows，有 ssh 用 ssh，没有用 paramiko）：
   - `vault-tunnel` 开隧道（等价于 `ssh -N -L 8087:127.0.0.1:8087 root@<服务器地址>`），之后调 `http://127.0.0.1:8087`；
   - 注意：`bw serve` 只认 Host 头等于 `127.0.0.1:8087`（防 DNS 重绑定），别的值回 403。所以本地端口默认也用 8087；本地 8087 被占、改用 `--port` 别的端口时，自己调 API 要加 `-H 'Host: 127.0.0.1:8087'`（vault-tunnel 自带的 check/get 已处理）。
-  - `vault-tunnel check` 只看解锁状态和上次同步；`vault-tunnel get <条目名> [password|username|totp|uri]` 取一个值到标准输出（管道给程序或存变量，别打进聊天和日志）。
+  - `vault-tunnel check` 只看解锁状态和上次同步；`vault-tunnel get <条目名> [password|username|totp|uri]` 取一个值到标准输出（管道给程序或存变量，别打进日志）。
 - 常用端点（响应都是 `{"success":…, "data":…}`；值只给要用的程序，不打印）：
   - `GET /status`（status、lastSync）· `POST /sync`
   - `GET /list/object/items?search=<词>`（条目列表）· `GET /object/item/<id>` · `GET /object/password/<id>` · `GET /object/totp/<id>`
