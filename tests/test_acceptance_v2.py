@@ -20,7 +20,7 @@ class Fixture(Lab):
     def controller(self, db):
         def allowed(actor, project, kind):
             return project == "p" and ((actor == "owner" and kind in self.grants)
-                                       or (actor, kind) == ("reviewer", "acceptance"))
+                                       or (actor, kind) in {("reviewer", "acceptance"), ("maintainer", "retire")})
         return Pilot(Actions(db, self.tickets.get, allowed, lambda: self.now), self.observe, synthetic=False)
 
     def observe(self, plan, epoch):
@@ -94,6 +94,20 @@ def boundaries(lab, report):
     return validate(report)
 
 
+def observe_week(lab):
+    pilot = lab.pilot
+    for day in range(7):
+        lab.now += DAY
+        lab.overrides["interval"] = dict(start=lab.now-DAY, stop=lab.now, proof=digest(day), executions=1,
+                                         receipts=1, single=True, authorized=True)
+        pilot.observe_day()
+        pilot.observe_day()
+        assert pilot.week()["days"] == day+1 and pilot.week()["executions"] == day+1
+        if day < 6:
+            refused(pilot.signoff)
+    assert pilot.signoff().object == "week:" + lab.plan.kind
+
+
 def exercise(tmp):
     lab = Fixture(tmp / "test.db", "create")
     pilot = lab.pilot
@@ -131,16 +145,7 @@ def exercise(tmp):
     lab.connect()
     pilot = lab.pilot
     assert pilot.state()["epoch"] == 3
-    for day in range(7):
-        lab.now += DAY
-        lab.overrides["interval"] = dict(start=lab.now-DAY, stop=lab.now, proof=digest(day), executions=1,
-                                         receipts=1, single=True, authorized=True)
-        pilot.observe_day()
-        pilot.observe_day()
-        assert pilot.week()["days"] == day+1 and pilot.week()["executions"] == day+1
-        if day < 6:
-            refused(pilot.signoff)
-    assert pilot.signoff().object == "week:create"
+    observe_week(lab)
     lab.overrides["inflight"] = 1
     refused(pilot.signoff)
     del lab.overrides["inflight"]

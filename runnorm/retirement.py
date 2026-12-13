@@ -6,15 +6,27 @@ from .actions import Action
 from .cutover import DAY
 from .store import digest, encode
 
-CHANNELS = {"page", "browser", "callback", "command", "timer", "service", "downstream", "dormant"}
+CLIENTS = {"downstream", "dormant"}
+CHANNELS = CLIENTS | {"page", "browser", "callback", "command", "timer", "service"}
+
+# Pinned #199 public routes from baseline.compat.inventory(), excluding private rosters and display copy.
+PUBLIC_ROUTES = "eefe27cad7d3f1e9ad2a6c0b9ce63d0df8aa429eca26843ca0faeb0c45b531e8"
+
+
+def _public(entries):
+    routes = {k: row for k, row in entries.items() if row["channel"] not in CLIENTS}
+    fields = ("channel", "group", "minimum", "restore", "source")
+    if digest({k: [r.get(field) for field in fields] for k, r in routes.items()}) != PUBLIC_ROUTES:
+        raise ValueError("incomplete or changed #199 public routes")
+    return routes
 
 
 def register_clients(entries, clients):
     """Replace the two public unknowns by the complete private roster, never a group average."""
-    scoped = {k: row for k, row in entries.items() if row["channel"] not in ("downstream", "dormant")}
+    scoped = _public(entries)
+    if set(clients) != CLIENTS or not all(clients.values()):
+        raise ValueError("unknown roster")
     for channel in ("downstream", "dormant"):
-        if not clients.get(channel):
-            raise ValueError("unknown roster")
         for key, info in clients[channel].items():
             if (type(key) is not str or not key.strip() or type(info.get("period")) is not int or info["period"] <= 0
                     or not all(type(info.get(k)) is str and info[k].strip() for k in ("owner", "restore"))):
@@ -69,6 +81,9 @@ class Review:
     def request(self, name, week_ticket):
         plan = self.pilot.state()["plan"]
         ops = self.pilot.ops
+        _public(self.entries)
+        if any(r["group"] != "all" for r in self.entries.values() if r["channel"] in CLIENTS):
+            raise ValueError("private clients must cover every group")
         entry = self.entries[name]
         week = self.pilot.signoff()
         if not ops.permitted(plan.owner, week, week_ticket):
@@ -98,6 +113,9 @@ class Review:
             owner = json.loads(action.detail)["owner"]
             if not approval or approval == week_ticket or not self.pilot.ops.permitted(owner, action, approval):
                 return dict(keep, reason="separate retirement approval missing")
+            # An approval lookup may outlive a freeze, revocation or a new legacy call.
+            if self.request(name, week_ticket) != action:
+                return dict(keep, reason="retirement evidence changed")
         except (TypeError, ValueError, OSError, LookupError, AttributeError) as exc:
             return dict(keep, reason=type(exc).__name__+": incomplete or unapproved evidence")
         return dict(entry=name, recommendation="eligible for controlled retirement", proof=action.version)
