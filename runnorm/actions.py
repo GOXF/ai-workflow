@@ -108,16 +108,19 @@ class Actions:
         return old["status"]
 
     def execute(self, actor, action, ticket, port, prepare=None):
+        return self._run(actor, action, ticket, port, prepare, None)
+
+    def _run(self, actor, action, ticket, port, prepare, current):
         with ExitStack() as held:
             if self.writer is not None:
                 try:
                     held.enter_context(self.writer.lock())
                 except (BlockingIOError, PermissionError):
                     return "busy"
-            return self._execute(actor, action, ticket, port, prepare)
+            return self._execute(actor, action, ticket, port, prepare, current)
 
-    def _execute(self, actor, action, ticket, port, prepare):
-        if not self.permitted(actor, action, ticket):
+    def _execute(self, actor, action, ticket, port, prepare, current):
+        if not self.permitted(actor, action, ticket) or (action.kind == "notify" and current is None):
             return "denied"
         with writing(self.db):
             if not self._current_writer(action):
@@ -130,11 +133,13 @@ class Actions:
             return self.reconcile(action, port)
         if prepare and prepare() is not True:
             return self._save(action, "blocked", "object changed")
-        return self._submit(actor, action, ticket, port)
+        return self._submit(actor, action, ticket, port, current)
 
-    def _submit(self, actor, action, ticket, port):
+    def _submit(self, actor, action, ticket, port, current):
         if not self.permitted(actor, action, ticket):
             return self._save(action, "blocked", "authorization changed")
+        if current and current() is not True:
+            return self._save(action, "blocked", "reservation changed")
         try:
             result = port.apply(action.key, action)
         except (OSError, TimeoutError):
@@ -150,6 +155,11 @@ class Actions:
 
     def recover(self, actor, action, ticket, port, still_current, finalize=None):
         """One reconciler per private ledger. Only proven non-application may be retried."""
+        if action.kind == "notify":
+            return "denied"
+        return self._locked_recovery(actor, action, ticket, port, still_current, finalize)
+
+    def _locked_recovery(self, actor, action, ticket, port, still_current, finalize=None):
         path = self.db.execute("PRAGMA database_list").fetchone()["file"]
         if not path:
             raise ValueError("recovery requires durable storage")
@@ -210,34 +220,34 @@ class Actions:
                 return "changed"
             self.db.execute("""UPDATE effects SET tries=tries+1,status='unknown',touched=?,
                 reason='retry intent' WHERE id=?""", (now, action.key))
-        return self._submit(actor, action, ticket, port)
+        return self._submit(actor, action, ticket, port, still_current)
 
     def recover_send(self, actor, action, ticket, port, reminders, slot):
-        if (reminders.db is not self.db or action.kind != "notify" or action.project != slot[0] or action.object != slot[1]
-                or action.version != digest(slot)):
+        return self._notify(actor, action, ticket, port, reminders, slot, recovery=True)
+
+    def send(self, actor, action, ticket, port, reminders, slot):
+        return self._notify(actor, action, ticket, port, reminders, slot, recovery=False)
+
+    def _notify(self, actor, action, ticket, port, reminders, slot, *, recovery):
+        if (reminders.db is not self.db or action.kind != "notify" or not isinstance(slot, tuple)
+                or len(slot) != 5 or (action.project, action.object) != slot[:2] or action.version != digest(slot)):
             return "denied"
 
         def current():
-            now = self.clock()
-            observed = reminders.preview(*slot[:3], now)
-            return (observed["slot"] == slot and observed["state"] == "unknown"
-                    and 0 <= now-slot[-1] < 48*3600)
+            return reminders.reserved(slot, self.clock())
 
-        return self.recover(actor, action, ticket, port, current,
-                            lambda receipt: reminders.confirm(slot, receipt, self.clock()))
-
-    def send(self, actor, action, ticket, port, reminders, slot):
-        if (reminders.db is not self.db or action.kind != "notify" or action.project != slot[0] or action.object != slot[1]
-                or action.version != digest(slot)):
-            return "denied"
-        status = self.execute(actor, action, ticket, port, lambda: reminders.reserve(slot, self.clock()))
+        if recovery:
+            status = self._locked_recovery(actor, action, ticket, port, current)
+        else:
+            status = self._run(actor, action, ticket, port, lambda: reminders.reserve(slot, self.clock()), current)
         if status == "confirmed":
             reminders.confirm(slot, self.record(action)["receipt"], self.clock())
         elif status == "blocked":
-            # A freeze during the final grant read can leave an unsubmitted reservation.
+            # No submission, or a proven non-application before a blocked retry.
             with writing(self.db):
                 effect = self.record(action)
-                if (effect["status"], effect["reason"], effect["tries"]) == ("blocked", "authorization changed", 1):
+                if effect["status"] == "blocked" and effect["reason"] in (
+                        "authorization changed", "reservation changed", "authority or object changed"):
                     self.db.execute("""UPDATE slots SET status='cancelled' WHERE project=? AND task=? AND name=?
                                      AND revision=? AND due=? AND status='unknown' AND receipt IS NULL""", slot)
         return status

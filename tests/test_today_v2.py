@@ -11,7 +11,7 @@ from runnorm.preview import original
 from runnorm.reminders import Reminders
 from runnorm.store import open_store
 from runnorm.tasks import Book
-from runnorm.today import confirm, draft, evidence_link
+from runnorm.today import confirm, draft, evidence_link, panel
 
 TODAY, NOW = "2026-01-03", 1767403800
 
@@ -45,6 +45,49 @@ def sample(tmp):
         if not i:
             reminders.schedule(p, task, "manual", "2026-01-03T12:30", "Asia/Shanghai", channel="合成通道")
     return db, book, reminders, facts
+
+
+def planning(tmp):
+    from contextlib import closing
+    with closing(open_store(tmp / "manual.db")) as db:
+        book = Book(db)
+        rem = Reminders(book)
+        auto = book.ingest("p", "a", "todo:1", "自动建议", fields=dict(minutes=20, priority=1))["id"]
+        fixed = book.ingest("p", "b", "todo:2", "已确认安排",
+                            fields=dict(plan=TODAY, confirmed=True, minutes=45, priority=3))["id"]
+        manual = book.ingest("p", "c", "todo:3", "手工延期",
+                             fields=dict(plan=TODAY, deferral="本人指定", minutes=5))["id"]
+        facts = {("p", task): dict(at=NOW) for task in (auto, fixed, manual)}
+        facts["p", manual]["waiting"] = "先核对"
+
+        def plan(capacity):
+            return draft(book, rem, {"p"}, TODAY, capacity, facts, NOW)
+
+        view = plan(60)
+        rows = {r["id"]: r for r in view["rows"]}
+        assert rows[fixed]["suggest"] == rows[manual]["suggest"] == TODAY
+        assert rows[auto]["suggest"] == "2026-01-04" and view["left"] == 10
+        assert plan(30)["left"] == -20 and "超出 20 分钟" in panel(plan(30))
+        assert all(r["suggest"] == TODAY for r in plan(70)["rows"])
+        refused(confirm, book, rows[fixed], "planner", NOW, "", 1, "empty", "reason")
+        refused(confirm, book, rows[fixed], "planner", NOW, "2026-01-05", True, "bool", "reason")
+        assert book.get("p", fixed)["rev"] == 1
+        k = "p", fixed, "review"
+        rem.schedule(*k, "2026-01-03T09:30", "Asia/Shanghai", "daily", "local")
+        slot = rem.queue(*k, NOW)["slot"]
+        assert rem.reserve(slot, NOW)
+        rem.confirm(slot, "local-receipt-raw", NOW)
+        html = panel(plan(60))
+        assert "上次送达" in html and "下次触发" in html and "每天" in html and "local-receipt-raw" not in html
+        rem.pause(*k, 1)
+        html = panel(plan(60))
+        assert "已暂停" in html and "下次触发" not in html and "上次送达" in html
+        rem.resume(*k, 2, NOW)
+        rem.delay(*k, 3, NOW+86460)
+        assert "稍后提醒" in panel(plan(60))
+        rem.cancel(*k, 4)
+        html = panel(plan(60))
+        assert "已取消" in html and "上次送达" in html and "下次触发" not in html
 
 
 def exercise(tmp):
@@ -91,3 +134,5 @@ def exercise(tmp):
 if __name__ == "__main__":
     with TemporaryDirectory() as td:
         exercise(Path(td))
+        planning(Path(td))
+        print("W09: confirmed + manual capacity first, adaptive draft, independent next / prior receipts")

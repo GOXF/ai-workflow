@@ -28,6 +28,33 @@ class Stub:
         return self.results.get(key, dict(key=key, state="absent"))
 
 
+def finish_during_grant(tmp):
+    db = open_store(tmp / "grant.db")
+    book = Book(db)
+    rem = Reminders(book)
+    tid = book.ingest("p", "input", "issue:1", "Late finish")["id"]
+    key = "p", tid, "first"
+    rem.schedule(*key, "2026-01-01T09:00", "UTC", channel="stub")
+    now = rem.get(*key)["next_at"]
+    slot = rem.queue(*key, now)["slot"]
+    send = Action("p", "notify", tid, digest(slot), "synthetic")
+    ticket = dict(send.expected("agent"), expires=4102444800)
+    calls = []
+
+    def read(ref):
+        calls.append(ref)
+        if len(calls) == 2:
+            book.apply("p", tid, "finish", 1, "finish", "agent", 0, now)
+        return ticket
+
+    ops = Actions(db, read, lambda *_: True, lambda: now)
+    port = Stub()
+    assert ops.send("agent", send, "n", port, rem, slot) == "blocked"
+    assert not port.calls and not db.execute("SELECT 1 FROM slots WHERE status='unknown'").fetchone()
+    assert ops.execute("agent", send, "n", port) == "denied"
+    db.close()
+
+
 def exercise(tmp):
     db = open_store(tmp / "actions.db")
     book = Book(db)
@@ -78,3 +105,5 @@ def exercise(tmp):
 if __name__ == "__main__":
     with TemporaryDirectory() as td:
         exercise(Path(td))
+        finish_during_grant(Path(td))
+        print('W11: completion during final grant read → zero sends and zero unresolved reservations')

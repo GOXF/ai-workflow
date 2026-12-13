@@ -9,7 +9,7 @@ from .tasks import FINAL
 
 STATES = {"future": "已安排", "due": "待入队", "unarranged": "未安排", "queued": "已排队",
           "delivered": "已送达", "unknown": "结果未知", "reconcile": "待对账", "stopped": "已停止",
-          "missed": "已错过", "cancelled": "已取消"}
+          "missed": "已错过", "cancelled": "已取消", "paused": "已暂停"}
 
 
 def evidence_link(url):
@@ -47,7 +47,7 @@ def draft(book, reminders, projects, day, capacity, facts, now):
         if stale and not final:
             block = "数据未知 · 先核对来源"
         confirm = a.get("confirmed", False)
-        manual = confirm or bool(a.get("deferral"))
+        manual = bool(a.get("plan") and (confirm or a.get("deferral")))
         date_choice = original if final or original >= day else day
         risk = (not final and bool(stale or block or fact.get("needs_me") or (due and due < day)))
         view = legacy_row(item)
@@ -55,13 +55,9 @@ def draft(book, reminders, projects, day, capacity, facts, now):
         for name, in book.db.execute("SELECT name FROM reminders WHERE project=? AND task=? ORDER BY next_at", (p, tid)):
             reminder = reminders.get(p, tid, name)
             current = reminders.preview(p, tid, name, now)
-            latest = book.db.execute("""SELECT status FROM slots WHERE project=? AND task=? AND name=?
-                                      ORDER BY revision DESC, due DESC LIMIT 1""", (p, tid, name)).fetchone()
-            state = current["state"]
-            if latest and latest[0] == "delivered" and not reminder["enabled"]:
-                state = "delivered"
-            upcoming.append(dict(name=name, state=state, at=current["at"], zone=reminder["zone"],
-                                 period=reminder["period"], channel=reminder["channel"] or "无通道"))
+            upcoming.append(dict(name=name, state=current["state"], at=current["at"], zone=reminder["zone"],
+                                 period=reminder["period"], channel=reminder["channel"] or "无通道",
+                                 last=current["last"], deferred=current["deferred"]))
         rows.append(dict(id=tid, legacy=view["id"], project=p, title=view["text"], rev=item["rev"],
                          owner=a.get("owner") or item["state"]["holder"] or "待认领",
                          order=a.get("order", 0), group=view["grp"], q=view["q"], due=due,
@@ -76,10 +72,10 @@ def draft(book, reminders, projects, day, capacity, facts, now):
                          pr=fact.get("pr", "未关联"), receipt=fact.get("receipt", "未知"), reminders=upcoming))
     rows.sort(key=lambda r: (r["final"], not r["risk"], not r["urgent"], r["priority"], r["order"],
                              r["due"] or "9999", r["project"], r["id"]))
-    left = capacity
+    left = capacity - sum(r["minutes"] for r in rows if r["manual"] and not r["final"] and r["prior"] == day)
     for r in rows:
         r["suggest"] = r["plan"]
-        if not r["final"] and r["plan"] == day:
+        if not r["final"] and r["plan"] == day and (not r["manual"] or r["carry"]):
             if r["block"] or r["minutes"] > left:
                 r["suggest"] = (when + timedelta(days=1)).isoformat()
                 r["reason"] = r["reason"] or r["block"] or "容量不足"
@@ -92,7 +88,8 @@ def draft(book, reminders, projects, day, capacity, facts, now):
 def confirm(book, row, actor, now, date_value, revision, event, reason):
     """Only the host's internal task adapter can apply an explicit confirmation."""
     item = book.get(row["project"], row["id"])
-    if revision != row["rev"] or (date_value != row["prior"] and not reason.strip()):
+    if (type(revision) is not int or revision != row["rev"] or not isinstance(date_value, str) or not date_value
+            or not isinstance(reason, str) or (date_value != item["attrs"].get("plan", row["prior"]) and not reason.strip())):
         raise ValueError("confirm the displayed revision and explain a new date")
     return book.apply(row["project"], row["id"], event, revision, "edit", actor, item["state"]["generation"],
                       now, changes={"plan": date_value, "confirmed": True, "deferral": reason})
@@ -112,6 +109,18 @@ def detail(r):
             f'<a href="#tasks" data-rn-open="{text(r["legacy"])}">任务明细</a> · <a href="#workflow">工作流</a> {link}</details>')
 
 
+def reminder_label(x):
+    period = {"once": "一次性", "daily": "每天", "weekly": "每周"}[x["period"]]
+    parts = [STATES[x["state"]], period, text(x["zone"]), text(x["channel"])]
+    if x["state"] in ("future", "due"):
+        parts.append(("稍后提醒" if x["deferred"] else "下次触发") + " " + time_label(x["at"]))
+    elif x["state"] in ("queued", "unknown", "missed"):
+        parts.append("时段 " + time_label(x["at"]))
+    if x["last"]:
+        parts.append(f'上次送达：{time_label(x["last"]["at"])} 的提醒 · 回执摘要 {text(x["last"]["proof"])}')
+    return " / ".join(parts)
+
+
 def panel(view):
     rows = view["rows"]
     def options(key):
@@ -120,20 +129,23 @@ def panel(view):
     for r in rows:
         label = ({"done": "已完成", "cancelled": "已取消"}.get(r["phase"]) or r["block"]
                  or ("确认计划未完成" if r["deviation"] else "已确认" if r["confirmed"] else "建议"))
-        reminders = " · ".join(f'{STATES[x["state"]]} {time_label(x["at"])} / {text(x["zone"])} / '
-                               f'{text(x["period"])} / {text(x["channel"])}' for x in r["reminders"])
-        status = "已确认" if r["confirmed"] and r["prior"] == r["plan"] else "草稿"
+        reminders = "<br>".join(reminder_label(x) for x in r["reminders"])
+        status = "已确认" if r["confirmed"] and r["prior"] == r["suggest"] else "建议 · 待确认"
+        prior = f'原确认日 {text(r["prior"])} · ' if r["confirmed"] else ""
         adjustment = "" if r["final"] else (
-            f'<label>计划日期 <input type="date" value="{text(r["suggest"])}"></label>'
-            f'<button type="button" data-adjust>调整草稿</button><output>{status}</output>')
+            f'{prior}<label>计划日期 <input type="date" required value="{text(r["suggest"])}"></label>'
+            f'<button type="button" data-adjust>调整草稿</button><output aria-live="polite">{status}</output>')
         cards.append(f'''<li data-project="{text(r["project"])}" data-owner="{text(r["owner"])}"
+             data-draft="{text(r["suggest"])}" data-minutes="{0 if r["final"] else r["minutes"]}"
              data-date="{text(r["plan"])}" data-task="{text(r["id"])}" class="{"flag" if r["risk"] else ""}">
             <div class="rn-key">{text(r["project"])} · {text(r["owner"])} · P{r["priority"]} · {r["minutes"]} 分钟</div>
             <strong>{text(r["title"])}</strong> <b class="{"warn" if r["risk"] else "ok"}">{text(label)}</b>
             <div>原期限 {text(r["original_due"] or "未设")} · {"昨日未完 · " if r["carry"] else ""}提醒：{reminders or "未启用"}</div>
             {adjustment}{detail(r)}</li>''')
-    return f'''<article class="rn" id="rn-today"><h3>今日计划</h3>
-      <p>可用 {view["capacity"]} 分钟 · 草稿余量 {view["left"]} 分钟 · 只调整本页草稿，不派工、不改原期限。</p>
+    balance = ("草稿余量 " if view["left"] >= 0 else "超出 ") + str(abs(view["left"])) + " 分钟"
+    return f'''<article class="rn" id="rn-today" data-day="{text(view["day"])}" data-capacity="{view["capacity"]}">
+      <h3>今日计划</h3><p>今日可用 {view["capacity"]} 分钟 · <output data-balance>{balance}</output>
+      · 只调整本页草稿，不派工、不改原期限。</p><div role="status" data-notice></div>
       <div class="rn-filter"><label>日期 <input data-filter="date" type="date" value="{text(view["day"])}"></label>
       <label>项目 <select data-filter="project"><option value="">全部</option>{options("project")}</select></label>
       <label>负责人 <select data-filter="owner"><option value="">全部</option>{options("owner")}</select></label>
@@ -147,12 +159,23 @@ def panel(view):
       #rn-today .rn-filter{{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:14px}}
       #rn-today button{{margin:5px 8px}}#rn-today [hidden]{{display:none!important}}</style>
       <script>(()=>{{const el=document.getElementById("rn-today"), filters=[...el.querySelectorAll("[data-filter]")];
-      function refresh(){{let n=0;for(const card of el.querySelectorAll("li[data-task]")){{
-      card.hidden=!filters.every(f=>!f.value||card.dataset[f.dataset.filter]===f.value);if(!card.hidden)n++}}
+      const notice=el.querySelector("[data-notice]"),balance=el.querySelector("[data-balance]");
+      function refresh(){{let n=0,left=Number(el.dataset.capacity);
+      for(const card of el.querySelectorAll("li[data-task]")){{
+        if(card.dataset.draft===el.dataset.day)left-=Number(card.dataset.minutes);
+        card.hidden=!filters.every(f=>!f.value||card.dataset[f.dataset.filter]===f.value);if(!card.hidden)n++}}
+      balance.textContent=(left<0?"超出 ":"草稿余量 ")+Math.abs(left)+" 分钟";
+      balance.className=left<0?"warn":"";
       el.querySelector(".rn-filter output").textContent=n+" 项";el.querySelector(".rn-empty").hidden=n!==0}}
-      for(const f of filters)f.onchange=refresh;refresh();
-      for(const b of el.querySelectorAll("[data-adjust]"))b.onclick=()=>{{let li=b.closest("li"),v=li.querySelector("input").value;
-      if(v)li.querySelector("output").textContent="草稿 "+v+" · 待确认"}}}})()</script>'''
+      for(const f of filters)f.onchange=()=>{{notice.textContent="";refresh()}};refresh();
+      for(const b of el.querySelectorAll("[data-adjust]")){{
+        const li=b.closest("li"),input=li.querySelector("input"),status=li.querySelector("output");
+        input.oninput=()=>{{status.textContent="尚未调整";notice.textContent=""}};
+        b.onclick=()=>{{if(!input.reportValidity())return;
+          li.dataset.date=li.dataset.draft=input.value;status.textContent="草稿 "+input.value+" · 待确认";
+          refresh();notice.textContent=li.querySelector("strong").textContent+"："+status.textContent;
+          if(li.hidden)filters[0].focus()}}
+      }}}})()</script>'''
 
 
 def adapt_generator(code):

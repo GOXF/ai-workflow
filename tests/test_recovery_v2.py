@@ -72,6 +72,19 @@ def exercise(tmp):
     assert len(port.calls) == 2
     assert db.execute("SELECT status FROM slots").fetchone()[0] == "delivered"
     assert db.execute("SELECT count(*) FROM source_checks WHERE status='confirmed'").fetchone()[0] == 1
+    # A failed send has an intent, not a delivery. Cancellation must survive recovery.
+    reminders.schedule("p", task, "second", "2026-12-01T08:00", "Asia/Shanghai", channel="test")
+    second = reminders.queue("p", task, "second", now[0])["slot"]
+    notice = Action("p", "notify", task, digest(second), "another")
+    trial = Interrupted()
+    trial.mode = "failed"
+    assert ops.send("a", notice, approve(notice), trial, reminders, second) == "failed"
+    trial.results[notice.key].update(applied=False, retryable=True, attempt=1)
+    reminders.cancel("p", task, "second", 1)
+    now[0] += 61
+    assert ops.recover("a", notice, notice.key, trial, lambda: True) == "denied"
+    assert ops.recover_send("a", notice, notice.key, trial, reminders, second) == "blocked"
+    assert len(trial.calls) == 1 and not db.execute("SELECT 1 FROM slots WHERE status='unknown'").fetchone()
     unclear = Action("p", "writeback", "s2", "v2", "demo")
     port.mode = "unknown"
     assert ops.execute("a", unclear, approve(unclear), port) == "unknown"

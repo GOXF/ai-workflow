@@ -21,6 +21,59 @@ def refused(fn, *args, **kwargs):
     raise AssertionError("unverified action accepted")
 
 
+def reminder_controls(path):
+    db = open_store(path)
+    book = Book(db)
+    rem = Reminders(book)
+    tid = book.ingest("p", "init", "todo:1", "Follow-up", fields={"plan": "2026-11-01"})["id"]
+    key = "p", tid, "daily"
+    rem.schedule(*key, "2026-11-01T01:30", "America/New_York", "daily", "stub")
+    at = rem.get(*key)["next_at"]
+    old = rem.queue(*key, at)["slot"]
+    paused = rem.pause(*key, 1)
+    assert paused == 2 and not rem.reserve(old, at)
+    refused(rem.pause, *key, 1)
+    db.close()
+    db = open_store(path)
+    book = Book(db)
+    rem = Reminders(book)
+    assert rem.queue(*key, at+3600)["state"] == "paused"
+    refused(rem.resume, *key, True, at)
+    rev = rem.resume(*key, paused, at+3600)
+    assert rev == 3 and rem.get(*key)["next_at"] == at+25*3600
+    assert rem.queue(*key, at+3600)["state"] == "future"
+    next_at = at+25*3600
+    rev = rem.delay(*key, rev, next_at+300)
+    assert rem.preview(*key, next_at)["deferred"]
+    new = rem.queue(*key, next_at+300)["slot"]
+    assert rem.reserve(new, next_at+300)
+    refused(rem.delay, *key, rev, next_at+400)
+    assert rem.confirm(new, "receipt-internal", next_at+301)
+    view = rem.preview(*key, next_at+302)
+    assert view["state"] == "future" and not view["deferred"]
+    assert view["last"]["at"] == next_at+300 and "receipt-internal" not in str(view)
+    due = view["at"]
+    queued = rem.queue(*key, due)["slot"]
+    assert rem.queue(*key, due+48*3600)["state"] == "missed"
+    assert not rem.reserve(queued, due+48*3600)
+    assert rem.get(*key)["next_at"] > due+48*3600
+    rev = rem.cancel(*key, rev)
+    assert rem.preview(*key, due)["state"] == "cancelled"
+    refused(rem.resume, *key, rev, due)
+    refused(rem.cancel, *key, rev-1)
+    single = "p", tid, "once"
+    rem.schedule(*single, "2026-11-01T05:30", "UTC", channel="stub")
+    paused = rem.pause(*single, 1)
+    refused(rem.resume, *single, paused, at+1)
+    rev = rem.resume(*single, paused, at+1, to=at+100)
+    slot = rem.queue(*single, at+100)["slot"]
+    book.apply("p", tid, "new-plan", 1, "edit", "planner", 0, at+100,
+               changes={"plan": "2026-11-02", "confirmed": True, "deferral": "move"})
+    assert not rem.reserve(slot, at+100) and rem.preview(*single, at+100)["state"] == "stopped"
+    refused(rem.resume, *single, rev, at+100)
+    db.close()
+
+
 def exercise(tmp):
     path = tmp / "tasks.db"
     db = open_store(path)
@@ -123,3 +176,5 @@ def exercise(tmp):
 if __name__ == "__main__":
     with TemporaryDirectory() as tmp:
         exercise(Path(tmp))
+        reminder_controls(Path(tmp) / 'controls.db')
+        print('W07: pause/restart/resume, skipped DST fold, 48h expiry, receipts, cancellation and plan revision')

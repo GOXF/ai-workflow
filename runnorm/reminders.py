@@ -1,12 +1,15 @@
 """W07: one logical slot per local schedule revision. No worker is started here."""
 from .engine import decide
-from .store import writing
+from .store import digest, writing
 from .tasks import present
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS reminders (
  project TEXT, task TEXT, name TEXT, revision INTEGER, local TEXT, zone TEXT, period TEXT,
  channel TEXT, idx INTEGER, next_at INTEGER, enabled INTEGER, PRIMARY KEY(project,task,name));
+CREATE TABLE IF NOT EXISTS reminder_changes (
+ project TEXT, task TEXT, name TEXT, revision INTEGER, due INTEGER, kind TEXT,
+ PRIMARY KEY(project,task,name));
 CREATE TABLE IF NOT EXISTS slots (
  project TEXT, task TEXT, name TEXT, revision INTEGER, due INTEGER, status TEXT, receipt TEXT,
  PRIMARY KEY(project,task,name,revision,due));
@@ -28,10 +31,19 @@ class Reminders:
         row = self.db.execute("SELECT * FROM reminders" + WHERE, (project, task, name)).fetchone()
         if not row:
             raise LookupError("unknown reminder")
-        return dict(row)
+        change = self.db.execute("SELECT kind FROM reminder_changes" + SLOT,
+                                 (project, task, name, row["revision"], row["next_at"])).fetchone()
+        return dict(row, change=change[0] if change else None)
+
+    def _check_delivery(self, key, due):
+        pending = self.db.execute("SELECT 1 FROM slots" + WHERE +
+                                  " AND (status='unknown' OR (status='delivered' AND due>=?))", (*key, due))
+        if pending.fetchone():
+            raise ValueError("reconcile prior delivery before rescheduling")
 
     def schedule(self, project, task, name, local, zone, period="once", channel=None, *, expected=0):
-        if not name or type(expected) is not int:
+        if (not isinstance(name, str) or not name.strip() or type(expected) is not int or
+                (channel is not None and (not isinstance(channel, str) or not channel.strip()))):
             raise ValueError("name and revision required")
         due = occurrence(local, zone, period)
         key = project, task, name
@@ -44,59 +56,87 @@ class Reminders:
                 return old["revision"]
             if (old["revision"] if old else 0) != expected:
                 raise ValueError("stale reminder")
-            if self.db.execute("SELECT 1 FROM slots" + WHERE + " AND status='unknown'", key).fetchone():
-                raise ValueError("reconcile pending delivery before rescheduling")
+            self._check_delivery(key, due)
             self.db.execute("UPDATE slots SET status='cancelled'" + WHERE + " AND status='queued'", key)
             self.db.execute("INSERT OR REPLACE INTO reminders VALUES(?,?,?,?,?,?,?,?,0,?,1)",
                             (*key, expected + 1, local, zone, period, channel, due))
         return expected + 1
 
-    def delay(self, project, task, name, expected, to):
-        key = project, task, name
+    def _change(self, key, expected, kind, to=None, now=None):
         with writing(self.db):
             r = self.get(*key)
-            if (r["revision"] != expected or not r["enabled"] or type(to) is not int or to <= r["next_at"]
-                    or not present(self.book.get(project, task))):
-                raise ValueError("invalid deferral")
-            if self.db.execute("SELECT 1 FROM slots" + WHERE + " AND status='unknown'", key).fetchone():
-                raise ValueError("reconcile pending delivery")
+            paused = r["change"] == "paused"
+            if (type(expected) is not int or r["revision"] != expected
+                    or (kind == "resumed" and not paused)
+                    or (not r["enabled"] and not (paused and kind in {"resumed", "cancelled"}))
+                    or (kind != "cancelled" and not present(self.book.get(*key[:2])))):
+                raise ValueError("stale or inactive reminder")
+            due = r["next_at"]
+            if kind == "deferred" or to is not None:
+                if type(to) is not int or to <= due:
+                    raise ValueError("later time required")
+                due = to
+            if kind == "resumed" and (type(now) is not int or
+                    (due <= now and (to is not None or r["period"] == "once"))):
+                raise ValueError("choose a future time for an elapsed reminder")
+            if kind != "cancelled":
+                self._check_delivery(key, due)
+            enabled = kind in {"resumed", "deferred"}
             self.db.execute("UPDATE slots SET status='cancelled'" + WHERE + " AND status='queued'", key)
-            self.db.execute("UPDATE reminders SET next_at=?, revision=revision+1" + WHERE, (to, *key))
-            return expected + 1
+            self.db.execute("UPDATE reminders SET next_at=?,enabled=?,revision=revision+1" + WHERE,
+                            (due, enabled, *key))
+            slot = *key, expected+1, due
+            self.db.execute("INSERT OR REPLACE INTO reminder_changes VALUES(?,?,?,?,?,?)", (*slot, kind))
+            if kind == "resumed" and due <= now:
+                self._advance(slot, now)
+            return expected+1
+
+    def delay(self, project, task, name, expected, to):
+        return self._change((project, task, name), expected, "deferred", to)
+
+    def pause(self, project, task, name, expected):
+        return self._change((project, task, name), expected, "paused")
+
+    def resume(self, project, task, name, expected, now, *, to=None):
+        return self._change((project, task, name), expected, "resumed", to, now)
 
     def cancel(self, project, task, name, expected):
-        key = project, task, name
-        with writing(self.db):
-            if self.get(*key)["revision"] != expected:
-                raise ValueError("stale cancellation")
-            self.db.execute("UPDATE reminders SET enabled=0" + WHERE, key)
-            self.db.execute("UPDATE slots SET status='cancelled'" + WHERE + " AND status='queued'", key)
+        return self._change((project, task, name), expected, "cancelled")
 
     def preview(self, project, task, name, now):
         r = self.get(project, task, name)
         row = self.book.get(project, task)
         key = project, task, name, r["revision"], r["next_at"]
         status = self.db.execute("SELECT status FROM slots" + SLOT, key).fetchone()
-        if not r["enabled"] or row["state"]["phase"] in ("done", "cancelled"):
+        if row["state"]["phase"] in ("done", "cancelled"):
             reason = "stopped"
+        elif not r["enabled"]:
+            reason = r["change"] if r["change"] in ("paused", "cancelled") else (
+                status[0] if status and status[0] in ("delivered", "missed") else "stopped")
         elif not row["visible"]:
             reason = "reconcile"
         elif not r["channel"]:
             reason = "unarranged"
         elif status:
-            reason = status[0]
+            reason = "missed" if status[0] == "queued" and now-r["next_at"] >= 48*3600 else status[0]
         elif now < r["next_at"]:
             reason = "future"
         else:
             reason = "due" if now-r["next_at"] < 48*3600 else "missed"
-        return {"state": reason, "slot": key, "channel": r["channel"], "at": r["next_at"]}
+        last = self.db.execute("SELECT due,receipt FROM slots" + WHERE +
+                               " AND status='delivered' ORDER BY revision DESC,due DESC LIMIT 1", key[:3]).fetchone()
+        return dict(state=reason, slot=key, channel=r["channel"], at=r["next_at"],
+                    deferred=r["enabled"] == 1 and r["change"] == "deferred",
+                    last=dict(at=last[0], proof=digest(last[1])[:12]) if last else None)
 
     def queue(self, project, task, name, now):
         with writing(self.db):
             result = self.preview(project, task, name, now)
             if result["state"] in ("due", "missed"):
                 status = "queued" if result["state"] == "due" else "missed"
-                self.db.execute("INSERT INTO slots VALUES(?,?,?,?,?,?,NULL)", (*result["slot"], status))
+                self.db.execute("""INSERT INTO slots VALUES(?,?,?,?,?,?,NULL)
+                    ON CONFLICT(project,task,name,revision,due) DO UPDATE SET status=excluded.status
+                    WHERE slots.status='queued'""", (*result["slot"], status))
                 result["state"] = status
                 if status == "missed":
                     self._advance(result["slot"], now)
@@ -129,10 +169,16 @@ class Reminders:
             self.db.execute("UPDATE slots SET status='unknown'" + SLOT, key)
             return True
 
+    def reserved(self, key, now):
+        observed = self.preview(*key[:3], now)
+        return (observed["slot"] == key and observed["state"] == "unknown"
+                and 0 <= now-key[-1] < 48*3600)
+
     def confirm(self, key, receipt, now):
         with writing(self.db):
             row = self.db.execute("SELECT status,receipt FROM slots" + SLOT, key).fetchone()
-            if not row or not receipt or (row[0] == "delivered" and row[1] != receipt):
+            if not row or not isinstance(receipt, str) or not receipt.strip() or (
+                    row[0] == "delivered" and row[1] != receipt):
                 raise ValueError("unknown or conflicting receipt")
             if row[0] == "delivered":
                 return False

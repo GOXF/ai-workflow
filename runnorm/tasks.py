@@ -157,6 +157,9 @@ class Book:
                         raise Review("not current holder")
                     if task in changes.get("depends", []):
                         raise Review("self dependency")
+                    if any(k in changes and row["attrs"].get(k) and row["attrs"][k] != changes[k]
+                           for k in ("plan", "due")):
+                        self._stop(project, task)
                     row["attrs"].update(changes)
                 elif action == "contact":
                     if state["phase"] != "held" or now < state["expires"] or not evidence:
@@ -178,7 +181,7 @@ class Book:
 
     def _stop(self, project, task):
         if self.db.execute("SELECT 1 FROM sqlite_master WHERE name='reminders'").fetchone():
-            self.db.execute("UPDATE reminders SET enabled=0 WHERE project=? AND task=?", (project, task))
+            self.db.execute("UPDATE reminders SET enabled=0,revision=revision+1 WHERE project=? AND task=?", (project, task))
             self.db.execute("""UPDATE slots SET status='cancelled' WHERE project=? AND task=?
                                AND status='queued'""", (project, task))
 
