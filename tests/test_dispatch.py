@@ -12,35 +12,24 @@ alerts = lambda: open(d.ALERTS).read() if os.path.exists(d.ALERTS) else ''
 # 服务器自己的任务照旧
 assert d.classify('app', job(1, 'self-hosted', 'goxf-server'), w) is False
 assert d.classify('app', job(2, 'self-hosted', 'goxf-server', 'light'), w) is True
-# 开发机在线：开发机任务不接
-w.update({'app': {'online': True}})
-assert d.classify('app', job(3, 'self-hosted', 'app-dev'), w) is None
-# 刚离线 9 分钟：还不接
+# 开发机离线超过 10 分钟：只提醒一次（2026-12-13 起任务按能力接，不再靠离线改派，见 tests/test_any_free.py）
 w.update({'app': {'online': False}}); clock[0] += 540; w.update({'app': {'online': False}})
-assert d.classify('app', job(3, 'self-hosted', 'app-dev'), w) is None and alerts() == ''
-# 超过 10 分钟：接，记一条离线提醒（只记一次）
+assert not w.offline('app') and alerts() == ''
 clock[0] += 61; w.update({'app': {'online': False}}); w.update({'app': {'online': False}})
-k = d.classify('app', job(3, 'self-hosted', 'app-dev'), w)
-assert k == ('dev', ('self-hosted', 'app-dev')) and d.is_heavy(k)
-assert alerts().count('离线超过') == 1
-# windows 任务：不接，只提醒一次
-assert d.classify('app', job(4, 'self-hosted', 'Windows', 'app-dev'), w) is None
-assert d.classify('app', job(4, 'self-hosted', 'Windows', 'app-dev'), w) is None
-assert alerts().count('只能在 Windows') == 1
-# 没写 reassign 的仓库：离线也不接
-w.update({'win': {'online': False}}); clock[0] += 700; w.update({'win': {'online': False}})
-assert w.offline('win') and d.classify('win', job(7, 'self-hosted', 'win-dev'), w) is None
-# 别的仓库的开发机标签不接
-assert d.classify('other', job(5, 'self-hosted', 'app-dev'), w) is None
-# 恢复在线：停止改派并提醒
+assert w.offline('app') and alerts().count('离线超过') == 1
+# 开发机任务按 Windows 算：Linux 主服务器离线也不接
+d.LMAP = d.caps.label_map({'dev_runners': d.DEV_RUNNERS})
+assert d.classify('app', dict(job(3, 'self-hosted', 'app-dev'), created_at='2000-01-01T00:00:00Z'), w) is None
+# 恢复在线：提醒
 w.update({'app': {'online': True}})
-assert d.classify('app', job(6, 'self-hosted', 'app-dev'), w) is None and '恢复在线' in alerts()
+assert not w.offline('app') and '恢复在线' in alerts()
 # 接口出错（unknown）不算离线
 w2 = d.DevWatch(now=lambda: clock[0])
 for _ in range(3): w2.update({'app': {'online': False, 'unknown': True}}); clock[0] += 400
 assert not w2.offline('app')
 # 重任务判断
 assert d.is_heavy(False) and not d.is_heavy(True) and not d.is_heavy(d.PICK)
+assert d.is_heavy(('any', ('self-hosted', 'linux'))) and not d.is_heavy(('any', ('self-hosted', 'linux', 'light')))
 print('dispatch 测试：通过')
 
 # 409：同名离线残留删掉再注册一次；在线的同名不删
@@ -82,34 +71,8 @@ assert sorted(r['id'] for r in d.candidate_runs('app')) == [1, 2]
 assert [(r, x['id']) for r, x in d.QUEUED_RUNS] == [('app', 1)]
 print('test_dispatch 补查最近运行 通过')
 
-# 东京 A1 离线超 10 分钟：只提醒一次，排队超 3 分钟的 goxf-a1 任务改派服务器；ARM64/Windows 不接（2026-12-09 加，依据：全流程走查，用户 2026-12-09 21:11 北京批）
 import time as _t
-assert d.A1 == 'goxf-a1'   # 主服务器默认设定
-iso = lambda ago: _t.strftime('%Y-%m-%dT%H:%M:%SZ', _t.gmtime(_t.time() - ago))
-a1job = lambda i, ago, *l: {'id': i, 'labels': ['self-hosted', 'goxf-a1'] + list(l), 'created_at': iso(ago)}
-d.a1watch = d.DevWatch(now=lambda: clock[0], msgs=('A1 离线', 'A1 恢复'))
-open(d.ALERTS, 'w').close()
-runners = {'app': [{'name': 'server-app-9', 'status': 'online', 'labels': [{'name': 'goxf-a1'}]}], 'other': []}
-rof = lambda r: runners[r]
-d.A1_JOBS[:] = []
-assert d.a1_state(rof) == {'unknown': True}                       # 没有 goxf-a1 任务：不计时
-d.A1_JOBS[:] = [('app', 60)]
-assert d.a1_state(rof) == {'unknown': True}                       # 刚排队：等 A1 来接
-d.A1_JOBS[:] = [('app', 400)]
-assert d.a1_state(rof, ['app', 'other']) == {'online': False}     # 服务器自己的 server- 编译机不算 A1 在线
-for _ in range(3): d.a1watch.update({'goxf-a1': d.a1_state(rof)}); clock[0] += 400
-assert d.a1watch.offline('goxf-a1') and alerts().count('A1 离线') == 1
-assert d.classify('app', a1job(20, 400, 'light'), w) == ('a1', ('self-hosted', 'goxf-a1', 'light'))
-assert d.classify('app', a1job(21, 30), w) is None                # 新排队的先留给 A1（看它恢复没有）
-assert d.classify('app', a1job(22, 400, 'ARM64'), w) is None and d.classify('app', a1job(22, 400, 'ARM64'), w) is None
-assert alerts().count('ARM64/Windows') == 1
-runners['other'] = [{'name': 'a1-other-5', 'status': 'online', 'labels': [{'name': 'goxf-a1'}]}]
-assert d.a1_state(rof, ['app', 'other']) == {'online': True}      # A1 在别的仓库忙也算在线
-d.a1watch.update({'goxf-a1': {'online': True}}); d.a1watch.update({'goxf-a1': {'online': True}})
-assert not d.a1watch.offline('goxf-a1') and alerts().count('A1 恢复') == 1
-assert d.classify('app', a1job(23, 400), w) is None
-d.A1_JOBS[:] = []
-print('test_dispatch A1 离线改派 通过')
+# 东京 A1 离线改派（2026-12-09）已由「谁空谁接」取代（2026-12-13，tests/test_any_free.py）
 
 # 按容量派（2026-12-13）：per=0 不看内存；内存够、负载低才开
 assert d.room_for_heavy(per=0) is True
@@ -118,24 +81,7 @@ assert d.room_for_heavy(per=1.5, reserve=1, mem=2, load=1.4, cores=8) is False  
 assert d.room_for_heavy(per=1.5, reserve=1, mem=8, load=8.5, cores=8) is False   # 负载满
 print('test_dispatch 按容量派 通过')
 
-# 主服务器不改派接走（2026-12-13 加，依据：教训 2026-12-13 GoPlus 后端串行在主服务器内存上限下被限流；用户 2026-12-13 13:17 北京「那就按建议来」）
-d.a1watch = d.DevWatch(now=lambda: clock[0], msgs=('A1 离线', 'A1 恢复'))
-d.A1_JOBS[:] = [('app', 400)]
-for _ in range(3): d.a1watch.update({'goxf-a1': d.a1_state(lambda r: [])}); clock[0] += 400
-assert d.a1watch.offline('goxf-a1')
-named = lambda i, name, *l: dict(a1job(i, 400, *l), name=name)
-d.NO_REASSIGN = ['GoPlus:后端', 'app']
-assert d.classify('GoPlus', named(30, '后端 pytest'), w) is None          # 登记的任务名开头：A1 离线也不接
-assert d.classify('GoPlus', named(31, '前端 node --test'), w) == ('a1', ('self-hosted', 'goxf-a1'))   # 同仓库别的任务照常改派
-assert d.classify('app', named(32, '随便'), w) is None                    # 只写仓库名：整个仓库都不改派
-w.update({'app': {'online': False}}); clock[0] += 700; w.update({'app': {'online': False}})
-assert w.offline('app') and d.classify('app', job(33, 'self-hosted', 'app-dev'), w) is None   # 开发机改派也拦
-assert d.classify('app', job(34, 'self-hosted', 'goxf-server'), w) is False   # 直接写本机标签的任务照接（项目自己选的）
-assert d.classify('GoPlusX', named(35, '后端 pytest'), w) is not None      # 仓库名要完全相同
-d.NO_REASSIGN = []
-assert d.classify('GoPlus', named(36, '后端 pytest'), w) == ('a1', ('self-hosted', 'goxf-a1'))   # 默认空：老行为
-d.A1_JOBS[:] = []
-print('test_dispatch 不改派名单 通过')
+# 不改派名单（2026-12-13）用例搬到 tests/test_any_free.py（按能力接之后的语义）
 
 # run_one 登记收尾、跑完注销（不起真编译机）
 import types

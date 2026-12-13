@@ -1,5 +1,14 @@
 # 修改记录（公开部分）
 
+## 2026-12-13 北京 · 所有编译任务谁空谁接（依据：用户 2026-12-13 14:29 北京「我要求的是所有任务都只有（谁空谁接），不止 linux 或者 windows。其他的也是这个规则。他们的区分无非就是什么机器能跑他们」；14:32「按推荐，批了」；计划 docs/plans/any-free-machine.md；待用户批合并）
+- 新 bin/ci/caps.py：任务标签 → 需求（goxf-server→linux+x64（保守，待拍板）、goxf-a1→linux、goxf-win→windows、开发机标签→windows，私密配置 label_needs 可覆盖；不认识的标签原样当需求），机器能力从机器清单 machines.json 推出（os、arch、labels、可选 tools；本机按 labels 找条目，读不到按本机实测；桥机器按同名 prod/dev Windows 条目），清单 mem_per_heavy / mem_reserve 优先于设定；can_run = 需求 ⊆ 能力。不另登记能力（用户 2026-12-13 15:17 北京「机器为什么要登记能力？不应该登记系统以及他的配置这些吗？实际哪些能跑AI不都能判断出来？」，取代本 PR 早先的设定 caps + 私密配置 caps）。
+- bin/ci/dispatch.py：classify 改为本机标签照旧马上接，其余自托管任务需求 ⊆ 本机能力、排队超过 claim_delay 秒就接（编译机带任务全部标签，标 light 的算轻），primary、secondary 都接，每轮最多新接一个；取代原来的 A1 离线改派（A1_GRACE、a1_state）、原定机器忙超 GRACE 改派（pickwatch）、开发机离线 10 分钟改派（reassign）。no_reassign 只拦主服务器；谁都跑不了的任务只提醒；goxf-any 算 peer 标签。
+- bin/ci/settings.py：新键 claim_delay（默认 60）、machines（机器清单路径）；bin/ci/a1/settings.json 加 claim_delay 0。
+- bin/ci/reap.py：没接到活的一次性编译机（任务已被别的编译机接走或已结束、本机没有 Runner.Worker）起来超 3 分钟就结束并从 GitHub 注销。
+- bin/ci/bridgerun.py：accepts 改用 caps.can_run（需求里要有 windows），goxf-win 马上接，其余按 claim_delay（默认 120 秒）接，不再等开发机离线 grace；保留 80% 门槛、max、低优先级。
+- templates/machines.example.json、docs/machine-pick.md 录入表：main-server 示例加 labels，新可选栏 tools、mem_per_heavy/mem_reserve 说明。
+- tests/test_any_free.py（新，临时机器清单测 x64/aarch64、清单缺失退回实测、tools）；test_dispatch、test_dispatch_pick、test_bridgerun 改用例；check.yml 加跑 test_any_free、test_bridgerun。
+- 规则（用户：「工作流的规则也调整成这样」）：CI.md「先看这条」「怎么用」「东京 A1」「多机分工」、WORKFLOW ③6、STANDARD.md「CI 放哪」改为 runs-on 只写需求 [self-hosted, goxf-any, linux|windows]（可加 x64/arm64/docker），不写具体机器标签。旧说法：「统一写 [self-hosted, goxf-a1]，必须 x86 写 goxf-server，必须 Windows 写 windows-latest」「A1 离线 3 分钟、开发机离线 10 分钟才改派」。docs/machine-pick.md「实现」第 3–5 条；计划任务清单打勾。不改 GLOBAL-RULES；templates/ci-min 暂留 goxf-a1 老写法（部署前新写法没人接）。
 ## 2026-12-13 北京 · 令牌密码可以进聊天、记忆（依据：用户 2026-12-13 14:38「不，这句话去掉，钥匙可以进对话」、14:41「令牌密码都可以进聊天进记忆」北京）
 - GLOBAL-RULES 三·安全第一条：令牌、密码、MCP 链接可在聊天里发、可进记忆；凡上传 GitHub 的一律不写，所有项目、公开私有都算（用户 14:56）。原文括号里的 12-05 取代说明挪到 docs/global-rules-detail.md。
 - templates/OPENING.md：WebSSH 密码一句去掉「不进聊天」。

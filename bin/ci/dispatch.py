@@ -1,21 +1,20 @@
 #!/usr/bin/env python3
-"""服务器编译机调度：每分钟看 GOXF 所有私有仓库，有等本机标签（主服务器 goxf-server，东京 A1 goxf-a1，见 settings.py）编译机的任务，就临时注册一次性编译机去跑，跑完自动注销、删工作目录。
+"""服务器编译机调度：每分钟看 GOXF 所有私有仓库的排队任务，本机能跑的就临时注册一次性编译机去跑，跑完自动注销、删工作目录。
 令牌读 /root/keys/github-pat.txt（只在内存里用）；任务以 ci 用户运行，读不到 /root。重任务个数按设定（可按内存与负载动态派，见 settings.py）。
-开发机改派（2026-12-02，计划见仓库 docs/plans/scheduler.md）：项目登记的开发机编译机连续离线超过 10 分钟，
-服务器临时起一次性编译机、带上开发机的标签把排给它的任务接走；标了 windows 的任务接不了，只提醒。
-仓库 -> 开发机的对应放服务器私密配置 /data/ci/config.json：
-{"dev_runners": {"<仓库>": {"label": "<标签>", "reassign": true}}}。reassign 只在项目确认任务在 Linux 也能跑后才写 true
-（例如 Windows 专属步骤都有 if: runner.os == 'Windows'）；写成字符串 "<标签>" 等于只看在线、不改派。
-不改派名单（2026-12-13 加）：同一文件写 "no_reassign": ["<仓库>" 或 "<仓库>:<任务名开头>"]，匹配的任务 A1 改派、开发机改派都不接，
-留在原定标签的队里等那台机器；默认空。直接写本机标签的任务、溢出层（转公开交 GitHub）不受影响。
+谁空谁接（2026-12-13 改，计划 docs/plans/any-free-machine.md；依据：用户 2026-12-13 14:29 北京「我要求的是所有任务都只有（谁空谁接），
+不止 linux 或者 windows……他们的区分无非就是什么机器能跑他们」，14:32「按推荐，批了」；取代原来的「A1 离线 / 原定机器忙超 GRACE、
+开发机离线 10 分钟才改派」）：带本机标签的任务照旧马上接；其余自托管任务按 caps.py 把标签换成需求，需求 ⊆ 本机能力、
+排队超过本机 claim_delay 秒（风险低的机器设得小，先出手）就接，编译机带上任务的全部标签。primary、secondary 都这样接；
+取消、重跑、转公开、溢出、卡住检查仍只有 primary 做。两台同时接到同一任务时 GitHub 只派给一个，没接到活的编译机由 reap.py 3 分钟后注销。
+仓库 -> 开发机的对应放服务器私密配置 /data/ci/config.json：{"dev_runners": {"<仓库>": {"label": "<标签>"}}}（或 "<仓库>": "<标签>"），
+开发机标签按 Windows 需求算（用户批）；本机能力从机器清单推出（不另登记，用户 15:17 纠正），老标签映射 "label_needs" 见 caps.py。
+不改派名单（2026-12-13 加）：同一文件写 "no_reassign": ["<仓库>" 或 "<仓库>:<任务名开头>"]，匹配的任务主服务器不按能力接，
+留给别台；直接写本机标签的任务、别台（A1）、溢出层（转公开交 GitHub）不受影响。
 收尾（2026-12-13 加，bin/ci/reap.py）：GitHub 已结束、本机编译机超 90 秒还没退出的任务，结束进程树、释放名额。
-提醒写 /root/ops/ALERTS.md（不弹窗，Hark 教训检查发现非空即处理时带给用户）。
-东京 A1 改派（2026-12-09 加，依据：全流程走查，用户 2026-12-09 21:11 北京批）：只有主服务器做。A1 不报心跳，
-看 goxf-a1 任务：排队超 A1_GRACE 秒还没有 A1 自己的编译机在线就算这一轮离线；连续离线超 10 分钟写一条提醒（恢复再写一条），
-然后把排队超 A1_GRACE 的 goxf-a1 任务临时改派服务器（标了 ARM64、Windows 的不接，只提醒）。"""
+提醒写 /root/ops/ALERTS.md（不弹窗，Hark 教训检查发现非空即处理时带给用户）。"""
 import json, os, shutil, subprocess, sys, threading, time, urllib.request, urllib.error, tarfile, calendar
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import overflow, stuck, settings, pickwatch, bridgerun, reap
+import overflow, stuck, settings, bridgerun, reap, caps
 S = settings.load()   # 机器设定：标签、并发、私密配置路径、架构（见 settings.py，默认 = 主服务器原值）
 
 BASE = "/data/ci"
@@ -23,7 +22,7 @@ DIST = f"{BASE}/runner-dist"
 JOBS = f"{BASE}/jobs"
 CACHE = f"{BASE}/cache"
 LABEL = S["label"]
-PEERS = S["peer_labels"]   # 别台编译机的标签
+PEERS = S["peer_labels"] | {caps.POOL}   # 别台编译机的标签、公共池标记：排队不算「调度看不见」
 PRIMARY = S["role"] == "primary"
 ARCH = S["arch"]          # x64 / arm64：决定下载哪个编译机程序、编译机带哪个架构标签
 PICK = "ci-pick"   # 只做几秒判断的任务（如「选编译机」）：编译机只带这个标签，接不走重任务，所以不用等同仓库重任务先派
@@ -33,21 +32,24 @@ POLL = 60
 STATUS = f"{BASE}/status.json"   # 给 ci 用户读的排队状态（不含令牌），仓库流程里的「选编译机」读它
 CONFIG = S["config"]
 ALERTS = S["alerts"]
-OFFLINE_AFTER = 600   # 原定机器不在机器清单里时的旧判断：离线超过这么多秒才改派
-GRACE = 120   # 谁空谁跑（2026-12-10 用户批 #134）：排队超过这么多秒、原定机器忙或连不上就接走
+OFFLINE_AFTER = 600   # 开发机离线超过这么多秒写一条提醒（只提醒，任务按能力由空闲机器接）
+CLAIM_DELAY = S["claim_delay"]   # 非本机标签的任务排队超过这么多秒才接（主服务器 60、A1 0，见 settings.py）
+NOBODY_AFTER = 180   # 任务需求没有任何已知编译机能满足、排队超过这么久写一条提醒
 def load_config():
     try:
         with open(CONFIG) as f: return json.load(f)
     except FileNotFoundError: return {}
 CFG = load_config()
-DEV_RUNNERS = CFG.get("dev_runners", {}) if PRIMARY else {}   # 仓库 -> 它自有常驻编译机（开发机）
+DEV_RUNNERS = CFG.get("dev_runners", {}) if PRIMARY else {}   # 仓库 -> 它自有常驻编译机（开发机），主服务器看在线、写状态
 def dev_label(repo):
     v = DEV_RUNNERS.get(repo); return v.get("label") if isinstance(v, dict) else v
-def dev_reassign(repo):
-    v = DEV_RUNNERS.get(repo); return isinstance(v, dict) and v.get("reassign") is True
-NO_REASSIGN = CFG.get("no_reassign", []) if PRIMARY else []   # 主服务器不改派接走的任务（2026-12-13 加，见 reap 同 PR）
+LMAP = caps.label_map(CFG)          # 标签 -> 需求（两台都要知道开发机标签算 Windows，免得 Linux 机器接）
+MACHINES = caps.load_machines(S["machines"])   # 机器清单（读不到 = None，按本机实测）
+caps.apply_capacity(S, caps.find_self(MACHINES, LABEL))   # 清单写了 mem_per_heavy / mem_reserve 就优先用
+MY_CAPS = caps.own_caps(S, MACHINES)   # 本机能给什么：清单的 os、arch、labels、tools
+NO_REASSIGN = CFG.get("no_reassign", []) if PRIMARY else []   # 主服务器不按能力接的任务（2026-12-13 加，见 reap 同 PR）
 def no_reassign(repo, job):
-    """私密配置 "no_reassign": ["<仓库>" 或 "<仓库>:<任务名开头>"]：A1、开发机改派都跳过，任务继续等原定机器。"""
+    """私密配置 "no_reassign": ["<仓库>" 或 "<仓库>:<任务名开头>"]：主服务器不接，留给别台（A1 不读这份名单）。"""
     name = job.get("name") or ""
     return any(e == repo or (e.startswith(repo + ":") and name.startswith(e[len(repo) + 1:])) for e in NO_REASSIGN)
 MAX_TOTAL = S["max_total"]   # 同时最多几个任务（主服务器 3）
@@ -96,74 +98,55 @@ def check_devnull():
     _devnull_warned = bad
 
 def is_heavy(kind):
-    """kind：False 重任务，True 轻任务，PICK 选编译机，("dev", 标签) 改派来的开发机任务（按重任务算）。"""
-    return kind is False or isinstance(kind, tuple)
+    """kind：False 重任务，True 轻任务，PICK 选编译机，("any", 标签) 按能力接的任务（标了 light 算轻，其余算重）。"""
+    if isinstance(kind, tuple): return not any(caps.norm(l) == "light" for l in kind[1])
+    return kind is False
 
 class DevWatch:
     """记各开发机从什么时候开始离线；离线超过 OFFLINE_AFTER 才算「要改派」，状态变化时提醒一次。
-    msgs=(离线提醒, 恢复提醒) 给东京 A1 用（2026-12-09 加）；不给就是开发机的说法。"""
+    现在只用于提醒和状态文件（2026-12-13 起任务按能力接，不再靠离线判断改派）；msgs=(离线提醒, 恢复提醒) 可换说法。"""
     def __init__(self, now=time.time, msgs=None): self.since, self.now, self.warned, self.msgs = {}, now, set(), msgs
     def update(self, states):
         for repo, st in states.items():
             if st.get("unknown"): continue
             if st.get("online"):
                 if repo in self.since and self.since[repo] is None:
-                    alert(self.msgs[1] if self.msgs else f"{repo} 开发机编译机恢复在线，停止改派")
+                    alert(self.msgs[1] if self.msgs else f"{repo} 开发机编译机恢复在线")
                 self.since.pop(repo, None)
             else:
                 first = repo not in self.since
                 if first: self.since[repo] = self.now()
                 elif self.since[repo] is not None and self.now() - self.since[repo] >= OFFLINE_AFTER:
-                    alert(self.msgs[0] if self.msgs else f"{repo} 开发机编译机离线超过 {OFFLINE_AFTER // 60} 分钟，" + ("Linux 任务改派服务器" if dev_reassign(repo) else "没登记改派，任务继续等"))
+                    alert(self.msgs[0] if self.msgs else f"{repo} 开发机编译机离线超过 {OFFLINE_AFTER // 60} 分钟（它的任务按能力由空闲机器接）")
                     self.since[repo] = None   # None = 已确认离线
     def offline(self, repo): return repo in self.since and self.since[repo] is None
 
-A1 = "goxf-a1" if PRIMARY and "goxf-a1" in PEERS else None   # 东京 A1 的标签；只有主服务器替它接
-A1_GRACE = 180   # 旧判断用：A1 空着时 1 分钟内就会接走；排队超过这么久没人接才算它没在干活
-a1watch = DevWatch(msgs=(f"东京 A1 编译机离线超过 {OFFLINE_AFTER // 60} 分钟，goxf-a1 任务临时改派服务器（ARM64、Windows 任务不接）",
-                         "东京 A1 编译机恢复在线，停止改派"))
-PW = pickwatch.PickWatch(enabled=PRIMARY)   # 原定机器空不空（谁空谁跑，#134）
-A1_JOBS = []   # [(仓库, 排队秒数)]：本轮看到的 goxf-a1 排队任务
-
 def job_age(job):
-    c = job.get("created_at")
-    return time.time() - calendar.timegm(time.strptime(c, "%Y-%m-%dT%H:%M:%SZ")) if c else 0
+    return caps.age(job.get("created_at"))
 
-def a1_state(runners_of, repos=()):
-    """这一轮 A1 在不在：有 A1 自己注册的编译机在线 = 在线；有 goxf-a1 任务排队超 A1_GRACE 却没看到 = 离线；都没有 = 不知道（不计时）。
-    runners_of(仓库) 返回该仓库的编译机列表；只在有 goxf-a1 排队任务时才查，有超时的再查其余私有库（A1 可能在别的仓库忙）。"""
-    if not A1_JOBS: return {"unknown": True}
-    mine, first = S["name_prefix"] + "-", sorted({r for r, _ in A1_JOBS})
-    stale = any(a > A1_GRACE for _, a in A1_JOBS)
-    for repo in first + ([r for r in repos if r not in first] if stale else []):
-        for r in runners_of(repo):
-            if r["status"] == "online" and not r["name"].startswith(mine) and A1 in [l["name"] for l in r["labels"]]:
-                return {"online": True}
-    return {"online": False} if stale else {"unknown": True}
+POOL_CAPS = []   # 所有已知编译机的能力（main 里算，桥配置读进来之后）
+def warn_nobody(repo, job, need, w):
+    """主服务器：任务需求没有任何已知编译机能满足（如只写 ARM64+windows、macos、没人声明的工具），提醒一次（保留原「接不了只提醒」）。"""
+    if not PRIMARY or job["id"] in w.warned or not POOL_CAPS or caps.anyone(need, POOL_CAPS): return
+    if job_age(job) <= NOBODY_AFTER: return
+    w.warned.add(job["id"])
+    alert(f"{repo} 任务 {job['id']} 需要 {'、'.join(sorted(need)) or '（无）'}，没有自建编译机能跑，继续等（能力来自机器清单的 os、arch、labels、tools）")
 
-def classify(repo, job, watch):
-    """排队中的一个任务该怎么派：返回 kind，或 None 表示服务器不接。"""
+def classify(repo, job, w):
+    """排队中的一个任务该怎么派：返回 kind，或 None 表示本机这轮不接。"""
     labels = job["labels"]
     if PICK in labels: return PICK
     if LABEL in labels: return "light" in labels
+    if not caps.self_hosted(labels): return None   # GitHub 自带机器的任务
+    need = caps.needs(labels, lmap=LMAP)
+    if not caps.can_run(need, MY_CAPS):
+        warn_nobody(repo, job, need, w); return None
     if no_reassign(repo, job):
-        if job["id"] not in watch.warned and (A1 in labels or dev_label(repo) in labels):
-            watch.warned.add(job["id"]); log("登记了不改派主服务器，继续等原定机器", repo, job["id"])
+        if job["id"] not in w.warned:
+            w.warned.add(job["id"]); log("登记了不改派主服务器，留给别台", repo, job["id"])
         return None
-    if A1 and A1 in labels and PW.take(A1, a1watch.offline(A1) and job_age(job) > A1_GRACE, job_age(job), GRACE):
-        if any(l.lower() in ("windows", "arm64") for l in labels):
-            if job["id"] not in a1watch.warned:
-                a1watch.warned.add(job["id"]); alert(f"{repo} 任务 {job['id']} 只能在 ARM64/Windows 跑，A1 离线，接不了，继续等")
-            return None
-        return ("a1", tuple(labels))
-    dev = dev_label(repo)
-    if dev and dev in labels and dev_reassign(repo) and PW.take(dev, watch.offline(repo), job_age(job), GRACE):
-        if any(l.lower() == "windows" for l in labels):
-            if job["id"] not in watch.warned:
-                watch.warned.add(job["id"]); alert(f"{repo} 任务 {job['id']} 只能在 Windows 跑，开发机离线，接不了，继续等")
-            return None
-        return ("dev", tuple(labels))
-    return None
+    if job_age(job) <= CLAIM_DELAY: return None   # 风险低的机器先出手（machine-pick.md 第 4 条）
+    return ("any", tuple(labels))
 
 def token():
     with open(TOKEN_FILE) as f:
@@ -217,11 +200,10 @@ def waiting_jobs(repo):
     for run in candidate_runs(repo):
         for j in api("GET", f"/repos/{OWNER}/{repo}/actions/runs/{run['id']}/jobs?filter=latest")["jobs"]:
             if j["status"] == "queued":
-                if PEERS & set(j["labels"]): PEER_RUNS.add(run["id"])
-                if A1 and A1 in j["labels"]: A1_JOBS.append((repo, job_age(j)))
+                if PEERS & set(j["labels"]) or (caps.self_hosted(j["labels"]) and caps.anyone(caps.needs(j["labels"], lmap=LMAP), POOL_CAPS)):
+                    PEER_RUNS.add(run["id"])   # 有机器能接（可能只是还在等 claim_delay）：stuck 不当它「看不见」
                 kind = classify(repo, j, watch)
-                if PRIMARY and BR.machines and kind is None and bridgerun.accepts(
-                        j["labels"], dev_label(repo), watch.offline(repo) or job_age(j) > GRACE):
+                if PRIMARY and BR.machines and kind is None and BR.wants(j["labels"], job_age(j)):
                     WIN_QUEUED.append((j.get("created_at") or "", repo, j["id"], list(j["labels"])))
                     PEER_RUNS.add(run["id"])   # 有机器能接，stuck 不当它「看不见」
                 mine = dev_label(repo) in j["labels"]   # 排给开发机、服务器这轮不接的：开发机忙或离线，也给溢出层看
@@ -297,7 +279,7 @@ def warn_pending(alljobs):
 
 def run_one(repo, job_id, light):
     base = ["self-hosted", "linux", "x64" if ARCH == "x64" else "ARM64"]
-    if isinstance(light, tuple):   # 改派：带上任务要的全部标签（含开发机标签）
+    if isinstance(light, tuple):   # 按能力接：带上任务要的全部标签（含原定机器标签），GitHub 才会派给它
         labels = base + [l for l in light[1] if l.lower() not in [b.lower() for b in base]]
     else:
         labels = base + ([PICK] if light == PICK else [LABEL] + (["light"] if light else []))
@@ -305,8 +287,7 @@ def run_one(repo, job_id, light):
     d = f"{JOBS}/{job_id}"
     shutil.rmtree(d, ignore_errors=True)
     subprocess.run(["cp", "-a", DIST, d], check=True)
-    log("开跑", repo, job_id, "改派" if isinstance(light, tuple) else "选" if light == PICK else "轻" if light else "重")
-    if isinstance(light, tuple) and light[0] == "dev": alert(f"{repo} 任务 {job_id} 已改派服务器（开发机离线）")   # A1 改派只在状态变化时提醒一次
+    log("开跑", repo, job_id, ("接" + ("轻" if not is_heavy(light) else "重")) if isinstance(light, tuple) else "选" if light == PICK else "轻" if light else "重")
     p = subprocess.Popen(["runuser", "-u", "ci", "--", f"{d}/run.sh", "--jitconfig", cfg], cwd=d)
     RP.add(job_id, repo, f"{S['name_prefix']}-{repo}-{job_id}", p, d)   # GitHub 已结束本机还在跑就收尾（reap.py）
     try:
@@ -351,7 +332,8 @@ ov_busy = set()       # 正在做溢出检查的仓库
 running = {}          # job_id -> 是否轻任务
 lock = threading.Lock()
 
-BR = bridgerun.BridgeRunners(CFG if PRIMARY else {}, lambda *a: jitconfig(*a), lambda *a: log(*a))
+BR = bridgerun.BridgeRunners(CFG if PRIMARY else {}, lambda *a: jitconfig(*a), lambda *a: log(*a), machines=MACHINES)
+POOL_CAPS[:] = caps.pool_caps(S, CFG, BR.machines, MACHINES)
 _br_busy = threading.Lock()
 def bridge_step():
     """只有桥的 Windows 机器：过 80% 门槛才发任务。经桥要几秒，放后台线程，上一轮没做完就跳过。"""
@@ -395,7 +377,7 @@ def overflow_step(ov, alljobs):
 def main():
     ov = overflow.Overflow(api, OWNER, alert, CFG, f"{BASE}/overflow", TOKEN_FILE)
     sk = stuck.Stuck(api, OWNER, alert, f"{BASE}/stuck.json")
-    log("启动", LABEL, S["role"], ARCH, f"重任务 {MAX_HEAVY} / 共 {MAX_TOTAL}")
+    log("启动", LABEL, S["role"], ARCH, f"重任务 {MAX_HEAVY} / 共 {MAX_TOTAL}", "能力", ",".join(sorted(MY_CAPS)), "（机器清单）" if caps.find_self(MACHINES, LABEL) else "（本机实测）", f"接别台等 {CLAIM_DELAY:g} 秒")
     # 启动时没有任务在跑：清掉上次被中断（重启、被杀）留下的任务目录
     shutil.rmtree(JOBS, ignore_errors=True)
     os.makedirs(JOBS, exist_ok=True)
@@ -415,13 +397,10 @@ def main():
             alljobs = []
             for repo in [r for r in private_repos() if r not in ov.public()]:   # 临时公开的仓库不派自建编译机
                 alljobs += waiting_jobs(repo)
-            if A1:   # 这轮的判断下一轮才用（同开发机）
-                try: a1watch.update({A1: a1_state(lambda r: api("GET", f"/repos/{OWNER}/{r}/actions/runners?per_page=100")["runners"], private_repos())})
-                except Exception as e: log("查 A1 状态失败", repr(e))
-                A1_JOBS.clear()
             alljobs.sort()
             heavy_waiting_repos = {r for _, r, _, l in alljobs if is_heavy(l)}
             started_heavy = False   # 按容量派：一轮最多新开一个重任务，等它吃上内存下一轮再看余量
+            started_any = False     # 按能力接别台 / 公共池的任务：一轮最多新开一个（两台同时接时浪费有上限，计划第 3 条）
             for _, repo, jid, light in alljobs:
                 with lock:
                     if jid in running or len(running) >= MAX_TOTAL:
@@ -431,10 +410,13 @@ def main():
                         continue
                     if is_heavy(light) and S["mem_per_heavy_gb"] and heavy_now and (started_heavy or not room_for_heavy()):
                         continue   # 已在跑重任务时才看余量：一个都没跑时总能开一个，不会饿死
-                    if is_heavy(light): started_heavy = True
                     # 轻编译机也能接重任务；同仓库还有重任务在排队时先不开轻编译机，免得它把重任务接走
                     if light is True and repo in heavy_waiting_repos:
                         continue
+                    if isinstance(light, tuple):
+                        if started_any: continue
+                        started_any = True
+                    if is_heavy(light): started_heavy = True
                     running[jid] = light
                 threading.Thread(target=worker, args=(repo, jid, light), daemon=True).start()
             # 2026-12-05 改：提醒和卡住检查放在 overflow_step 前面，它会清空 JOBINFO（原来 warn_pending 在后面，读到的是空表，从没提醒过）

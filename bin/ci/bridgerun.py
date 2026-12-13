@@ -5,14 +5,19 @@
 私密配置 /data/ci/config.json：
   "bridge_runners": {"prod": {"bridge_url": "https://<桥域名>/mcp/", "key_file": "/root/keys/<机器>-keyless-url.txt",
                               "dir": "D:\\aiw-ci", "max": 2, "gate": 80}}
-接哪些任务：任务要的标签都在这台机器能给的范围内——self-hosted、windows、x64、goxf-win（项目写 runs-on: [self-hosted, goxf-win]
-表示「Windows 能跑，谁空谁接」），以及排给某个开发机、开发机忙或离线排队超过 grace 秒的 Windows 任务（带上开发机标签接）。
+接哪些任务（2026-12-13 改，计划 docs/plans/any-free-machine.md，用户 2026-12-13 14:32 北京「按推荐，批了」；取代原来的
+「只接 windows / goxf-win，开发机的任务等它离线或排队超 grace 秒才接」）：用 caps.py 同一套匹配——任务需求 ⊆ 这台能力
+（机器清单里同名条目的 os、arch、labels、tools，没有条目按 windows、x64；不另登记，用户 15:17 纠正），且需求里有 windows（Linux 专属、没写系统的不接）；
+写了 goxf-win 的马上接，其余（开发机的、公共池 goxf-any 的 Windows 任务）排队超过 claim_delay 秒（默认 120，
+生产机风险最高，最后出手，docs/machine-pick.md 第 4 条）才接。
 门槛：CPU 使用率或内存使用率任一 ≥ gate%（默认 80）就不接新任务；在跑的编译机 ≥ max 也不接；每轮每台最多发一个（刚起的任务还没吃上资源）。
 编译机以低于正常的优先级启动，线上服务先用 CPU；任务目录 <dir>\\jobs\\<任务号>，没有编译机进程在用的下一轮删掉。"""
 import json, time, urllib.request
+import caps
 
 BASE_LABELS = {"self-hosted", "windows", "x64"}
 POOL = "goxf-win"
+CLAIM_DELAY = 120   # 非 goxf-win 任务排队超过这么多秒才接；桥机器配置 "claim_delay" 可改
 
 
 def post(url, body, sid, timeout):
@@ -72,13 +77,12 @@ def start_cmd(d, job_id, cfg):
             "%{(Get-Process -Id $_.ProcessId).PriorityClass='BelowNormal'};'STARTED=1'")
 
 
-def accepts(labels, dev_label=None, dev_waiting=False):
-    """这台 Windows 机器能不能接：任务要的标签全在它能给的范围里，并且是 Windows 任务或写了 goxf-win。"""
-    ls = {l.lower() for l in labels}
-    ok = BASE_LABELS | {POOL}
-    if dev_label and dev_waiting: ok = ok | {dev_label.lower()}
-    if not ls <= ok or "self-hosted" not in ls: return False
-    return "windows" in ls or POOL in ls
+def accepts(labels, mcaps, waited=0, delay=CLAIM_DELAY, lmap=None):
+    """这台 Windows 机器能不能接：自托管、需求 ⊆ 能力、需求里有 windows；goxf-win 马上接，其余排队超过 delay 秒。"""
+    if not caps.self_hosted(labels): return False
+    need = caps.needs(labels, lmap=caps.label_map() if lmap is None else lmap)
+    if "windows" not in need or not caps.can_run(need, mcaps): return False
+    return POOL in {caps.norm(l) for l in labels} or waited > delay
 
 
 def gate_ok(st, gate):
@@ -86,19 +90,28 @@ def gate_ok(st, gate):
 
 
 class BridgeRunners:
-    def __init__(self, cfg, jitconfig, log, run=run_ps):
+    def __init__(self, cfg, jitconfig, log, run=run_ps, machines=None):
         self.machines = cfg.get("bridge_runners", {}) or {}
         self.jitconfig, self.log, self.run = jitconfig, log, run
         self.sent = {}   # job_id -> (机器名, 交出时间)：已交出去的任务，不再重复发
+        self.lmap = caps.label_map(cfg)
+        self.caps = {n: caps.bridge_caps(n, cfg, machines) for n in self.machines}
+
+    def ok(self, name, labels, waited):
+        return accepts(labels, self.caps[name], waited, self.machines[name].get("claim_delay", CLAIM_DELAY), self.lmap)
+
+    def wants(self, labels, waited):
+        """有没有哪台桥机器能接这个任务（dispatch 据此放进 WIN_QUEUED）。"""
+        return any(self.ok(n, labels, waited) for n in self.machines)
 
     def step(self, queued, now_ids=()):
-        """queued: [(排队先后, 仓库, job_id, 标签列表)]，只含本机器能接的。每台机器过门槛就发一个。返回 [(job_id, 机器名)]。"""
+        """queued: [(排队时间 created_at, 仓库, job_id, 标签列表)]。每台机器只挑自己能接的，过门槛就发一个。返回 [(job_id, 机器名)]。"""
         live, now = set(now_ids), time.time()   # 交出去 10 分钟还没被接走（起编译机失败）就允许重发
         self.sent = {j: v for j, v in self.sent.items() if j in live and now - v[1] < 600}
         out = []
         for name, m in self.machines.items():
-            todo = [q for q in sorted(queued) if q[2] not in self.sent]
-            if not todo: break
+            todo = [q for q in sorted(queued) if q[2] not in self.sent and self.ok(name, q[3], caps.age(q[0]))]
+            if not todo: continue
             d = m.get("dir", "D:\\aiw-ci")
             st = parse(self.run(m, probe_cmd(d), 30))
             if not gate_ok(st, m.get("gate", 80)) or st.get("RUNNERS", 0) >= m.get("max", 1):

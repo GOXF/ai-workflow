@@ -107,7 +107,7 @@ docs/README.md         专题资料索引
 ### 第 5 步　第一个 PR
 
 - 内容：骨架本身。目的：验证 CI 能跑、权限能推、合并后 `state.md` 会更新。
-- CI 放哪：私有仓库里 Linux 能做的任务写 `runs-on: [self-hosted, goxf-server]`（服务器编译机，不占额度，新仓库自动可用）；必须 Windows 的用 `windows-latest`；公开仓库全用 GitHub 自带的（免费）。见服务器 /root/ops/CI.md。
+- CI 放哪：私有仓库的 runs-on 只写需求、不写具体机器（2026-12-13 改，取代原来的「Linux 写 [self-hosted, goxf-server]、Windows 用 windows-latest」）：Linux 能做的写 `runs-on: [self-hosted, goxf-any, linux]`，必须 Windows 的写 `[self-hosted, goxf-any, windows]`，要特定架构或工具再加 x64/arm64/docker 等（自建编译机谁空谁接，不占额度，新仓库自动可用）；公开仓库全用 GitHub 自带的（免费）。见服务器 /root/ops/CI.md。
 
 ### 第 6 步　验收
 

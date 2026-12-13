@@ -30,20 +30,5 @@ assert pw.take("goxf-a1", False, 200, 120) is True     # 连不上：接
 assert pw.take("nope", True, 0, 120) is True and pw.take("nope", False, 999, 120) is False   # 退回旧判断
 assert pickwatch.PickWatch(cfg, probe=probe, enabled=False).busy("app-dev") is None   # 副编译机不判断
 
-# 接进 dispatch.classify
-spec = importlib.util.spec_from_file_location("d", os.path.join(ROOT, "bin", "ci", "dispatch.py"))
-d = importlib.util.module_from_spec(spec); spec.loader.exec_module(d)
-d.ALERTS = tempfile.mktemp()
-d.DEV_RUNNERS = {"app": {"label": "app-dev", "reassign": True}, "win": "app-dev"}
-d.PW = pw
-old = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 300))
-new = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 10))
-w = d.DevWatch()
-state["dev-1"] = {"ONLINE": 1, "BUSY": 1}; clock[0] += 61
-assert d.classify("app", {"id": 1, "labels": ["self-hosted", "app-dev"], "created_at": old}, w) == ("dev", ("self-hosted", "app-dev"))
-assert d.classify("app", {"id": 2, "labels": ["self-hosted", "app-dev"], "created_at": new}, w) is None
-assert d.classify("win", {"id": 3, "labels": ["self-hosted", "app-dev"], "created_at": old}, w) is None   # 没写 reassign 不接
-assert d.classify("app", {"id": 4, "labels": ["self-hosted", "Windows", "app-dev"], "created_at": old}, w) is None
-state["dev-1"] = {"ONLINE": 1, "BUSY": 0}; clock[0] += 61
-assert d.classify("app", {"id": 5, "labels": ["self-hosted", "app-dev"], "created_at": old}, w) is None   # 空闲不抢
+# dispatch.classify 不再用 PickWatch（2026-12-13 改为按能力谁空谁接，见 tests/test_any_free.py）；本模块仍可单独用
 print("test_dispatch_pick 通过")

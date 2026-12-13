@@ -3,13 +3,22 @@ import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "bin", "ci"))
 import bridgerun as b
 
-assert b.accepts(["self-hosted", "goxf-win"])
-assert b.accepts(["self-hosted", "Windows", "X64"])
-assert not b.accepts(["self-hosted", "goxf-a1"])            # Linux 任务不接
-assert not b.accepts(["windows-latest"])                     # GitHub 自带机器的不接
-assert not b.accepts(["self-hosted", "windows", "douyin-dev"])            # 开发机的任务：开发机在忙且没超时不抢
-assert b.accepts(["self-hosted", "windows", "douyin-dev"], "douyin-dev", True)
-assert not b.accepts(["self-hosted", "linux", "douyin-dev"], "douyin-dev", True)
+C = {"windows", "x64", "douyin-dev"}
+L = b.caps.label_map({"dev_runners": {"douyin": "douyin-dev"}})
+assert b.accepts(["self-hosted", "goxf-win"], C)                       # goxf-win：马上接
+assert not b.accepts(["self-hosted", "Windows", "X64"], C, 30)          # 其余排队没超 claim_delay：先留给风险低的
+assert b.accepts(["self-hosted", "Windows", "X64"], C, 121)
+assert not b.accepts(["self-hosted", "goxf-a1"], C, 999)               # Linux 任务不接
+assert not b.accepts(["windows-latest"], C, 999)                        # GitHub 自带机器的不接
+assert not b.accepts(["self-hosted", "goxf-any"], C, 999)               # 没写系统：不接
+assert b.accepts(["self-hosted", "goxf-any", "windows"], C, 121)
+assert not b.accepts(["self-hosted", "windows", "douyin-dev"], C, 60, lmap=L)   # 开发机的任务：没超 claim_delay 不抢
+assert b.accepts(["self-hosted", "windows", "douyin-dev"], C, 121, lmap=L)
+assert b.accepts(["self-hosted", "douyin-dev"], C, 121, lmap=L)          # 开发机标签按 Windows 算
+assert not b.accepts(["self-hosted", "linux", "douyin-dev"], C, 999, lmap=L)
+assert not b.accepts(["self-hosted", "windows", "docker"], C, 999)      # 机器没声明的工具不接
+assert b.accepts(["self-hosted", "windows", "docker"], C | {"docker"}, 999)
+assert not b.accepts(["self-hosted", "windows"], C, 121, delay=300)     # 机器配置 claim_delay 可改
 
 assert b.gate_ok({"READY": 1, "CPU": 30, "MEM": 60}, 80)
 assert not b.gate_ok({"READY": 1, "CPU": 80, "MEM": 10}, 80)
@@ -30,6 +39,8 @@ br = b.BridgeRunners(cfg, lambda *a: jits.append(a) or "CFG", lambda *a: None, f
 assert br.step(q, [7, 5]) == [(5, "prod")]                  # 先排先接，一轮一个
 assert jits[0][2][:4] == ["self-hosted", "Windows", "X64", "goxf-win"]
 assert br.step(q, [7, 5]) == [(7, "prod")]                  # 已交出的不重发
+assert br.step(q, [7, 5, 9]) == []                          # 9 没超 claim_delay
+assert br.wants(["self-hosted", "goxf-win"], 0) and not br.wants(["self-hosted", "linux"], 999)
 br = b.BridgeRunners(cfg, lambda *a: "CFG", lambda *a: None, fake("CPU=85\nMEM=50\nRUNNERS=0\nREADY=1"))
 assert br.step(q, [7, 5]) == []                             # 过门槛不接
 br = b.BridgeRunners(cfg, lambda *a: "CFG", lambda *a: None, fake("CPU=10\nMEM=10\nRUNNERS=2\nREADY=1"))
