@@ -1,4 +1,5 @@
 """W11: separate permits per effect. No built-in network transport or implicit fallback."""
+from contextlib import ExitStack
 from dataclasses import asdict, dataclass
 from pathlib import Path
 import sys
@@ -12,6 +13,8 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS effects (
  id TEXT PRIMARY KEY, project TEXT, kind TEXT, object TEXT, content TEXT,
  status TEXT, receipt TEXT, tries INTEGER, touched INTEGER, reason TEXT);
+CREATE TABLE IF NOT EXISTS recoveries (
+ id TEXT PRIMARY KEY, checks INTEGER, due INTEGER, last_error TEXT);
 """
 KINDS = {"notify", "writeback", "deploy", "dispatch", "cancel", "comment", "repair", "cutover", "retire"}
 
@@ -67,6 +70,8 @@ class Actions:
                 if receipt and old["receipt"] != receipt:
                     raise ValueError("conflicting proof")
                 return "confirmed"
+            if old["status"] == "manual" and status != "confirmed":
+                return "manual"
             if status == "confirmed" and (not isinstance(receipt, str) or not receipt.strip()):
                 raise ValueError("missing proof")
             self.db.execute("UPDATE effects SET status=?,receipt=?,touched=?,reason=? WHERE id=?",
@@ -118,6 +123,82 @@ class Actions:
         if state in ("queued", "failed"):
             return self._save(action, state, "awaiting reconciliation")
         return "unknown"
+
+    def recover(self, actor, action, ticket, port, still_current, finalize=None):
+        """One reconciler per private ledger. Only proven non-application may be retried."""
+        path = self.db.execute("PRAGMA database_list").fetchone()["file"]
+        if not path:
+            raise ValueError("recovery requires durable storage")
+        if self.allowed(actor, action.project, "read") is not True:
+            return "denied"
+        with ExitStack() as held:
+            try:
+                held.enter_context(guardstate.locked(path + ".recovery"))
+            except (BlockingIOError, PermissionError):
+                return "busy"
+            status = self._recover(actor, action, ticket, port, still_current)
+            if status == "confirmed" and finalize:
+                finalize(self.record(action)["receipt"])
+            return status
+
+    def _recover(self, actor, action, ticket, port, still_current):
+        old = self.record(action)
+        if not old:
+            raise LookupError("no prior intention")
+        if old["status"] in ("confirmed", "blocked"):
+            return old["status"]
+        entry = self.db.execute("SELECT * FROM recoveries WHERE id=?", (action.key,)).fetchone()
+        now = self.clock()
+        if entry and now < entry["due"]:
+            return "cooldown"
+        try:
+            result = port.lookup(action.key)
+        except OSError:
+            result = None
+        if not isinstance(result, dict) or result.get("key") != action.key:
+            result = {}
+        if result.get("state") == "confirmed" and result.get("proof"):
+            return self._save(action, "confirmed", "recovered by readback", result["proof"])
+        if old["status"] == "manual":
+            return "manual"
+        checks = 1 + (entry["checks"] if entry else 0)
+        definite = (result.get("state") == "failed" and result.get("applied") is False
+                    and result.get("retryable") is True and result.get("proof")
+                    and type(result.get("attempt")) is int and result["attempt"] == old["tries"])
+        reason = "proven failure" if definite else "unresolved receipt"
+        with writing(self.db):
+            self.db.execute("INSERT OR REPLACE INTO recoveries VALUES(?,?,?,?)",
+                            (action.key, checks, now+60, reason))
+        if checks >= 5 or (definite and old["tries"] >= 3):
+            return self._save(action, "manual", "budget exhausted: " + reason)
+        if not definite:
+            return "queued" if result.get("state") == "queued" else "unknown"
+        if action.kind not in ("notify", "writeback", "comment"):
+            return self._save(action, "manual", "owner review required")
+        if now - old["touched"] < 60:
+            return "cooldown"
+        if not self.permitted(actor, action, ticket) or still_current() is not True:
+            return self._save(action, "blocked", "authority or object changed")
+        with writing(self.db):
+            if self.record(action) != old:
+                return "changed"
+            self.db.execute("""UPDATE effects SET tries=tries+1,status='unknown',touched=?,
+                reason='retry intent' WHERE id=?""", (now, action.key))
+        return self._submit(actor, action, ticket, port)
+
+    def recover_send(self, actor, action, ticket, port, reminders, slot):
+        if (action.kind != "notify" or action.project != slot[0] or action.object != slot[1]
+                or action.version != digest(slot)):
+            return "denied"
+
+        def current():
+            now = self.clock()
+            observed = reminders.preview(*slot[:3], now)
+            return (observed["slot"] == slot and observed["state"] == "unknown"
+                    and 0 <= now-slot[-1] < 48*3600)
+
+        return self.recover(actor, action, ticket, port, current,
+                            lambda receipt: reminders.confirm(slot, receipt, self.clock()))
 
     def send(self, actor, action, ticket, port, reminders, slot):
         if (action.kind != "notify" or action.project != slot[0] or action.object != slot[1]

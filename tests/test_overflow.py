@@ -42,6 +42,9 @@ def test(mode):
         if not done:
             if mode in ("no-change", "recreated"):
                 entry["repo_id"] = 42
+                entry["restore_attempts"] = 1
+                entry["restore_at"] = json.loads(path.read_text())["state"]["app"]["restore_at"]
+                assert entry["restore_at"] > 0
             assert json.loads(path.read_text()) == data
             if mode == "recreated": assert not load().tick()
         else:

@@ -137,6 +137,13 @@ class Sources:
                         now, evidence=source + "@" + sha)
         return "settled"
 
+    def recover_external(self, effects, actor, action, ticket, port, current):
+        self.require(action.project)
+        if action.kind != "writeback" or effects.db is not self.db:
+            raise ValueError("not a matching writeback")
+        return effects.recover(actor, action, ticket, port, current,
+                               lambda proof: self.record_external(action.project, action.key, "confirmed", proof))
+
     def record_external(self, project, source, status, proof):
         self.require(project)
         if status not in ("unknown", "failed", "confirmed") or (status == "confirmed" and not proof):

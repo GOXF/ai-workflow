@@ -70,7 +70,14 @@ class Overflow:
             if "repo_id" not in record:
                 record["repo_id"] = rid
                 guardstate.save(self.file, ledger)  # 旧记录补入只读核到的仓库 ID 后才能修改
-            # 即便请求超时也只信读回；不等队列、不取消任务、不操作 PR。
+            # 只重试可见性已复核仍为公开的历史项，先记意图；超出预算只读回和告警。
+            retries = record.get("restore_attempts", 0)
+            last = record.get("restore_at", 0)
+            if (type(retries) is not int or not 0 <= retries < 3 or type(last) not in (int, float)
+                    or (retries and not self.now() - last >= 60)):
+                return False
+            record.update(restore_attempts=retries + 1, restore_at=self.now())
+            guardstate.save(self.file, ledger)
             try:
                 self.api("PATCH", path, {"visibility": "private"})
             except Exception:
