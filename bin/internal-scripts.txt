@@ -37,3 +37,4 @@ bin/shell-mcp/aiw-shell-mcp.py         # 服务器服务 aiw-shell-mcp（服务�
 bin/shell-mcp/aiw-shell-mcp.service    # 同上（systemd 单元）
 bin/shell-mcp/aiw-shell-mcp.logrotate  # 同上（日志轮转）
 bin/rulefp.py                          # 规则总指纹的文件清单与算法，audit.py、mcp-rules.py 共用（2026-12-13）
+bin/ci/bridgerun.py
