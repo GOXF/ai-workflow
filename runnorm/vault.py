@@ -101,6 +101,7 @@ class Vault:
         row = self._match(self._items(project), name)
         binding, _ = self._binding(row, actor, recipient, project, attachment)
         self._check(actor, project, "grant")
+        self._check(recipient, project, "receive")
         token = secrets.token_urlsafe(32)
         self.db.execute("INSERT INTO deliveries VALUES(?,?,?,NULL)", (digest(token), binding, self.clock()+ttl))
         return token
@@ -125,6 +126,10 @@ class Vault:
                 path = Path(temp) / "item"
                 self.bw.get_attachment(row["id"], att_id, str(path))
                 data = path.read_bytes()
+            # Attachment bytes come from a separate read; reject a changed item before delivery.
+            current = self._match(self._items(project), name)
+            if self._binding(current, issuer, actor, project, attachment)[0] != binding:
+                raise V.VaultError("not available", V.EXIT_NOTFOUND)
         self._check(issuer, project, "grant")
         self._check(actor, project, "receive")
         now = self.clock()

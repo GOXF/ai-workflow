@@ -14,7 +14,7 @@ target_collection），secret 各子命令不用改就能走 API；连不上时 
   POST /object/item   PUT /object/item/<id>   POST /object/folder   POST /attachment?itemid=<id>（multipart file）
   POST /sync                                    立即从服务器同步
 """
-import json, os, time, uuid
+import json, os, sys, tempfile, time, uuid
 import urllib.error, urllib.parse, urllib.request
 from datetime import datetime, timezone
 
@@ -122,10 +122,16 @@ class ApiBw:
         return ((_req('GET', '/object/totp/' + item_id) or {}).get('data') or '').strip()
 
     def get_attachment(self, item_id, att_id, out):
+        if os.name == 'nt' and sys.version_info < (3, 13):
+            raise V.VaultError('此平台无法保证私有临时目录', V.EXIT_NOPLACE)
         data = _req('GET', '/object/attachment/%s?itemid=%s' % (att_id, item_id), binary=True, timeout=120)
-        fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, 'wb') as f:
-            f.write(data)
+        # Private sibling, then same-volume replacement: never inherit an existing file's broader access.
+        with tempfile.TemporaryDirectory(dir=os.path.dirname(os.path.abspath(out))) as tmp:
+            fresh = os.path.join(tmp, 'attachment')
+            fd = os.open(fresh, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, 'wb') as f:
+                f.write(data)
+            os.replace(fresh, out)
 
     def add_attachment(self, item_id, path):
         b = uuid.uuid4().hex

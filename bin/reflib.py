@@ -183,9 +183,10 @@ OPS = os.environ.get('AIW_OPS', '/root/ops')
 def ops_guard(cwd=None, root=None, ops=OPS):
     """ref new 防呆（2026-12-07 加）：当前目录或目标仓库根在服务器方法克隆 /root/ops 里就拒绝，
     返回提示文字；不在就返回 ''。/root/ops 由 cron 拉 main，直接在那里建条目会变成「未提交的改动」。"""
+    private = os.path.normcase(os.path.realpath(ops))
     def under(p):
-        p = os.path.realpath(p)
-        return p == ops or p.startswith(ops.rstrip('/') + '/')
+        p = os.path.normcase(os.path.realpath(p))
+        return p == private or p.startswith(private.rstrip(os.sep) + os.sep)
     cwd = os.getcwd() if cwd is None else cwd
     root = ROOT if root is None else root
     if under(cwd) or under(root):

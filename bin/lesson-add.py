@@ -9,7 +9,8 @@
 不记密码、令牌、IP 等私密值（收件箱虽私有，处理后要搬进公开归档）。"""
 import argparse, datetime, os, sys
 
-DEFAULT = os.path.join(os.environ.get('AIW_OPS', '/root/ops'), 'LESSONS.md')
+OPS = os.environ.get('AIW_OPS')
+DEFAULT = os.path.join(OPS, 'LESSONS.md') if OPS else '/root/ops/LESSONS.md'
 BJ = datetime.timezone(datetime.timedelta(hours=8))
 
 

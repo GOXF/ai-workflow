@@ -9,7 +9,7 @@
 src 就是要录的那个文件；notes 写原路径、权限、大小、sha256 前 12 位（指纹不是机密）。
 只打印条目名和状态，绝不打印值；附件下载到内存盘里只有 root 能读的临时目录，比完即删。
 """
-import grp, hashlib, os, pwd, shutil, subprocess, tempfile
+import hashlib, os, shutil, subprocess, tempfile
 import vaultlib as V
 
 KINDS = ('login', 'ssh', 'file')
@@ -30,6 +30,9 @@ def attach_paths(e):
 
 def file_meta(path):
     st = os.stat(path)
+    if os.name != 'posix':
+        return '%s（权限及属主未核，%d 字节，sha256 前 12 位 %s）' % (path, st.st_size, sha256_file(path)[:12])
+    import grp, pwd
     try:
         owner = '%s:%s' % (pwd.getpwuid(st.st_uid).pw_name, grp.getgrgid(st.st_gid).gr_name)
     except KeyError:

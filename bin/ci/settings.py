@@ -13,6 +13,7 @@ machines = 机器清单路径（默认 $AIW_MACHINES 或 $AIW_OPS/machines.json�
 claim_delay = 别台标签 / 公共池的任务排队超过这么多秒本机才接（风险低的先出手，docs/machine-pick.md 第 4 条；主服务器 60，A1 写 0）。"""
 import json, os, platform
 
+OPS = os.environ.get("AIW_OPS")
 DEFAULTS = {
     "label": "goxf-server",              # 本机认领的标签
     "max_total": 3,                      # 同时最多几个任务
@@ -23,11 +24,11 @@ DEFAULTS = {
     "role": "primary",
     "peer_labels": "goxf-server,goxf-a1",  # 各编译机的标签：别台的任务排队不算「调度看不见」
     "arch": "auto",                      # x64 / arm64；auto 按本机
-    "alerts": os.path.join(os.environ.get("AIW_OPS", "/root/ops"), "ALERTS.md"),     # 提醒写哪
+    "alerts": os.path.join(OPS, "ALERTS.md") if OPS else "/root/ops/ALERTS.md",     # 提醒写哪
     "runner_env": {},                    # 追加进编译机 .env 的变量（东京放工具链路径），只能写在设定文件里
     "mem_per_heavy_gb": 0,               # 按内存派（2026-12-13 加）：再开一个重任务要求本机可用内存 ≥ 这么多 G + 预留；0 = 不看内存
     "mem_reserve_gb": 1,                 # 给本机服务留的内存（G），按内存派时才用
-    "machines": os.environ.get("AIW_MACHINES", os.path.join(os.environ.get("AIW_OPS", "/root/ops"), "machines.json")),  # 机器清单（只读）
+    "machines": os.environ.get("AIW_MACHINES", os.path.join(OPS, "machines.json") if OPS else "/root/ops/machines.json"),  # 机器清单（只读）
     "claim_delay": 60,                   # 非本机标签的任务排队超过这么多秒才接（2026-12-13 加）
 }
 

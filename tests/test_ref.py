@@ -84,6 +84,14 @@ def main():
     ok(R.ops_guard('/home/me/clone', '/home/me/clone') == '', 'ref new：自己的克隆放行')
     ok(R.ops_guard('/root/ops-wt/x', '/root/ops-wt/x') == '', 'ref new：/root/ops-wt 这类相邻目录不误拦')
     with tempfile.TemporaryDirectory() as t:
+        root = os.path.join(t, 'private')
+        inside = os.path.join(root, 'nested')
+        os.makedirs(inside)
+        ok('走 PR' in R.ops_guard(inside, t, ops=root), '自定义私密目录含原生分隔符也拒绝')
+        ok(not R.ops_guard(root+'-copy', t, ops=root), '自定义相邻目录允许')
+        if os.name == 'nt':
+            ok('走 PR' in R.ops_guard(t, inside.upper(), ops=root), 'Windows 路径大小写归一')
+    with tempfile.TemporaryDirectory() as t:
         os.makedirs(os.path.join(t, 'references', 'items'))
         env = dict(os.environ, AIW_ROOT=t)
         r = subprocess.run([sys.executable, os.path.join(HERE, '..', 'bin', 'ref'), 'new', 'x-test', '--no-snapshot'],

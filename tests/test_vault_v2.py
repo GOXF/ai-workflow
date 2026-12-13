@@ -1,6 +1,6 @@
 """W12: mock vault + pinned #199 renderer. No system vault, shell or live files."""
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import redirect_stdout, redirect_stderr
+from contextlib import closing, redirect_stdout, redirect_stderr
 from copy import deepcopy
 import io
 import json
@@ -113,9 +113,8 @@ def render(tmp):
     return bytes(log) + b"".join(data for data, _ in after.values())
 
 
-def exercise(tmp):
-    path = tmp / "delivery.db"
-    bw, db, now = Fake(), open_store(path), [100]
+def exercise(tmp, path, db):
+    bw, now = Fake(), [100]
     roles = {"c": "catalog", "w": "write", "r": "rotate", "g": "grant", "x": "receive", "y": "receive"}
     allowed = lambda a, p, op: p == "p" and roles.get(a) == op
     clock = lambda: now[0]
@@ -163,6 +162,15 @@ def exercise(tmp):
     catalog = expect(0, "c")
     expect(8, "c", expected="old")
     assert expect(0, "c", expected=digest(catalog)) == catalog
+    items = bw.items
+    def revoke_recipient():
+        roles.pop("x")
+        return items()
+    bw.items = revoke_recipient
+    expect(5, "g", **grant)
+    assert db.execute("SELECT count(*) FROM deliveries").fetchone()[0] == 0
+    roles["x"] = "receive"
+    bw.items = items
     token = expect(0, "g", **grant)
     request = dict(name=name, issuer="g", token=token)
     expect(2, "y", **request)
@@ -174,6 +182,17 @@ def exercise(tmp):
     request["token"] = expect(0, "g", **grant, attachment="fake.bin")
     expect(2, "x", **request)
     request["attachment"] = "fake.bin"
+
+    download = bw.get_attachment
+    def replace_during_download(*args):
+        download(*args)
+        bw.rows[0]["revisionDate"] = "changed"
+    bw.get_attachment = replace_during_download
+    assert expect(2, "x", **request) is None
+    assert db.execute("SELECT count(*) FROM deliveries WHERE spent IS NOT NULL").fetchone()[0] == 0
+    bw.get_attachment = download
+    request["token"] = expect(0, "g", **grant, attachment="fake.bin")
+    catalog = expect(0, "c")
 
     def redeem(_):
         local = open_store(path)
@@ -199,7 +218,6 @@ def exercise(tmp):
     bw.wrong = True
     expect(6, "w", **entry)
     assert codes == set(range(9))
-    db.close()
     artifacts = (path.read_bytes() + encode(catalog).encode() + render(tmp)
                  + encode(package(ROOT, 1)).encode())
     private = [secret.encode(), rotated.encode(), token.encode(), request["token"].encode(),
@@ -210,6 +228,8 @@ def exercise(tmp):
 if __name__ == "__main__":
     stream = io.StringIO()
     with TemporaryDirectory() as td, redirect_stdout(stream), redirect_stderr(stream):
-        output, needles = exercise(Path(td))
+        path = Path(td) / "delivery.db"
+        with closing(open_store(path)) as db:
+            output, needles = exercise(Path(td), path, db)
     assert all(needle not in output + stream.getvalue().encode() for needle in needles)
     print("W12: 0..8; single redemption; rotation + revocation; #199 dry run / backup / repeat; no canaries")

@@ -92,8 +92,42 @@ check(api.target_collection() == ('o1', 'c1'), 'target_collection 找到「AI �
 api.sync()
 check(any(c[:2] == ('POST', '/sync') for c in calls), 'lastSync 很旧 → 读取前自动 POST /sync')
 d = tempfile.mkdtemp()
-api.get_attachment('i2', V.attachment_id(api.get_item('i2'), 'x.toml'), d + '/f')
-check(open(d + '/f', 'rb').read() == b'file-bytes' and oct(os.stat(d + '/f').st_mode)[-3:] == '600', '附件下载，文件权限 600')
+path = os.path.join(d, 'f')
+# Also replace a pre-existing, non-private test file without preserving its broad permissions.
+open(path, 'wb').write(b'old')
+os.chmod(path, 0o644)
+if os.name == 'nt' and sys.version_info < (3, 13):
+    try:
+        api.get_attachment('i2', 'att', path)
+        check(False, '无私有目录保证时应拒绝')
+    except V.VaultError as e:
+        check(e.code == V.EXIT_NOPLACE and open(path, 'rb').read() == b'old', '拒绝且保留旧文件')
+else:
+    api.get_attachment('i2', V.attachment_id(api.get_item('i2'), 'x.toml'), path)
+    check(open(path, 'rb').read() == b'file-bytes', '合成附件读回')
+    if os.name == 'nt':
+        import subprocess
+        ps = os.path.join(os.environ['SystemRoot'], 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+        verify = """
+$ErrorActionPreference = 'Stop'
+$sid = [System.Security.Principal.SecurityIdentifier]
+$me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$acl = [System.IO.File]::GetAccessControl($env:TEST_FILE)
+if ($acl.GetOwner($sid).Value -ne $me) {exit 1}
+$mine = $false
+foreach ($r in $acl.GetAccessRules($true,$true,$sid)) {
+    if ($r.AccessControlType -ne 'Allow') {continue}
+    $who = $r.IdentityReference.Value
+    if ($who -in @($me,'S-1-3-4')) {$mine=$true}
+    elseif ($who -notin @('S-1-5-18','S-1-5-32-544')) {exit 2}
+}
+if (-not $mine) {exit 3}
+"""
+        result = subprocess.run([ps, '-NoProfile', '-NonInteractive', '-Command', verify],
+                                env=dict(os.environ, TEST_FILE=path), timeout=30)
+        check(result.returncode == 0, 'Windows 附件权限：仅所有者与系统管理主体')
+    else:
+        check(os.stat(path).st_mode & 0o777 == 0o600, '附件下载，文件权限 600')
 open(d + '/up.txt', 'w').write('hello')
 api.add_attachment('i1', d + '/up.txt')
 check(any(c[1] == '/attachment?itemid=i1' and b'filename="up.txt"' in c[2] for c in calls if c[0] == 'POST'), '附件上传 multipart')
