@@ -1,9 +1,9 @@
 服务器编译机（2026-11-30 北京建立）
 
 先看这条（2026-12-01 用户定）
-• 派哪台机器：谁空谁跑，见 docs/machine-pick.md（2026-12-10 用户定，取代下文「私有仓库多机分工」「优先用 A1」里的派活顺序；资源上限照旧；调度改派已按谁空谁跑：原定机器在机器清单里写了 labels 的，忙或连不上、排队超 2 分钟就由服务器接走，没写的仍按下文离线判断，#134）。
-• 公共池、谁空谁先接（2026-12-13 加，依据：用户 2026-12-13 12:19 北京「不要存在什么项目只用什么编译…能不排队，能有空闲，能并发，一切以快速完成为基础」）：私有库的自托管任务不分项目、不点名某台机器，统一写 runs-on: [self-hosted, goxf-a1]（A1 先接，A1 满了慈云接；A1 受死规则限制改不了调度，标签名先沿用，放开后再改成通用名）；不再写 goxf-server 或某项目专属标签，必须 x86 的才写 goxf-server。慈云调度按此刻可用内存和负载决定再开几个重任务（settings.py mem_per_heavy_gb），不再固定 1 个。机器清单 machines.json 可写 "max_heavy": "auto"、"mem_per_heavy"；只有 MCP 桥的 Windows 机器写 "connect": "mcp-bridge"、"bridge_url"、"key_file"，machines-idle 经桥探测。
-• 生产机当编译机（2026-12-13 加，依据：用户 2026-12-13 12:30 北京「要…只需要保证他在80%的时候不进行这些就行」、12:31「生产机能接什么就接什么。门槛设置好就行」）：慈云调度经 MCP 桥派活（bin/ci/bridgerun.py，私密配置 bridge_runners），GitHub 令牌不放生产机，每个任务现发一次性注册串。CPU 或内存使用率任一 ≥ 80% 不接新任务，编译机低优先级运行，跑完自动注销。接：Windows 任务（runs-on: [self-hosted, windows]），写了 runs-on: [self-hosted, goxf-win] 的任务（表示 Windows 能跑、谁空谁接，如 node/pnpm 前端检查），排给开发机却等了 2 分钟以上的 Windows 任务。Linux 专属任务不接（生产机没 WSL、Docker，装 WSL 要重启，不装）。
+• 派哪台机器：谁空谁跑，见 docs/machine-pick.md（2026-12-10 用户定，取代下文「私有仓库多机分工」「优先用 A1」里的派活顺序；资源上限照旧）。调度按「谁空谁接」：任务只写需求，每台编译机按自己的能力接，有空位就接，不等原定机器、不等离线超时（2026-12-13 改，计划 docs/plans/any-free-machine.md，依据：用户 2026-12-13 14:29 北京「我要求的是所有任务都只有（谁空谁接），不止 linux 或者 windows。其他的也是这个规则。他们的区分无非就是什么机器能跑他们」、14:32「按推荐，批了」；取代原来的「原定机器忙或连不上、排队超 2 分钟才由服务器接走，否则按离线判断」）。
+• 公共池、谁空谁先接（2026-12-13 加，依据：用户 2026-12-13 12:19 北京「不要存在什么项目只用什么编译…能不排队，能有空闲，能并发，一切以快速完成为基础」）：私有库的自托管任务不分项目、不点名某台机器。runs-on 只写需求（2026-12-13 改，依据同上一条，取代原来的「统一写 [self-hosted, goxf-a1]，必须 x86 的才写 goxf-server」）：Linux 任务 runs-on: [self-hosted, goxf-any, linux]，Windows 任务 runs-on: [self-hosted, goxf-any, windows]；需要特定架构或工具再加 x64 / arm64 / docker / rust-xwin 等（原来写 goxf-server 表示「必须 x86」的，改写 [self-hosted, goxf-any, linux, x64]）；不写 goxf-server、goxf-a1、开发机标签这类具体机器标签。老写法不用急着改：机器标签按映射当需求（goxf-server、goxf-a1→linux，goxf-win、项目登记的开发机标签→windows，私密配置 label_needs 可改），照样进公共池。机器能力：主服务器 linux、x64；A1 linux、arm64；生产机等桥机器 windows、x64；工具标签由私密配置 caps 按机器追加，机器没声明的需求不接（实现 bin/ci/caps.py）。谁先出手按 docs/machine-pick.md 第 4 条的风险：A1 排队即接，主服务器排队超 1 分钟接，生产机超 2 分钟接（设定 claim_delay）；带某台机器自己标签的任务那台马上接。两台同时为一个任务起了编译机，GitHub 只派给一个，没接到活的那台 3 分钟内注销（bin/ci/reap.py）。慈云调度按此刻可用内存和负载决定再开几个重任务（settings.py mem_per_heavy_gb），不再固定 1 个。机器清单 machines.json 可写 "max_heavy": "auto"、"mem_per_heavy"；只有 MCP 桥的 Windows 机器写 "connect": "mcp-bridge"、"bridge_url"、"key_file"，machines-idle 经桥探测。
+• 生产机当编译机（2026-12-13 加，依据：用户 2026-12-13 12:30 北京「要…只需要保证他在80%的时候不进行这些就行」、12:31「生产机能接什么就接什么。门槛设置好就行」）：慈云调度经 MCP 桥派活（bin/ci/bridgerun.py，私密配置 bridge_runners），GitHub 令牌不放生产机，每个任务现发一次性注册串。CPU 或内存使用率任一 ≥ 80% 不接新任务，编译机低优先级运行，跑完自动注销。接（2026-12-13 改，和上一条同一套匹配）：需求里有 windows、且都在它能力内（windows、x64、登记的开发机标签、配置 caps）的任务；写了 goxf-win 的马上接，其余（goxf-any 的 Windows 任务、开发机的任务）排队超 2 分钟接（claim_delay 120 秒，生产机风险最高、最后出手），不再等开发机离线。Linux 专属任务不接（生产机没 WSL、Docker，装 WSL 要重启，不装）。
 • 草稿不跑、纯文档不跑、推送攒批（2026-12-13 加，依据同上；当天 GoPlus 最近 15 次运行 10 次被同分支新推送取消）：项目 CI 的 pull_request 写 types: [opened, synchronize, reopened, ready_for_review]，门槛任务加 if: github.event_name != 'pull_request' || !github.event.pull_request.draft；加 paths-ignore: ['docs/**', '**/*.md']（main 推送同样）。AI 在自己沙箱或空闲机器先跑门槛，绿了再 gh pr ready；同一个 PR 在排队或在跑时不追加推送，改完一批一次推。
 • 公开仓库：默认用 GitHub 自带机器（ubuntu-latest、ubuntu-24.04-arm、windows-latest、macos-latest），公开库这些都免费、不计分钟。
   GitHub 自带机器做不了或很吃力的情况：单个任务超过 6 小时；磁盘不够（Linux 机器空余约 14GB）；需要 GPU 或更大内存；依赖缓存超过 10GB 反复下载很慢；需要连服务器内网或读服务器上的东西。
@@ -16,14 +16,18 @@
 是什么
 • 服务器自己当 GitHub Actions 的编译机，跑在它上面的任务不占 GitHub 额度。
 • 默认只服务 GOXF 的私有仓库；公开仓库默认不接（别人的 PR 会在服务器上跑代码，且公开仓库在 GitHub 上本来免费），例外见上面「先看这条」。
-• 一个调度服务 goxf-ci（systemd）每分钟查一次所有私有仓库，有任务在等标签 goxf-server 的编译机，就用 GitHub 令牌临时注册一个一次性编译机去跑，跑完自动注销、删工作目录。新仓库不用做任何注册。
+• 一个调度服务 goxf-ci（systemd）每分钟查一次所有私有仓库，有本机能跑的排队任务（见上「公共池」），就用 GitHub 令牌临时注册一个一次性编译机（带上任务的全部标签）去跑，跑完自动注销、删工作目录。新仓库不用做任何注册。
 
 怎么用（仓库的流程文件里）
-• Linux 能做的（脚本检查、类型检查、lint、测试、前端构建、用 cargo-xwin 交叉编译 Windows exe）：runs-on: [self-hosted, goxf-server]
-• 很轻的任务（脚本语法检查这类几秒钟、几乎不占内存的）再加 light：runs-on: [self-hosted, goxf-server, light]，可以和别的任务并行。
+• runs-on 只写需求，不写具体机器（2026-12-13 改，取代原来的「Linux 写 [self-hosted, goxf-server]、必须 Windows 写 windows-latest」，依据见「先看这条」公共池一条）：
+  - Linux 能做的（脚本检查、类型检查、lint、测试、前端构建、用 cargo-xwin 交叉编译 Windows exe）：runs-on: [self-hosted, goxf-any, linux]
+  - 必须 Windows 的（WinUI、要在 Windows 上跑的测试、exe 编译）：runs-on: [self-hosted, goxf-any, windows]（生产机、开发机按能力接，不占 GitHub 额度）
+  - 要特定架构或工具再加：x64（x86 Docker、只有 x64 预编译包的步骤）、arm64、docker 等；机器在私密配置 caps 声明过才接，没人声明就一直排队并提醒。
+  - 老写法 [self-hosted, goxf-server]、[self-hosted, goxf-a1]、[self-hosted, goxf-win]、开发机标签照样进公共池（按映射当需求），改到时顺手换成新写法。
+• 很轻的任务（脚本语法检查这类几秒钟、几乎不占内存的）再加 light：runs-on: [self-hosted, goxf-any, linux, light]，可以和别的任务并行。
 • 没代码的仓库（纯文档、只同步上游的 fork、刚建的新仓库）不用写完整 CI，复制 templates/ci-min/min-check.yml 即可，见 docs/ci-min.md（2026-12-11 加，依据：用户 2026-12-11 11:28 北京「要」）。有代码的项目仍要完整 CI。
 • 并行规则：同时最多 3 个任务；没标 light 的算吃内存的任务，一次只跑 1 个。
-• 必须 Windows 的（exe 编译）：runs-on: windows-latest（占 GitHub 额度，私有仓库每月免费额度有限）
+• windows-latest 等 GitHub 自带机器：私有库只在自建机器都跑不了时用（占 GitHub 额度，Windows 按 2 倍扣，先问用户）。
 • 本地电脑默认不编译（用户 2026-11-30 定：本地空间不够；只有很耗资源或要加速时才在本地编译）。
 
 放在哪、占多少
@@ -67,18 +71,18 @@
 • 令牌：读 /root/keys/github-pat.txt（需要 Administration、Actions 权限）；令牌换新后无需改这里。
 
 ## 东京 A1 编译机（ARM）（2026-12-08 北京 加，计划 docs/plans/a1-runner.md）
-• 是什么：东京 Oracle A1（aarch64），和主服务器同一份调度程序 bin/ci/dispatch.py，只认标签 goxf-a1（light 规则一样：runs-on: [self-hosted, goxf-a1, light] 可并行）。两台标签分开，同一任务不会两台都注册。地址、登录见服务器私密说明 machines.md。
-• 机器设定（bin/ci/settings.py）：标签、并发、重任务数、私密配置路径、角色、架构可由环境变量 GOXF_CI_<键大写> 或设定文件（GOXF_CI_SETTINGS 指的 JSON）设；什么都不设 = 主服务器原值（goxf-server、共 3、重任务 1、primary），所以主服务器行为不变。东京用 bin/ci/a1/settings.json：role secondary（只接自己标签，不做溢出、卡住重跑、开发机改派），重任务 = 核数-1、共 = 重任务+2（auto，升配后重启服务即重算），编译机程序按架构下 linux-arm64，编译机带 ARM64 标签。
-• 优先用 A1（2026-12-08 加，依据：用户 2026-12-08 18:51 北京「那就这样做吧，合理的利用上他」；A1 升到 4 核 24G，编译可用约 17G、同时 5 个，主服务器只有 7G 且跑着服务）：自托管编译的任务，凡是下面「能接」的，默认 runs-on 用 goxf-a1（轻任务加 light）；主服务器 goxf-server 只接「不能接」的 x86 专属任务（x86 Docker、只有 x64 预编译包的步骤等）。拿不准先在 A1 跑一次，失败再写明原因改回 goxf-server。项目改 runs-on 由项目自己做。
-• 能接：Rust 用 cargo-xwin 出 Windows exe（--target x86_64-pc-windows-msvc）；Go 设 GOOS=windows GOARCH=amd64；前端 TS/Vue（pnpm build）；.NET dotnet publish -r win-x64（不含 AOT）；Python 脚本检查。工具链路径与主服务器相同（/data/ci/cache/rustup、cargo、xwin），项目流程只改 runs-on 标签。
+• 是什么：东京 Oracle A1（aarch64），和主服务器同一份调度程序 bin/ci/dispatch.py，按能力接（linux、arm64）：带 goxf-a1 的任务马上接，其余需求 ⊆ 能力的任务排队即接（claim_delay 0，风险最低先出手）；两台可能同时为一个任务注册，GitHub 只派一个，多余的 3 分钟内注销（2026-12-13 改，取代「只认标签 goxf-a1，两台标签分开」）。地址、登录见服务器私密说明 machines.md。
+• 机器设定（bin/ci/settings.py）：标签、并发、重任务数、私密配置路径、角色、架构可由环境变量 GOXF_CI_<键大写> 或设定文件（GOXF_CI_SETTINGS 指的 JSON）设；什么都不设 = 主服务器原值（goxf-server、共 3、重任务 1、primary），所以主服务器行为不变。东京用 bin/ci/a1/settings.json：role secondary（只接活，按能力接；不做溢出、卡住重跑、取消重跑、转公开，2026-12-13 改，取代「只接自己标签」），重任务 = 核数-1、共 = 重任务+2（auto，升配后重启服务即重算），编译机程序按架构下 linux-arm64，编译机带 ARM64 标签。
+• A1 先接（2026-12-08 加；2026-12-13 改为由 claim_delay 实现，runs-on 不再写 goxf-a1，见「先看这条」公共池）：A1 4 核 24G、编译可用约 17G，排队即接；下面「不能接」的任务写 runs-on 时加 x64，A1 就不会接。拿不准先不加 x64 跑一次，失败再写明原因加 x64。项目改 runs-on 由项目自己做。
+• 能接：Rust 用 cargo-xwin 出 Windows exe（--target x86_64-pc-windows-msvc）；Go 设 GOOS=windows GOARCH=amd64；前端 TS/Vue（pnpm build）；.NET dotnet publish -r win-x64（不含 AOT）；Python 脚本检查。工具链路径与主服务器相同（/data/ci/cache/rustup、cargo、xwin），项目流程不用为 A1 改任何东西。
 • 不能接：C# WinUI、要在 Windows 上跑的测试、x86 Docker 镜像（ARM 机器构建出来不对架构）、用了只有 x64 预编译包的步骤（实测为准）。
 • 资源上限（bin/ci/a1/limits.sh，每次服务启动按当前硬件算）：内存留 6G 给系统和 keepalive，MemoryMax = 总内存-6G、MemoryHigh 再少 1G、不用虚拟内存；CPU = 核数×100%-50%；低优先级、IO idle；单任务最长 3 小时。/data/ci 是 25GB 稀疏镜像（/data/ci.img），用到 80% 清缓存。
 • 放在哪：调度程序是本仓库的只读克隆 /opt/goxf-ci（公开仓库，不用令牌），更新 goxf-ci-update（git pull，有任务在跑就不重启）；设定 /etc/goxf-ci/settings.json；令牌运行副本 /root/keys/github-pat.txt（600 root，库里条目 ai-workflow/github.com/github-pat）；提醒只写 /data/ci/alerts.md 和 journalctl -u goxf-ci（东京没有 /root/ops）。
 • 安装 / 卸载：root 跑 bin/ci/a1/install.sh [分支]（装前状态存 /root/ci-preinstall/）；卸载 bin/ci/a1/uninstall.sh（停服务、删 /data/ci、ci 用户、软链；系统包加 --purge-packages 才删）。不碰实例规格、不停 keepalive.service（用户 2026-12-08 10:08 北京：升级配置不用 AI 做、别碰）。
 • 新增或变更共享基础设施（编译机、调度、通用脚本）的 PR，完成条件加一条：列出受影响项目，各开切换 PR 或在服务器 projects.md 记待切；项目开工时核对自己 ci.yml 的 runs-on 和本文件现有编译机（2026-12-08 加，依据：教训「纠正」12-08，A1 合并后 feige-qwen-bot 仍排队 22 分钟）。
-• A1 离线改派：A1 不报心跳，主服务器调度看 goxf-a1 任务——排队超 3 分钟还没有 A1 自己的编译机在线算离线，连续超 10 分钟在 ALERTS.md 写一条（同一状态只写一次，恢复再写一条），再把排队超 3 分钟的 goxf-a1 任务临时改派服务器（按重任务算；标了 ARM64、Windows 的不接，只提醒），做法同下文「开发机离线」（bin/ci/dispatch.py）（2026-12-09 加，依据：全流程走查，用户 2026-12-09 21:11 北京批）。
-• 回滚：东京 systemctl disable --now goxf-ci；项目任务标签 goxf-a1 改回 goxf-server。
-• 注意：项目改用 goxf-a1 前，主服务器要先跑上本版调度（合并后空闲时 systemctl restart goxf-ci）：老版本会把排队的 goxf-a1 运行当成「看不见」，15 分钟后 cancel+rerun。
+• A1 离线：不用单独改派，goxf-a1 和公共池的 Linux 任务排队超 1 分钟主服务器就按能力接；只有 A1 能跑的（arm64）任务谁都接不了时，主服务器在 ALERTS.md 写一条（2026-12-13 改，取代「排队超 3 分钟、离线 10 分钟才改派服务器」）。
+• 回滚：东京 systemctl disable --now goxf-ci；主服务器照常按能力接 Linux 任务。
+• 注意：项目改用 goxf-any 写法前，主服务器和 A1 都要先跑上「谁空谁接」版调度（合并后空闲时重启，见 PR #165 部署步骤）：老版本不认 goxf-any，任务会一直排队，主服务器老版本还会 15 分钟后 cancel+rerun。
 
 ## 合并前查绿的例外
 修主线的 PR（目的就是让红的主线转绿）在标题写「修主线」（或正文单独一行以「修主线」开头；正文顺带提到不算），merge-check 在它自身全绿时放行（用户 2026-12-02 12:29 北京确认保留）。修主线的 PR 单独合，不进打包：主线红时打包永远绿不了。
@@ -90,7 +94,7 @@
 • 门槛拆成并行任务，按重量分：
   - 开发机：最重的那步（通常是测试，含只能在 Windows 跑的测试）。
   - 服务器：其余步骤拆成两三个 light 任务（如 typecheck+lint、build+产物检查），不占「重任务一次只跑 1 个」的名额。
-  - 开发机离线超过 10 分钟：调度程序把重任务改派服务器，并在用户的提醒入口（不弹窗）留一条「开发机编译机离线」。已实现（bin/ci/dispatch.py，2026-12-02）：服务器临时起的编译机带上开发机标签把任务接走；只对私密配置里写了 reassign 的仓库生效，项目要先确认任务在 Linux 也能跑（Windows 专属步骤加 if: runner.os == 'Windows'）；标了 windows 的任务只提醒。提醒入口 = 服务器 /root/ops/ALERTS.md，由每小时教训任务报给用户（2026-12-09 改，依据：全流程走查，用户 2026-12-09 21:11 北京批）（取代原来的「每天 21:00 汇总」）。
+  - 开发机忙或离线：开发机标签按 Windows 需求算，排队超 2 分钟由生产机等桥机器按能力接；离线超过 10 分钟在用户的提醒入口（不弹窗）留一条「开发机编译机离线」（2026-12-13 改，取代「离线 10 分钟后改派服务器、只对写了 reassign 的仓库」，依据见「先看这条」；用户 14:32 批「开发机任务按 Windows 算」）。任务其实 Linux 也能跑的，runs-on 改写 [self-hosted, goxf-any, linux]，或私密配置 label_needs 把该开发机标签映射成 linux。提醒入口 = 服务器 /root/ops/ALERTS.md，由每小时教训任务报给用户（2026-12-09 改，依据：全流程走查，用户 2026-12-09 21:11 北京批）（取代原来的「每天 21:00 汇总」）。
   - 任务排队超过 10 分钟：在提醒入口留一条「<仓库> PR #<号> 任务 <id> 已排队 N 分钟」，每个任务只留一次；注册编译机报 409（同名残留）时自动删掉同名的离线残留再注册一次（2026-12-04 加，依据：教训 2026-12-03 feige-qwen-bot 两条）。
   - 调度看不见的排队运行（2026-12-05 加，依据：教训 2026-12-04 actions/runs?status=queued 筛选查不到一条排队中的运行）：除筛选外再看最近 20 条运行里没结束的；任务不在等待列表里的排队运行，超 10 分钟提醒，超 15 分钟自动 cancel 再 rerun 一次（bin/ci/stuck.py，做过的记在 /data/ci/stuck.json，每个运行只重跑一次，之后还卡只提醒）；看得见、只是服务器忙在排的不动。顺带修好「排队超 10 分钟提醒」原来读的是已清空的表、从没提醒过。
   - 调度程序代码在本仓库 bin/ci/dispatch.py，服务器直接跑 /root/ops 里的这份；改调度走 PR，合并后在没有任务跑时重启 goxf-ci 生效。

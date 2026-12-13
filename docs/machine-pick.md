@@ -58,5 +58,6 @@
 
 1. 已做：`bin/machines-idle.py`（只读查空闲、按比法排序）、`templates/machines.example.json`、测试 `tests/test_machines_idle.py`。
 2. 后续 PR：machines-idle 先走 MCP 查（现在走 SSH），MCP 不通退 SSH。
-3. 已做（#134）：`bin/ci/dispatch.py` 改派用同一套比法（`bin/ci/pickwatch.py`，探测共用 `bin/pick.py`，每台缓存 60 秒）：机器清单里给机器写 `labels`（它编译机的标签），原定机器忙或连不上、任务排队超 2 分钟，服务器就接走（仍只接写了 reassign 的仓库，Windows、ARM64 任务只提醒）；原定机器空闲不抢；但旧的离线判断成立（机器空着、编译机程序挂了）仍接走（#136）。清单里没写的机器退回旧判断（离线 10 分钟、A1 排队 3 分钟）。取代「开发机离线 10 分钟才改派」「A1 优先」。
-4. 后续：各项目 CI 的 runs-on 改为调度可改派的写法，由项目自己做；本仓库开计划 PR。
+3. 已做（#134，2026-12-13 由下一条取代）：调度改派曾用 `bin/ci/pickwatch.py` 看原定机器忙不忙（忙或连不上、排队超 2 分钟才接走）；`pickwatch.py` 保留给以后按清单探测用，调度不再调用。
+4. 已做（2026-12-13，计划 docs/plans/any-free-machine.md，依据：用户 2026-12-13 14:29 北京「我要求的是所有任务都只有（谁空谁接）……他们的区分无非就是什么机器能跑他们」、14:32「按推荐，批了」）：所有编译任务谁空谁接。任务 runs-on 只写需求（[self-hosted, goxf-any, linux] / [self-hosted, goxf-any, windows]，可加 x64、arm64、docker 等），老写法的机器标签按映射当需求（goxf-server、goxf-a1→linux，goxf-win、开发机标签→windows）；每台编译机声明能力（`bin/ci/caps.py`，设定 caps + 私密配置 caps），需求 ⊆ 能力且有空位就接，不等原定机器、不等离线超时。第 4 条的风险顺序用「排队多久才出手」实现（设定 claim_delay：A1 0 秒、主服务器 60 秒、生产机 120 秒），带某台机器自己标签的任务那台马上接。两台同时接到同一任务时多出的编译机 3 分钟内注销（`bin/ci/reap.py`）。取消、重跑、转公开、溢出、卡住检查仍只有主服务器做。CI 写法见 CI.md「先看这条」「怎么用」。
+5. 后续：各项目 CI 的 runs-on 换成需求写法，由项目自己做（老写法照样进公共池，不急）；生产机接 Linux 任务要装 WSL2 或 Docker，另批。

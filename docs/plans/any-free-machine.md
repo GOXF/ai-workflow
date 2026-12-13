@@ -36,8 +36,11 @@
 
 ## 任务清单
 - [x] A1 设定 mem_per_heavy_gb / mem_reserve_gb（bin/ci/a1/settings.json）
-- [ ] settings.py 读 caps、label_needs、claim_delay
-- [ ] dispatch.py classify 改成「需求 ⊆ 能力」；secondary 也按能力接
-- [ ] bridgerun.accepts 改用同一套匹配
-- [ ] 测试 tests/test_any_free.py
-- [ ] docs/machine-pick.md、CI.md 更新「实现」一节
+- [x] settings.py 读 caps、label_needs、claim_delay
+- [x] dispatch.py classify 改成「需求 ⊆ 能力」；secondary 也按能力接
+- [x] bridgerun.accepts 改用同一套匹配
+- [x] 测试 tests/test_any_free.py
+- [x] docs/machine-pick.md、CI.md 更新「实现」一节；CI.md、WORKFLOW ③6 的 runs-on 写法改为只写需求（用户：「工作流的规则也调整成这样」）
+- [x] 重复认领兜底：没接到活的编译机 3 分钟后注销（reap.py）
+- [ ] 部署（另批）：主服务器、A1 重启调度；私密配置加 caps / label_needs
+- [ ] 验收 1–4 真机实测（部署后，按 docs/ci-sandbox.md 建测试仓库）
