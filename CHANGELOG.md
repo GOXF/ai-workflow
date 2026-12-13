@@ -1,5 +1,9 @@
 # 修改记录（公开部分）
 
+## 2026-12-13 北京 · 教训收尾：21 条待批条目归档，待批行写 PR 号（依据：用户 2026-12-13 11:38 北京「要」「为什么没归档？这是不是也是bug」）
+- lessons/archive.md：补归档 2026-12-11 至 12-13 的 21 条（对应 #142、#146–#156、35be9a2，或不升格）。
+- lessons/README.md 加「待批要收尾」：[~] 行尾写「待批 #PR号」，合并人当场收尾，每小时查收件箱时 PR 已合并或用户已答的 [~] 当次归档。
+- 不影响老AI：只改教训处理流程（Hark 定时任务做），不加项目 AI 步骤。
 ## 2026-12-13 北京 · 规则总指纹（依据：用户 2026-12-13 11:09 北京「要，实际应该是对工作流的所有指纹吧？」；教训 2026-12-13 Hark 只对 GLOBAL-RULES，onboarding、WORKFLOW 改了未重读）
 - bin/audit.py --fp 多打一行「规则总指纹」：GLOBAL-RULES、onboarding、WORKFLOW、STANDARD、CI、skills、AGENTS、lessons/README、templates/reply、templates/OPENING*、docs/*.md（不含 docs/plans）合算；--fp --all 列每份指纹。
 - GLOBAL-RULES「副本核对」改为对总指纹，变了用 --all 找出变了的重读；onboarding 第 1 步同步。merge.py --fp 仍用 GLOBAL-RULES 指纹，不改。
