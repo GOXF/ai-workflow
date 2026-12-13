@@ -5,6 +5,9 @@
 - bin/ci/dispatch.py：run_one 改 Popen 登记给 reap，主循环每轮先收尾；超时 3 小时改为结束整棵进程树；私密配置新键 no_reassign（仓库或「仓库:任务名开头」），A1、开发机改派都跳过，默认空。
 - 说明写在 dispatch.py、reap.py 文件头，不改 CI.md 等规则文件（规则指纹不变）；tests/test_reap.py、test_dispatch.py 加用例；check.yml 跑 test_reap。
 - 不影响老AI：只改调度脚本，不加项目 AI 步骤。
+## 2026-12-13 北京 · 教训：查进程禁带参数列的 ps（依据：教训 12-11 pgrep -a、12-13 ps -eo args，同类第 2 次；待用户批）
+- GLOBAL-RULES 三·安全：查进程句扩到带参数列的 ps 与 /proc/*/cmdline；为留字节把「12-04 加，12-05 改」日期挪进 docs/global-rules-detail.md。
+- lessons/archive.md 归档本次 2 条（1 条规则、1 条不升格）。
 ## 2026-12-13 北京 · 生产机当编译机：慈云经桥派活，80% 门槛（依据：用户 2026-12-13 12:30「要…只需要保证他在80%的时候不进行这些就行」、12:31「能接什么就接什么。门槛设置好就行」）
 - 新 bin/ci/bridgerun.py：只有 MCP 桥的 Windows 机器，慈云生成一次性注册串经桥启动编译机；CPU 或内存 ≥ gate%（默认 80）不接，max 个在跑不接，一轮一台最多发一个；低优先级运行；空任务目录自动删。
 - bin/ci/dispatch.py：排队任务里慈云不接、桥机器能接的（windows / goxf-win / 开发机等超 2 分钟的 Windows 任务）交给 bridgerun；这些运行不算「调度看不见」。
