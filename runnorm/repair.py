@@ -124,11 +124,11 @@ class Repairs:
         op = proposal.action(project)
 
         def current():
-            return (self.record(project, sig)["state"] == "reviewed"
-                    and self.actions.allowed(row["reviewer"], project, "review") is True
-                    and port.baseline(project, row["file"]) == row["original"])
+            return (port.baseline(project, row["file"]) == row["original"]
+                    and self.record(project, sig)["state"] == "reviewed"
+                    and self.actions.allowed(row["reviewer"], project, "review") is True)
 
-        status = self.actions.execute(row["author"], op, ticket, port, current)
+        status = self.actions.execute(row["author"], op, ticket, port, current=current)
         if status != "denied":
             with writing(self.db):
                 if self.record(project, sig)["state"] in ("reviewed", "pending"):

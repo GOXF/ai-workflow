@@ -52,6 +52,7 @@ def finish_during_grant(tmp):
     assert ops.send("agent", send, "n", port, rem, slot) == "blocked"
     assert not port.calls and not db.execute("SELECT 1 FROM slots WHERE status='unknown'").fetchone()
     assert ops.execute("agent", send, "n", port) == "denied"
+    assert ops.execute("agent", send, "n", port, current=lambda: True) == "denied" and not port.calls
     db.close()
 
 
@@ -97,6 +98,24 @@ def exercise(tmp):
         return True
     assert ops.execute("agent", update, "w", port, revoked) == "blocked"
     assert len(port.calls) == 1 and ops.record(update)["reason"] == "authorization changed"
+    grants.add("writeback")
+    next_edit = Action("p", "writeback", tid, "S-6", "new edit")
+    reads = []
+
+    def withdraw_role(ticket):
+        reads.append(ticket)
+        if len(reads) == 2:
+            grants.remove("writeback")
+        return dict(next_edit.expected("agent"), expires=4102444800)
+
+    ops.reader = withdraw_role
+    assert ops.execute("agent", next_edit, "v6", port) == "blocked"
+    assert len(port.calls) == 1 and len(reads) == 2
+    grants.add("writeback")
+    final = Action("p", "writeback", tid, "S-7", "last edit")
+    ops.reader = lambda _: dict(final.expected("agent"), expires=4102444800)
+    assert ops.execute("agent", final, "v7", port, current=revoked) == "blocked"
+    assert len(port.calls) == 1
     refused(ops.record, Action("p", "notify", tid, digest(slot), "other message"))
     db.close()
     print("W11: independent action grants; preview + revoke; zero unauthorized writes; queued != delivered")

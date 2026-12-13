@@ -113,7 +113,7 @@ class Runs:
             allowed = {"dispatch": {"queued"}, "cancel": {"queued", "running"}, "comment": TERMINAL}
             return latest["released"] is None and latest["state"] in allowed[kind]
 
-        return self.actions.execute(run.owner, action, ticket, port, eligible)
+        return self.actions.execute(run.owner, action, ticket, port, current=eligible)
 
     def release(self, run, port):
         # Reclaim a reservation only. No PID or directory manipulation from a job list.

@@ -108,6 +108,26 @@ def demo(tmp):
     assert not ctl.view("other")
     page = overlay(original(), runs=ctl.view("a"))
     assert 'id="cilive"' in page and "尝试 2" in page and "未核实" in page and "已释放" in page
+    # Each ticket is still valid, but the action is no longer appropriate when it returns.
+    for kind in ("dispatch", "cancel"):
+        port.state = "queued" if kind == "dispatch" else "running"
+        reads = []
+
+        def changed(ticket):
+            reads.append(ticket)
+            if len(reads) == 2:
+                if kind == "dispatch":
+                    primary[0] = False
+                else:
+                    port.state = "success"
+            return dict(second.action(kind).expected("alice"), expires=4102444800)
+
+        ctl.actions.reader = changed
+        assert ctl.execute(second, kind, "fresh", port) == "blocked"
+        assert len(reads) == 2 and len(port.calls) == 3
+        primary[0] = True
+    assert ctl.record(second)["state"] == "success"
+    assert "success" in overlay(original(), runs=ctl.view("a"))
     db.close()
     print("W15: one local launch, timeout + restart, one cancel/comment, old epoch fenced, #199 job evidence")
 

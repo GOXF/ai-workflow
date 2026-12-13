@@ -81,6 +81,28 @@ def exercise(tmp):
     assert not fixes.review("q", sig, other, "reviewer", lambda s: sig)
     assert fixes.authorize("q", sig, other, "test-only", port) == "stopped"
     assert fixes.record("q", sig)["outcome"].endswith("retain baseline")
+    for project in ("baseline-change", "reviewer-revoked"):
+        for event in ("one", "two"):
+            record(project, event)
+        verify = lambda s: sig if s == source else "pass"
+        proposal = fixes.draft(project, sig, source, OLD, NEW, verify)
+        assert fixes.review(project, sig, proposal, "reviewer", verify)
+        reads = []
+
+        def changed(ticket):
+            reads.append(ticket)
+            if len(reads) == 2:
+                if project == "baseline-change":
+                    port.baseline = lambda *_: digest("changed")
+                else:
+                    ops.allowed = lambda actor, p, kind: actor == "author"
+            return dict(proposal.action(project).expected("author"), expires=4102444800)
+
+        ops.reader = changed
+        assert fixes.authorize(project, sig, proposal, "fresh", port) == "blocked"
+        assert fixes.record(project, sig)["state"] == "stopped" and len(reads) == 2
+        port.baseline = lambda *_: digest(source)
+        ops.allowed = allowed
     assert len(port.calls) == 1
     with snapshot(CONSOLE) as z:
         assert digest(z.read(PATH)) == digest(source.encode())

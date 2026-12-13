@@ -62,11 +62,14 @@ class Actions:
             return self.writer is None
         return row["phase"] == "active" and self.writer is not None and self.writer.binding == tuple(row)[:4]
 
+    def _still_authorized(self, actor, action):
+        return self.allowed(actor, action.project, action.kind) is True and self._current_writer(action)
+
     def permitted(self, actor, action, ticket):
         return (bool(actor and ticket) and self._current_writer(action)
                 and self.allowed(actor, action.project, action.kind) is True
                 and guardstate.permits(ticket, action.expected(actor), self.reader)
-                and self._current_writer(action))
+                and self._still_authorized(actor, action))
 
     def record(self, action):
         row = self.db.execute("SELECT * FROM effects WHERE id=?", (action.key,)).fetchone()
@@ -107,10 +110,13 @@ class Actions:
             return self._save(action, "confirmed", "readback", result["proof"])
         return old["status"]
 
-    def execute(self, actor, action, ticket, port, prepare=None):
+    def execute(self, actor, action, ticket, port, prepare=None, *, current=None):
+        """Prepare once; check live eligibility after the last approval read, not before it."""
         if action.kind in {"acceptance", "cutover", "retire"}:
             return "denied"  # Review tickets never authorize an external effect.
-        return self._run(actor, action, ticket, port, prepare, None)
+        if action.kind == "notify":
+            current = None  # Only _notify may bind a slot. Still check for unsafe pilot writers.
+        return self._run(actor, action, ticket, port, prepare, current)
 
     def _run(self, actor, action, ticket, port, prepare, current):
         with ExitStack() as held:
@@ -140,8 +146,12 @@ class Actions:
     def _submit(self, actor, action, ticket, port, current):
         if not self.permitted(actor, action, ticket):
             return self._save(action, "blocked", "authorization changed")
-        if current and current() is not True:
-            return self._save(action, "blocked", "reservation changed")
+        if current is not None:
+            if current() is not True:
+                reason = "reservation changed" if action.kind == "notify" else "object changed"
+                return self._save(action, "blocked", reason)
+            if not self._still_authorized(actor, action):
+                return self._save(action, "blocked", "authorization changed")
         try:
             result = port.apply(action.key, action)
         except (OSError, TimeoutError):
