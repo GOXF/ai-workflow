@@ -83,7 +83,7 @@ def run_merge(extra):
         return {}
     mg.api, mg.fp_ok = fake_api, lambda fp, path=None: (True, 'ok')
     mg.subprocess.call = lambda cmd: 0
-    sys.argv = ['merge.py', 'o/r', '9'] + extra
+    sys.argv = ['merge.py', 'o/r', '9', '--auth', '合并 #9 测试'] + extra
     try: mg.main()
     except SystemExit as e: return calls, e.code
     return calls, 0
