@@ -1,0 +1,12 @@
+[workspace]
+resolver = "2"
+
+[package]
+name = "runnorm-baseline"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "runnorm-baseline"
+path = "baseline/main.rs"
