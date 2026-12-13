@@ -2,6 +2,8 @@
 
 先看这条（2026-12-01 用户定）
 • 派哪台机器：谁空谁跑，见 docs/machine-pick.md（2026-12-10 用户定，取代下文「私有仓库多机分工」「优先用 A1」里的派活顺序；资源上限照旧；调度改派已按谁空谁跑：原定机器在机器清单里写了 labels 的，忙或连不上、排队超 2 分钟就由服务器接走，没写的仍按下文离线判断，#134）。
+• 公共池、谁空谁先接（2026-12-13 加，依据：用户 2026-12-13 12:19 北京「不要存在什么项目只用什么编译…能不排队，能有空闲，能并发，一切以快速完成为基础」）：私有库的自托管任务不分项目、不点名某台机器，统一写 runs-on: [self-hosted, goxf-a1]（A1 先接，A1 满了慈云接；A1 受死规则限制改不了调度，标签名先沿用，放开后再改成通用名）；不再写 goxf-server 或某项目专属标签，必须 x86 的才写 goxf-server。慈云调度按此刻可用内存和负载决定再开几个重任务（settings.py mem_per_heavy_gb），不再固定 1 个。机器清单 machines.json 可写 "max_heavy": "auto"、"mem_per_heavy"；只有 MCP 桥的 Windows 机器写 "connect": "mcp-bridge"、"bridge_url"、"key_file"，machines-idle 经桥探测。
+• 草稿不跑、纯文档不跑、推送攒批（2026-12-13 加，依据同上；当天 GoPlus 最近 15 次运行 10 次被同分支新推送取消）：项目 CI 的 pull_request 写 types: [opened, synchronize, reopened, ready_for_review]，门槛任务加 if: github.event_name != 'pull_request' || !github.event.pull_request.draft；加 paths-ignore: ['docs/**', '**/*.md']（main 推送同样）。AI 在自己沙箱或空闲机器先跑门槛，绿了再 gh pr ready；同一个 PR 在排队或在跑时不追加推送，改完一批一次推。
 • 公开仓库：默认用 GitHub 自带机器（ubuntu-latest、ubuntu-24.04-arm、windows-latest、macos-latest），公开库这些都免费、不计分钟。
   GitHub 自带机器做不了或很吃力的情况：单个任务超过 6 小时；磁盘不够（Linux 机器空余约 14GB）；需要 GPU 或更大内存；依赖缓存超过 10GB 反复下载很慢；需要连服务器内网或读服务器上的东西。
   磁盘不够不用问，先自己腾：在流程开头加一步删掉机器上预装但用不到的东西（Linux 上如 /usr/share/dotnet、/usr/local/lib/android、/opt/ghc、/opt/hostedtoolcache/CodeQL，以及 docker image prune -af），一般能多出 20GB 以上。每个任务都是一台全新的临时机器，删的只是这台，任务结束整台作废，不影响别的任务和仓库，下次任务又是完整的。删前确认本流程确实用不到（例如要 .NET 就别删 dotnet）。Windows、Mac 机器空间本来较大，一般不用删。腾了还不够，再按下面问用户。

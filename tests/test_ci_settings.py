@@ -27,3 +27,8 @@ assert settings.load(env={})['runner_env'] == {} and settings.load(env={})['aler
 f = tempfile.mktemp(); json.dump({'runner_env': {'CARGO_HOME': '/x'}}, open(f, 'w'))
 assert settings.load(env={'GOXF_CI_SETTINGS': f})['runner_env'] == {'CARGO_HOME': '/x'}; os.remove(f)
 print('test_ci_settings runner_env 通过')
+s = settings.load(env={}, cpus=8)
+assert (s['mem_per_heavy_gb'], s['mem_reserve_gb']) == (0.0, 1.0), s
+s = settings.load(env={'GOXF_CI_MEM_PER_HEAVY_GB': '1.5', 'GOXF_CI_MAX_HEAVY': 'auto'}, cpus=8)
+assert (s['mem_per_heavy_gb'], s['max_heavy']) == (1.5, 7), s
+print('test_ci_settings 按容量派 通过')

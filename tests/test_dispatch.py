@@ -110,3 +110,10 @@ assert not d.a1watch.offline('goxf-a1') and alerts().count('A1 恢复') == 1
 assert d.classify('app', a1job(23, 400), w) is None
 d.A1_JOBS[:] = []
 print('test_dispatch A1 离线改派 通过')
+
+# 按容量派（2026-12-13）：per=0 不看内存；内存够、负载低才开
+assert d.room_for_heavy(per=0) is True
+assert d.room_for_heavy(per=1.5, reserve=1, mem=4, load=1.4, cores=8) is True
+assert d.room_for_heavy(per=1.5, reserve=1, mem=2, load=1.4, cores=8) is False   # 4-1 够、2-1 不够
+assert d.room_for_heavy(per=1.5, reserve=1, mem=8, load=8.5, cores=8) is False   # 负载满
+print('test_dispatch 按容量派 通过')
