@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """体检：python3 /root/ops/bin/audit.py [--brief] [--prs] [--fp]
 只读。检查规则副本指纹、文档一致性、钥匙登记、各仓库状态、编译机、流量、令牌到期、教训本。
-输出每行以「✔ / ⚠ / ✖」开头；--brief 只出指纹、问题和警告（省 token，接手时用）；--fp 只出指纹（1 秒内）。
+输出每行以「✔ / ⚠ / ✖」开头；--brief 只出指纹、问题和警告（省 token，接手时用）；--fp 只出指纹（1 秒内）；--fp --all 另列每份规则文件的指纹。
 指纹先打印；GitHub 检查总共限 DEADLINE 秒（默认 80，环境变量 AUDIT_DEADLINE 可改），到点跳过剩下的并给一条警告，整体约 100 秒内结束。
 """
 import time, json, os, re, subprocess, sys, hashlib, datetime, urllib.request, urllib.error, glob
@@ -51,8 +51,17 @@ def days_ago(iso):
     return (NOW - t).days
 
 # 1 指纹
-out.append('指纹 GLOBAL-RULES %s · onboarding %s · WORKFLOW %s（和你存的副本比，不同就整份重读覆盖）' % (
+# 规则总指纹（2026-12-13 加，依据：用户 2026-12-13 11:09 北京「实际应该是对工作流的所有指纹吧」；
+# 起因：只对 GLOBAL-RULES，onboarding、WORKFLOW、CI.md、docs/ 改了没察觉，教训 2026-12-13）
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import rulefp
+RULES_NOW = rulefp.each(OPS)
+total = rulefp.total(RULES_NOW)
+out.append('规则总指纹 %s（%d 份规则与文档；和你记下的比，不同就加 --all 看哪份变了，重读变了的、整份覆盖存了的副本）' % (total, len(RULES_NOW)))
+out.append('指纹 GLOBAL-RULES %s · onboarding %s · WORKFLOW %s（merge.py --fp 用 GLOBAL-RULES 这份）' % (
     fp(OPS + '/GLOBAL-RULES.md'), fp(OPS + '/onboarding.md'), fp(OPS + '/WORKFLOW.md')))
+if '--all' in sys.argv:
+    out.extend('  %s %s' % (h, f) for f, h in RULES_NOW)
 out.append('GitHub 令牌主本 github-pat.txt 修改于 %s 北京（比你存令牌的时间新就先按 onboarding 换掉你的副本）' % datetime.datetime.fromtimestamp(
     os.path.getmtime('/root/keys/github-pat.txt'), TZ).strftime('%Y-%m-%d %H:%M'))
 print('体检 %s 北京' % NOW.strftime('%Y-%m-%d %H:%M'))   # 指纹先出，后面的慢检查超时也不影响对指纹

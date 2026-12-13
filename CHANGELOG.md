@@ -1,5 +1,10 @@
 # 修改记录（公开部分）
 
+## 2026-12-13 北京 · 规则总指纹（依据：用户 2026-12-13 11:09 北京「要，实际应该是对工作流的所有指纹吧？」；教训 2026-12-13 Hark 只对 GLOBAL-RULES，onboarding、WORKFLOW 改了未重读）
+- bin/audit.py --fp 多打一行「规则总指纹」：GLOBAL-RULES、onboarding、WORKFLOW、STANDARD、CI、skills、AGENTS、lessons/README、templates/reply、templates/OPENING*、docs/*.md（不含 docs/plans）合算；--fp --all 列每份指纹。
+- GLOBAL-RULES「副本核对」改为对总指纹，变了用 --all 找出变了的重读；onboarding 第 1 步同步。merge.py --fp 仍用 GLOBAL-RULES 指纹，不改。
+- 新增 bin/rulefp.py（文件清单与算法），audit.py 与规则服务 fingerprint（多返回 total）共用；规则服务上线后要重启才生效。
+- 影响老AI：下次对指纹时总指纹是新出现的值，按「不一样」处理一次（加 --all 记下各份），之后照常。
 ## 2026-12-13 北京 · srv 本机限速（依据：用户 2026-12-13 10:18 北京「加」；教训 2026-12-12 沙箱频繁短 SSH 触发 ufw 拒连，第 6 次）
 - 新增 bin/hark/srv_rate.py：srv、srvput 每次连 SSH 前查本机记录，30 秒内最多 5 次（服务器 ufw 限 6 次），超了自动等；并发用文件锁排队。
 - bin/hark/README.md、onboarding【Hark】「沙箱重置后」条补上复制 srv_rate.py。

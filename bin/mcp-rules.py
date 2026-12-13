@@ -95,8 +95,13 @@ def build():
 
     @mcp.tool
     def fingerprint() -> dict:
-        """各规则当前指纹，用来核对本地副本是否过期。每个新对话开工先调这个；与副本不同就 get_rule 重取。"""
-        return {n: fp(_read(rel)) for n, (rel, _) in sorted(available().items())}
+        """各规则当前指纹，用来核对本地副本是否过期。每个新对话开工先调这个；与副本不同就 get_rule 重取。
+        total 是规则总指纹（含 CI.md、docs/ 等全部规则文档，与 audit.py --fp 一致，2026-12-13 加）：变了而 get_rule 取不到的那份，请用户或有服务器通道的 AI 转述。"""
+        sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+        import rulefp
+        d = {n: fp(_read(rel)) for n, (rel, _) in sorted(available().items())}
+        d['total'] = rulefp.total(rulefp.each(ROOT))
+        return d
 
     @mcp.tool
     def ref_search(query: str = '', tag: str = '', limit: int = 10) -> list[dict]:
