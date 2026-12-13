@@ -52,8 +52,8 @@ def exercise(tmp):
         def sendall(self, message):
             self.result.write(message)
 
-    def request(path, body=None, login=True, content="application/json"):
-        headers = [("GET" if body is None else "POST") + " " + path + " HTTP/1.0", "Host: test.invalid"]
+    def request(path, body=None, login=True, content="application/json", *, extra=()):
+        headers = [("GET" if body is None else "POST") + " " + path + " HTTP/1.0", "Host: test.invalid", *extra]
         if login:
             headers.append("Cookie: ops_s="+cookie)
         if body is not None:
@@ -138,6 +138,55 @@ def exercise(tmp):
     server["A"]["ver"] = 2
     assert request(url)[0] == 401
     db.close()
+
+    # Original #199 signature and wake-up, but never spawn a second Markdown writer.
+    import hashlib
+    import hmac
+    from test_sources_v2 import CloseLab
+    from runnorm.sources import adapt_todo_close
+    with snapshot(CONSOLE) as archive:
+        rules = adapt_todo_close(archive.read("console/src/todo_close.py").decode())
+    path = tmp/"guarded-todo.py"
+    path.write_text(rules, encoding="utf8")
+    keeper = CloseLab(tmp/"callback", path)
+    try:
+        guarded = adapt_refresh(source)
+        refused(adapt_refresh, source+"\n")
+        assert "todo_close.py" not in guarded and "todo-close-" not in guarded
+        secret, wake = tmp/"fixture-key", tmp/"wake"
+        secret.write_text("synthetic-only", encoding="utf8")
+        guarded = guarded.replace("D='/root/infra-page'", "D="+repr(str(tmp)))
+        guarded = guarded.replace("'/root/keys/gh-webhook-secret'", repr(str(secret)))
+        guarded = guarded.replace("'/run/infra-gh-kick'", repr(str(wake)))
+        original.write_text(guarded, encoding="utf8")
+        with patch.dict(sys.modules, bcrypt=SimpleNamespace()), patch("http.server.ThreadingHTTPServer"):
+            hooked = runpy.run_path(str(original))["H"]
+        live = hooked.do_POST.__globals__
+        payload = json.dumps(keeper.payload).encode()
+
+        def callback(event="pull_request", valid=True, data=payload):
+            mac = hmac.new(b"synthetic-only", data, hashlib.sha256).hexdigest() if valid else "bad"
+            headers = ["X-GitHub-Event: "+event, "X-Hub-Signature-256: sha256="+mac]
+            return request("/__gh/hook", data, False, extra=headers)
+
+        from unittest.mock import Mock
+        child = Mock(side_effect=AssertionError("unguarded old close"))
+        with patch.dict(live, subprocess=SimpleNamespace(Popen=child)):
+            assert callback(valid=False)[0] == 401 and callback()[0] == 503
+            assert not wake.exists()
+            live["runnorm_todo"] = keeper.run
+            assert callback("ping") == (200, {"ok": True, "msg": "pong"})
+            assert callback("push") == (200, {"ok": True})
+            assert callback(data=b"{")[0] == callback(data=b'{"action":1,"action":2}')[0] == 400
+            assert callback()[1]["todo"] == "denied" and not keeper.calls
+            key = keeper.approve()
+            assert callback()[1]["todo"] == callback()[1]["todo"] == "confirmed"
+            assert keeper.calls == [key] and not child.called
+            assert wake.read_text().splitlines() == ["example/demo push"] + ["example/demo pull_request"]*3
+            assert keeper.backup.read_bytes() == keeper.before and keeper.file.read_bytes() == keeper.after
+    finally:
+        keeper.lab.db.close()
+    print("#199 signed hook: signature retained, one conditional close via bound writer, no legacy subprocess")
     print("#199 HTTP: cookie revoke, legacy state, form without scripts, JSON, limits; no listener; synthetic state round-trip")
 
 

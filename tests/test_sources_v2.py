@@ -74,6 +74,240 @@ def exercise(tmp):
     print("W10/G03:", len(public), "historical references, impact isolation; 5 sources → 1 task; unique merge only")
 
 
+class CloseLab:
+    """Use real bytes and an exclusive backup, never an installed hook or external service."""
+    def __init__(self, root, script):
+        import hashlib
+        from test_cutover_v2 import Lab
+        root.mkdir()
+        self.lab = lab = Lab(root/"close.db", "writeback")
+        self.script, self.file, self.backup = script, root/"p.md", root/"backup.md"
+        self.before = "标题\r\n- [ ] test\r\n* [ ] other\n".encode()
+        self.after = "标题\r\n- [x] test（2026-01-03 北京 · PR #8 合并）\r\n* [ ] other\n".encode()
+        self.file.write_bytes(self.before)
+        alias = hashlib.sha1(b"p|test").hexdigest()[:10]
+        lab.book.ingest("p", "doc", "todo:7", "test", legacy=alias)
+        repo = dict(full_name="example/demo")
+        pr = dict(number=8, merged=True, base=dict(repo=repo), merge_commit_sha="a"*40,
+                  merged_at="2026-01-02T23:00:00Z", body="关闭待办：test")
+        self.payload = dict(repository=repo, action="closed", pull_request=pr)
+        self.remote, self.calls, self.reads, self.receipts = self.payload, [], [], {}
+        self.crash = False
+        Sources(lab.book, ["p"]).register("p", "example/demo", "v1", "controlled", "")
+        lab.pilot.register("owner", lab.plan)
+        self.bind()
+
+    def bind(self, *, writer=True):
+        from runnorm.sources import TodoClose
+        lab = self.lab
+        ops = lab.pilot.writer("old", 0) if writer else lab.ops
+        self.close = TodoClose(Sources(lab.book, ["p"]), ops, "owner", "p", self.read, self)
+        self.run = runpy.run_path(str(self.script), init_globals={"runnorm_close": self.close})["run"]
+
+    def read(self, repo, number):
+        assert (repo, number) == ("example/demo", 8)
+        return self.remote, self.file.read_bytes()
+
+    def replace(self, key, project, before, after):
+        from runnorm.store import digest
+        from test_cutover_v2 import Crash
+        assert project == "p" and before == self.file.read_bytes() == self.before and after == self.after
+        self.calls.append(key)
+        with self.backup.open("xb") as f:
+            f.write(before)
+        self.file.write_bytes(after)
+        receipt = dict(key=key, state="confirmed", proof="verified", backup=digest(before), updated=digest(after))
+        self.receipts[key] = receipt
+        if self.crash:
+            raise Crash
+        return receipt
+
+    def lookup(self, key):
+        self.reads.append(key)
+        return self.receipts.get(key)
+
+    def approve(self):
+        before = self.lab.db.total_changes
+        proposal = self.run(self.payload)
+        assert proposal["status"] == "preview" and self.lab.db.total_changes == before and not self.calls
+        self.lab.tickets[proposal["id"]] = dict(proposal["approval"], expires=4102444800)
+        return proposal["id"]
+
+
+def callback(tmp):
+    import json
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    from runnorm.sources import adapt_todo_close
+    from test_cutover_v2 import Crash
+    with snapshot(CONSOLE) as archive:
+        raw = archive.read("console/src/todo_close.py").decode()
+        gen = runpy.run_path(archive.extract("console/src/gen.py", tmp))["tasks"].__globals__
+    code = adapt_todo_close(raw)
+    refused(adapt_todo_close, raw + "\n")
+    refused(adapt_todo_close, code)
+    assert all(word not in code for word in ("subprocess", "ssh", "open(", "os.remove", "md_path", "push("))
+    path = tmp/"guarded.py"
+    path.write_text(code, encoding="utf8")
+    fixture = CloseLab(tmp/"guard", path)
+    lab, event = fixture.lab, fixture.payload
+    pr = event["pull_request"]
+
+    def send(**changes):
+        return fixture.run(dict(event, pull_request=dict(pr, **changes)), dry=False)
+
+    try:
+        (tmp/"projects").mkdir()
+        (tmp/"projects/p.md").write_bytes(fixture.before)
+        (tmp/"ops-tasks.json").write_bytes(b"[]")
+        gen.update(D=str(tmp), OPS=str(tmp))
+        with patch.dict(sys.modules, ghmark=SimpleNamespace(mark=lambda _: None)), patch.object(sys, "path", sys.path[:]):
+            gen["tasks"]([])
+        task, = json.loads((tmp/"tasks.json").read_bytes())
+        assert task["proj"] == "p" and lab.book.resolve("p", "legacy:"+task["id"]) == lab.tid
+        assert send(merged=False) == send(merge_commit_sha="bad") == send(base={}) == "read-only"
+        assert send(number=9) == "review"
+        assert fixture.run(dict(event, number=9), dry=False) == "read-only"
+        assert send(body="```\n关闭待办：test\n```") == "review"
+        for invalid in ("2026-1-2T23:00:00Z", "9999-12-31T23:00:00Z"):
+            fixture.remote = dict(event, pull_request=dict(pr, merged_at=invalid))
+            assert send(merged_at=invalid) == "review"
+        fixture.remote = event
+        assert send() == "denied"
+        key = fixture.approve()
+        from runnorm.actions import Action
+        from runnorm.store import digest, encode
+        data = encode(dict(rev=lab.book.get("p", lab.tid)["rev"], before=digest(fixture.before),
+                           after=digest(fixture.after)))
+        action = Action("p", "writeback", "todo-close:"+lab.tid, "settle:pr:example/demo#8:"+"a"*40, data)
+        assert key == action.key and fixture.close.ops.permitted("owner", action, key)
+        assert fixture.close.ops.execute("owner", action, key, fixture, current=lambda: True) == "denied"
+        assert not fixture.close.ops.record(action)
+        assert send(body="仅提示") == send(body="关闭待办：test\n关闭待办：other") == "review"
+        fixture.remote = dict(event, pull_request=dict(pr, merge_commit_sha="f"*40))
+        assert send() == "review"
+        fixture.remote = event
+        fixture.file.write_bytes(fixture.before+b"- [ ] test-again\n")
+        assert send() == "review"
+        fixture.file.write_bytes(fixture.before.replace(b"test", b"test-new"))
+        assert send() == "review"
+        fixture.file.write_bytes(fixture.before)
+        fixture.bind(writer=False)
+        assert send() == "denied"
+        fixture.bind()
+        lab.grants.remove("writeback")
+        assert send() == "denied" and not lab.db.execute("SELECT * FROM effects").fetchone()
+        lab.grants.add("writeback")
+
+        def revoke(ticket):
+            if lab.db.execute("SELECT 1 FROM effects").fetchone():
+                fixture.file.write_bytes(fixture.before+b"later\n")
+            return lab.tickets.get(ticket)
+
+        fixture.close.ops.reader = revoke
+        assert send() == "blocked" and not lab.pilot.pending()
+        assert not fixture.calls and not fixture.backup.exists() and fixture.file.read_bytes().endswith(b"later\n")
+        assert lab.book.get("p", lab.tid)["state"]["phase"] == "open"
+        assert lab.db.execute("SELECT status FROM effects WHERE id=?", (key,)).fetchone()[0] == "blocked"
+    finally:
+        lab.db.close()
+
+    fixture = CloseLab(tmp/"atomic", path)
+    lab, event = fixture.lab, fixture.payload
+    pr = event["pull_request"]
+    try:
+        fixture.approve()
+        with patch.object(fixture.close.src, "record_external", side_effect=Crash):
+            try:
+                send()
+            except Crash:
+                pass
+            else:
+                raise AssertionError("missing fault at reservation")
+        assert not lab.pilot.pending() and not fixture.calls
+        assert not lab.db.execute("SELECT 1 FROM todo_intents").fetchone()
+
+        def final_read(*args):
+            if lab.db.execute("SELECT 1 FROM effects").fetchone():
+                row = lab.book.get("p", lab.tid)
+                lab.book.apply("p", lab.tid, "later", row["rev"], "edit", "owner", 0, lab.now,
+                               changes={"edit": "changed in final read"})
+            return fixture.read(*args)
+        fixture.close.read = final_read
+        assert send() == "blocked" and not fixture.calls and not lab.pilot.pending()
+    finally:
+        lab.db.close()
+
+    for mode in ("stable", "interrupted", "edited", "projection"):
+        fixture = CloseLab(tmp/mode, path)
+        lab, event = fixture.lab, fixture.payload
+        pr = event["pull_request"]
+        try:
+            key = fixture.approve()
+            fixture.crash = mode in ("interrupted", "edited")
+            if mode == "projection":
+                with patch.object(fixture.close, "_project", side_effect=Crash):
+                    try:
+                        send()
+                    except Crash:
+                        assert lab.pilot.pending() == ["projection"]
+                    else:
+                        raise AssertionError("missing interruption after durable receipt")
+                lab.db.close()
+                lab.connect()
+                fixture.bind(writer=False)
+                assert fixture.close.reconcile() == {key: "confirmed"} and not fixture.reads
+            elif fixture.crash:
+                try:
+                    send()
+                except Crash:
+                    assert key in lab.pilot.pending()
+                else:
+                    raise AssertionError("no crash between writeback and receipt")
+                lab.db.close()
+                lab.connect()
+                lab.grants.remove("writeback")
+                fixture.bind(writer=False)
+                fixture.remote = None
+                lab.grants.remove("read")
+                refused(fixture.close.reconcile)
+                lab.grants.add("read")
+                if mode == "edited":
+                    row = lab.book.get("p", lab.tid)
+                    lab.book.apply("p", lab.tid, "change", row["rev"], "edit", "owner", 0, lab.now,
+                                   changes={"edit": "newer"})
+                    assert fixture.close.reconcile() == {key: "review"}
+                    assert lab.pilot.pending() and lab.book.get("p", lab.tid)["state"]["phase"] == "open"
+                    assert fixture.calls == [key]
+                    continue
+                action, status = fixture.close._stored("settle:pr:example/demo#8:"+"a"*40)
+                assert status == "unknown" and action.key == key
+                assert lab.ops.reconcile(action, fixture) == "denied"
+                assert lab.ops.recover("owner", action, key, fixture, lambda: True) == "denied"
+                assert not fixture.reads
+                receipt = fixture.receipts[key]
+                fixture.receipts[key] = dict(receipt, backup="bad")
+                assert fixture.close.reconcile() == {key: "unknown"} and lab.pilot.pending()
+                lab.now += 61
+                fixture.receipts[key] = receipt
+                assert fixture.close.reconcile() == {key: "confirmed"}
+                assert fixture.close.reconcile() == {} and fixture.reads == [key, key]
+            else:
+                assert send() == "confirmed"
+            assert fixture.file.read_bytes() == fixture.after and fixture.backup.read_bytes() == fixture.before
+            assert lab.book.get("p", lab.tid)["state"]["phase"] == "done"
+            assert not lab.pilot.pending() and not lab.rem.get("p", lab.tid, "manual:0")["enabled"]
+            row = lab.book.rebuild("p")[0]
+            lab.book.apply("p", lab.tid, "reopen", row["rev"], "reopen", "owner",
+                           row["state"]["generation"], lab.now, confirm=True)
+            assert send() == "confirmed" and fixture.calls == [key]
+            assert lab.book.get("p", lab.tid)["state"]["phase"] == "open"
+        finally:
+            lab.db.close()
+    print("W10/W11/W17: pinned #199 close, exact source, backup and receipt, restart, no replay or notification")
+
+
 if __name__ == "__main__":
     with TemporaryDirectory() as tmp:
         exercise(Path(tmp))
+        callback(Path(tmp))

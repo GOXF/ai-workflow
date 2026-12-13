@@ -1,9 +1,12 @@
 """W10: project-scoped reference adoption and conservative local settlement of #199 tasks."""
+from datetime import datetime
+import hashlib
 import json
 from pathlib import Path
 import re
 import sys
 
+from .actions import Action
 from .store import digest, encode, writing
 from .tasks import Review, present
 
@@ -18,6 +21,8 @@ CREATE TABLE IF NOT EXISTS adoption_events (
  project TEXT, ref TEXT, event TEXT, record TEXT, PRIMARY KEY(project,event));
 CREATE TABLE IF NOT EXISTS adoption (
  project TEXT, ref TEXT, point TEXT, record TEXT, PRIMARY KEY(project,ref,point));
+CREATE TABLE IF NOT EXISTS todo_intents (
+ project TEXT, event TEXT, id TEXT UNIQUE, task TEXT, detail TEXT, PRIMARY KEY(project,event));
 CREATE TABLE IF NOT EXISTS source_checks (
  project TEXT, source TEXT, status TEXT, proof TEXT, PRIMARY KEY(project,source));
 """
@@ -108,33 +113,54 @@ class Sources:
         return self.ingest(project, event, "split:" + task + ":" + part, title,
                            fields={"commitment": task, "owner": parent["attrs"].get("owner", "")})
 
-    def settle(self, project, payload, verified, keywords, now):
-        """Called *after* webhook verification and merge readback. Never writes markdown or sends."""
+    def _merge(self, project, payload):
         self.require(project)
-        pr = payload.get("pull_request") or {}
-        repo = payload.get("repository", {}).get("full_name")
-        number, sha = pr.get("number"), pr.get("merge_commit_sha")
+        if not isinstance(payload, dict):
+            return None
+        pr, repo = payload.get("pull_request"), payload.get("repository")
         target = self.db.execute("SELECT repo FROM consumers WHERE project=?", (project,)).fetchone()
-        if (verified is not True or not target or repo != target[0] or payload.get("action") != "closed"
-                or pr.get("merged") is not True or type(number) is not int or number <= 0
-                or not isinstance(sha, str) or not re.fullmatch("[a-f0-9]{40}", sha)
-                or pr.get("base", {}).get("repo", {}).get("full_name") != repo):
-            return "read-only"
-        source = f"pr:{repo}#{number}"
-        event = "settle:" + source + ":" + sha
+        if not target or not isinstance(pr, dict) or not isinstance(repo, dict):
+            return None
+        number, sha, base = pr.get("number"), pr.get("merge_commit_sha"), pr.get("base")
+        if (payload.get("action") != "closed" or pr.get("merged") is not True
+                or type(number) is not int or number <= 0 or not isinstance(sha, str)
+                or type(payload.get("number", number)) is not int or payload.get("number", number) != number
+                or not re.fullmatch("[a-f0-9]{40}", sha) or repo.get("full_name") != target[0]
+                or not isinstance(base, dict) or not isinstance(base.get("repo"), dict)
+                or base["repo"].get("full_name") != target[0]):
+            return None
+        source = f"pr:{target[0]}#{number}"
+        return source, "settle:" + source + ":" + sha
+
+    def _candidate(self, project, source, event, names):
         if self.db.execute("SELECT 1 FROM task_events WHERE project=? AND event=?", (project, event)).fetchone():
             return "already-settled"
         task = self.book.resolve(project, source)
-        names = keywords(pr.get("body", ""))
-        if not task or len(names) != 1:
+        if not task or len(names) != 1 or not names[0]:
             return "review"
-        items = [x for x in self.book.all(project) if present(x)
-                 and names[0] in x["title"]]
+        items = [x for x in self.book.all(project) if present(x) and names[0] in x["title"]]
         if len(items) != 1 or items[0]["id"] != task or items[0]["state"]["phase"] != "open":
             return "review"
-        row = items[0]
-        self.book.apply(project, task, event, row["rev"], "finish", "verified-merge", row["state"]["generation"],
-                        now, evidence=source + "@" + sha)
+        return items[0]
+
+    def _finish(self, project, row, event, now):
+        source, sha = event.removeprefix("settle:").rsplit(":", 1)
+        self.book.apply(project, row["id"], event, row["rev"], "finish", "verified-merge",
+                        row["state"]["generation"], now, evidence=source + "@" + sha)
+
+    def settle(self, project, payload, verified, keywords, now):
+        """Called *after* webhook verification and merge readback. Never writes markdown or sends."""
+        with writing(self.db):
+            merge = self._merge(project, payload)
+            if verified is not True or not merge:
+                return "read-only"
+            body = payload["pull_request"].get("body") or ""
+            if not isinstance(body, str):
+                return "review"
+            row = self._candidate(project, *merge, keywords(body))
+            if isinstance(row, str):
+                return row
+            self._finish(project, row, merge[1], now)
         return "settled"
 
     def recover_external(self, effects, actor, action, ticket, port, current):
@@ -151,3 +177,156 @@ class Sources:
         self.db.execute("""INSERT INTO source_checks VALUES(?,?,?,?) ON CONFLICT(project,source)
                          DO UPDATE SET status=excluded.status,proof=excluded.proof
                          WHERE source_checks.status!='confirmed'""", (project, source, status, proof))
+
+
+def adapt_todo_close(source):
+    """Reuse only #199's parser, date convention and open-line matcher, not its file or SSH actions."""
+    if digest(source.encode()) != "365f81417562113339d5abc940ba30c5026de386902a003d40946ef9587b674e":
+        raise Review("unrecognized #199 todo closer")
+    rules = source[source.index("KW = "):source.index("def log(")]
+    parser = source[source.index("def keywords("):source.index("def md_path(")]
+    return "import datetime as dt, re\n" + rules + parser + '''def run(payload, *, dry=True):
+    return runnorm_close.handle(payload, keywords, OPEN, bj, dry=dry)
+'''
+
+
+class _Markdown:
+    """The private port must back up and conditionally replace exactly the approved bytes."""
+    def __init__(self, port, action, change=None):
+        self.port, self.action, self.change = port, action, change
+
+    def _check(self, result):
+        if isinstance(result, dict) and result.get("state") == "confirmed":
+            detail = json.loads(self.action.detail)
+            if (result.get("backup") != detail["before"] or result.get("updated") != detail["after"]
+                    or not isinstance(result.get("proof"), str) or not result["proof"].strip()):
+                return None
+        return result
+
+    def apply(self, key, action):
+        if not self.change or self.action != action or action.key != key:
+            raise Review("missing approved change")
+        return self._check(self.port.replace(key, action.project, *self.change))
+
+    def lookup(self, key):
+        return self._check(self.port.lookup(key))
+
+
+class TodoClose:
+    """Bound after #199 signature verification. A webhook can wake the reader, never authorize it."""
+    def __init__(self, sources, ops, actor, project, read, port):
+        sources.require(project)
+        if sources.db is not ops.db:
+            raise Review("one ledger required")
+        self.src, self.ops, self.actor, self.project = sources, ops, actor, project
+        self.read, self.port = read, port
+
+    def _request(self, payload, merge, keywords, opened, bj):
+        pr = payload["pull_request"]
+        body = pr.get("body") or ""
+        if not isinstance(body, str):
+            return "review"
+        names = keywords(body)
+        if len(names) != 1 or not self.src.book.resolve(self.project, merge[0]):
+            return "review"
+        try:
+            current, before = self.read(payload["repository"]["full_name"], pr["number"])
+            if (self.src._merge(self.project, current) != merge or not isinstance(before, bytes)
+                    or any(current["pull_request"].get(k) != pr.get(k) for k in ("body", "merged_at"))):
+                return "review"
+            row = self.src._candidate(self.project, *merge, names)
+            if isinstance(row, str):
+                return row
+            stamp = pr["merged_at"]
+            if not isinstance(stamp, str) or len(stamp) != 20:
+                return "review"
+            datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ")
+            lines = before.decode("utf8").splitlines(keepends=True)
+            (index, match), = [(i, m) for i, line in enumerate(lines)
+                               if names[0] in line and (m := opened.fullmatch(line.rstrip("\r\n")))]
+            text = match[2].strip()
+            # This is the original gen.py key, not an authorization token.
+            alias = hashlib.sha1((self.project+"|"+text).encode()).hexdigest()[:10]
+            if "legacy:"+alias not in row["sources"]:
+                return "review"
+            ending = lines[index][len(match[0]):]
+            tag = f"（{bj(stamp):%Y-%m-%d} 北京 · PR #{pr['number']} 合并）"
+            lines[index] = match[1] + "[x]" + match[2].rstrip() + tag + ending
+            after = "".join(lines).encode()
+        except (LookupError, ValueError, OSError, TypeError, AttributeError, OverflowError):
+            return "review"
+        detail = encode(dict(rev=row["rev"], before=digest(before), after=digest(after)))
+        return Action(self.project, "writeback", "todo-close:"+row["id"], merge[1], detail), (before, after)
+
+    def _stored(self, event):
+        r = self.ops.db.execute("""SELECT i.task,i.detail,c.status FROM todo_intents i JOIN source_checks c
+            ON c.project=i.project AND c.source=i.id WHERE i.project=? AND i.event=?""", (self.project, event)).fetchone()
+        if r:
+            return Action(self.project, "writeback", "todo-close:"+r[0], event, r[1]), r[2]
+
+    def _project(self, action, status):
+        if status not in ("confirmed", "blocked"):
+            return status
+        with writing(self.ops.db):
+            saved = self._stored(action.version)
+            if not saved or saved[0] != action:
+                return "review"
+            if saved[1] == "confirmed":
+                return "confirmed"
+            if status == "blocked":
+                self.src.record_external(self.project, action.key, "failed", "")
+                return status
+            row = self.src.book.get(self.project, action.object.removeprefix("todo-close:"))
+            if row["rev"] != json.loads(action.detail)["rev"] or not present(row):
+                return "review"  # The write is confirmed; a later local edit must not be overwritten.
+            self.src._finish(self.project, row, action.version, self.ops.clock())
+            self.src.record_external(self.project, action.key, status, self.ops.record(action)["receipt"])
+        return status
+
+    def _recover(self, action):
+        result = self.ops._locked_recovery(self.actor, action, None, _Markdown(self.port, action), lambda: False)
+        return self._project(action, result)
+
+    def reconcile(self):
+        if self.ops.allowed(self.actor, self.project, "read") is not True:
+            raise PermissionError("no receipt read authority")
+        events = self.ops.db.execute("""SELECT i.event FROM todo_intents i JOIN source_checks c
+            ON c.project=i.project AND c.source=i.id WHERE i.project=? AND c.status='unknown'""", (self.project,))
+        pending = [self._stored(row[0])[0] for row in events]
+        return {action.key: self._recover(action) for action in pending}
+
+    def handle(self, payload, keywords, opened, bj, *, dry):
+        if self.ops.allowed(self.actor, self.project, "read") is not True:
+            return "denied"
+        merge = self.src._merge(self.project, payload)
+        if not merge:
+            return "read-only"
+        saved = self._stored(merge[1])
+        if saved:
+            action, status = saved
+            return self._recover(action) if status == "unknown" and dry is False else status
+
+        def request():
+            return self._request(payload, merge, keywords, opened, bj)
+
+        proposed = request()
+        if isinstance(proposed, str):
+            return proposed
+        action, change = proposed
+        if dry is not False:
+            return dict(self.ops.preview(self.actor, action), approval=action.expected(self.actor))
+        if self.ops.writer is None:
+            return "denied"
+
+        def prepare():
+            self.ops.db.execute("INSERT INTO todo_intents VALUES(?,?,?,?,?)",
+                                (self.project, action.version, action.key,
+                                 action.object.removeprefix("todo-close:"), action.detail))
+            self.src.record_external(self.project, action.key, "unknown", "")
+            return True
+
+        def current():
+            return self.ops.allowed(self.actor, self.project, "read") is True and request() == proposed
+
+        result = self.ops._run(self.actor, action, action.key, _Markdown(self.port, action, change), prepare, current)
+        return self._project(action, result)

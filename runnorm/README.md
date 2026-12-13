@@ -78,6 +78,10 @@ python -B -X utf8 -m runnorm trial "$env:TEMP\RunNorm-trial.html"
 
 本地核销接收原 #199 `todo_close.keywords` 与经验证的合并事件：仓库、唯一开放项、明确 PR 映射和合并提交证据缺一不可。四象限、提醒、体检及承诺共用稳定任务，不回写外部来源、不发通知。复测 `tests/test_sources_v2.py`；回退停用派生索引，按登记事件重建，保留原文和已确认结果。
 
+**原核销回调（显式绑定）**：只对固定 #199 源码应用 `http.adapt_refresh` 与 `sources.adapt_todo_close`。前者保留原签名检查、唤醒与登录，已验签的 PR 事件交给 `runnorm_todo(payload, dry=False)`，不再另起旧写者。未绑定返回 503；响应中的 `todo` 区分拒绝、待核和已确认，HTTP 200 只表示已处理事件。后者只保留旧关键词、未勾行匹配和北京时间格式。受信宿主按请求创建同账本连接，给适配脚本绑定 `runnorm_close=TodoClose(sources, writer, actor, project, read, port)`；`run(payload)` 默认只读预览，返回待审摘要，不能当成许可。
+
+`read(repo, number)` 必须独立返回核实后的合并事件和该项目 Markdown 原始字节。按登记仓库、PR、合并提交、唯一关键词和原任务键核对，并在最后一次读许可后再查。只允许 W23 单写者带独立 W11 回写许可提交。私有端口 `replace(key, project, before, after)` 须按业务键去重、核对原字节、先备份再条件替换并记录变更；不得从请求中取路径。`lookup(key)` 回查同一动作，确认回执须有 `key/state/proof` 及备份 `backup` 和写后 `updated` 两份 SHA-256。缺证不标完成，也不自动发送通知或另起生成器。`TodoClose.reconcile()` 在重启后只查回执；人工修改晚于意图时保留未决，先对账再恢复写者。`tests/test_http_v2.py`、`tests/test_sources_v2.py` 仅操作临时样例，未安装回调、访问真实项目或提交合并。
+
 ## W11 #184 · 审批与动作分权
 
 W02 的审批不能代替部署隔离。单 PR 写入前还需要独立的 `fence-<许可编号>.json`：沿用同仓库、PR、头、目标分支、基线和方法，动作改为 `isolate_deployment`。每个 PR 必跑结果须同时绑定头和基线，打包只给检查意见，不写入。上游无法原子保护基线或无法证实部署触发器已隔离时不要开放写者。未给生产账户写权，测试仅到模拟 GitHub 端口。

@@ -6,7 +6,25 @@ from .handoff import routes
 
 
 def adapt_refresh(code):
-    """Both #199 force paths must contend with the timer, watcher and callback."""
+    """Keep #199 signature checks and refresh locks. Only the bound writer can close a task."""
+    from .store import digest
+    if digest(code.encode()) != "f0f0850af2b80c18e87fb6a8b185f823c9cb1e4a00dc6f58950672cd35201a2e":
+        raise ValueError("unrecognized #199 callback")
+    start = code.index("            if ev=='pull_request':")
+    end = code.index("            try: r=json.loads(b)", start)
+    code = code[:start] + """            if ev=='pull_request':
+                from runnorm.actions import guardstate
+                try: payload=json.loads(b, object_pairs_hook=guardstate.unique)
+                except ValueError: return self._j(400,{'ok':False})
+                if not isinstance(payload,dict): return self._j(400,{'ok':False})
+                try: status=runnorm_todo(payload, dry=False)
+                except Exception: return self._j(503,{'ok':False})
+                if status not in ('read-only','review','denied','confirmed','already-settled','manual',
+                                  'failed','unknown','blocked','queued','cooldown'):
+                    return self._j(503,{'ok':False})
+""" + code[end:]
+    old = "            return self._j(200,{'ok':True})\n        if self.path=='/__login':"
+    code = code.replace(old, "            if ev=='pull_request': return self._j(200,{'ok':True,'todo':status})\n"+old)
     original = "['/usr/bin/python3',D+'/gen.py','--force']"
     updated = "['/usr/bin/flock','-n','/run/infra-gen.lock'," + original[1:]
     edits = [(original, updated, 2),

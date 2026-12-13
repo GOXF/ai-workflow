@@ -39,6 +39,10 @@ class Action:
         # The business key is independent of account, restart and approval renewal.
         return digest([self.project, self.kind, self.object, self.version])
 
+    @property
+    def requires_source(self):
+        return self.kind == "notify" or (self.kind == "writeback" and self.object.startswith("todo-close:"))
+
     def expected(self, principal):
         return dict(action=self.kind, project=self.project, object=self.object,
                     version=self.version, content=digest(self.detail), principal=principal)
@@ -95,11 +99,16 @@ class Actions:
             return status
 
     def reconcile(self, action, port):
+        if action.requires_source:
+            return "denied"
+        return self._reconcile(action, port)
+
+    def _reconcile(self, action, port):
         old = self.record(action)
         if not old:
             raise LookupError("intent missing")
-        if old["status"] == "confirmed":
-            return "confirmed"
+        if old["status"] in ("confirmed", "blocked"):
+            return old["status"]
         try:
             result = port.lookup(action.key)
         except (OSError, TimeoutError):
@@ -114,8 +123,8 @@ class Actions:
         """Prepare once; check live eligibility after the last approval read, not before it."""
         if action.kind in {"acceptance", "cutover", "retire"}:
             return "denied"  # Review tickets never authorize an external effect.
-        if action.kind == "notify":
-            current = None  # Only _notify may bind a slot. Still check for unsafe pilot writers.
+        if action.requires_source:
+            current = None  # A bound adapter must supply the live source, never a generic caller.
         return self._run(actor, action, ticket, port, prepare, current)
 
     def _run(self, actor, action, ticket, port, prepare, current):
@@ -128,7 +137,7 @@ class Actions:
             return self._execute(actor, action, ticket, port, prepare, current)
 
     def _execute(self, actor, action, ticket, port, prepare, current):
-        if not self.permitted(actor, action, ticket) or (action.kind == "notify" and current is None):
+        if not self.permitted(actor, action, ticket) or (action.requires_source and current is None):
             return "denied"
         with writing(self.db):
             if not self._current_writer(action):
@@ -137,9 +146,12 @@ class Actions:
             if not old:
                 self.db.execute("INSERT INTO effects VALUES(?,?,?,?,?,'unknown',NULL,1,?,'intent')",
                                 (action.key, action.project, action.kind, action.object, digest(action.detail), self.clock()))
+                # Commit the local reservation and intent together, before any external call.
+                if action.requires_source and (not prepare or prepare() is not True):
+                    return self._save(action, "blocked", "object changed")
         if old:
-            return self.reconcile(action, port)
-        if prepare and prepare() is not True:
+            return self._reconcile(action, port)
+        if not action.requires_source and prepare and prepare() is not True:
             return self._save(action, "blocked", "object changed")
         return self._submit(actor, action, ticket, port, current)
 
@@ -155,7 +167,7 @@ class Actions:
         try:
             result = port.apply(action.key, action)
         except (OSError, TimeoutError):
-            return self.reconcile(action, port)
+            return self._reconcile(action, port)
         if not isinstance(result, dict) or result.get("key") != action.key:
             return "unknown"
         state = result.get("state")
@@ -167,7 +179,7 @@ class Actions:
 
     def recover(self, actor, action, ticket, port, still_current, finalize=None):
         """One reconciler per private ledger. Only proven non-application may be retried."""
-        if action.kind == "notify":
+        if action.requires_source:
             return "denied"
         return self._locked_recovery(actor, action, ticket, port, still_current, finalize)
 
