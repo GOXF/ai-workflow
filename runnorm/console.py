@@ -118,7 +118,14 @@ def insert(html, anchor, addition):
     return html.replace(anchor, anchor + addition, 1)
 
 
-def overlay(html, *, sync=None, today=None, shadow=None, runs=None, health=None):
+def overlay(html, *, sync=None, today=None, shadow=None, runs=None, health=None, reflection=None):
+    if reflection is not None:
+        if today is None:
+            raise ValueError("project review requires today's authorized tasks")
+        from .reflection import panel as review_panel
+        html = insert(html, '<div class="ag-p" id="t1">', review_panel(reflection, today))
+        html = insert(html, '<div class="ag-p" id="ag-reflect" hidden>',
+                      '<p class="meta">个人自问 · 独立保存，不自动进入项目复盘。</p>')
     live = any(value is not None for value in (today, shadow, runs, health))
     if sync is None and not live:
         return html
