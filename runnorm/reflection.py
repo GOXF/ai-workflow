@@ -2,6 +2,7 @@
 from datetime import date, timedelta
 
 from .console import text
+from .legacy import legacy_row
 from .reminders import occurrence
 from .store import digest, writing
 
@@ -93,7 +94,8 @@ class Reflection:
             recurring = len({e["proof"] for e in seen if e["fact"] == "correction"}) >= 2
             needs = [k for k in ("correction", "omission", "deferred") if k in facts]
             suggestion = digest([project, t["id"], day, zone, needs]) if needs else None
-            rows.append(dict(task=t["id"], legacy=t["legacy"] or t["id"], title=t["title"],
+            old = legacy_row(t)
+            rows.append(dict(task=t["id"], legacy=old["id"], title=old["text"],
                              planned=planned, delivered=delivered, facts=known, recurring=recurring,
                              proofs=[e["proof"] for e in seen],
                              deferred=fields.get("deferral") if "deferred" in facts else None,
@@ -120,7 +122,7 @@ def panel(view, today):
     for r in view["rows"]:
         if (view["project"], r["task"], r["legacy"]) not in authorized:
             raise ValueError("missing project task link")
-        link = f'<button type="button" data-rn-open="{text(r["legacy"])}">{text(r["title"])}</button>'
+        link = f'<a href="#tasks" data-rn-open="{text(r["legacy"])}">{text(r["title"])}</a>'
         fields = ["已确认" if r["planned"] else "计划未核", "、".join(r["facts"]) or "暂无",
                   r["deferred"] or "—", r["inference"] or "—", r["unknown"] or "—",
                   "建议明日复核，待确认" if r["suggestion"] else "—"]

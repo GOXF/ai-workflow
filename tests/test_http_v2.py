@@ -13,7 +13,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tests"), str(ROOT / "baseline")]
 from inventory import snapshot, CONSOLE
 from runnorm.handoff import Intake
-from runnorm.http import mount
+from runnorm.http import adapt_refresh, mount
+from runnorm.legacy import import_row, legacy_row
+from runnorm.reminders import Reminders
 from runnorm.store import open_store
 from runnorm.tasks import Book
 from test_handoff_v2 import Form
@@ -24,7 +26,7 @@ def exercise(tmp):
         source = archive.read("console/src/refresh.py").decode()
     original = tmp / "refresh.py"
     assert source.count("D='/root/infra-page'") == 1
-    original.write_text(source.replace("D='/root/infra-page'", "D="+repr(str(tmp))), encoding="utf-8")
+    original.write_text(adapt_refresh(source).replace("D='/root/infra-page'", "D="+repr(str(tmp))), encoding="utf-8")
     (tmp/"login.html").write_text("synthetic", encoding="utf-8")
     (tmp/"auth.json").write_text(json.dumps(dict(user="synthetic", key="test-only", hash="unused")))
     with patch.dict(sys.modules, bcrypt=SimpleNamespace()), patch("http.server.ThreadingHTTPServer"):
@@ -84,10 +86,33 @@ def exercise(tmp):
     assert request(url+"&task=extra")[0] == 400
     assert request(post, b"{")[0] == 400
     assert request(post, b"x"*65537)[0] == 413
+    # #199 limits task keys to 20 characters. Round-trip the actual legacy endpoint, not a stub.
+    old_id = legacy_row(book.get("project", tid))["id"]
+    changes = dict(assign={old_id: "chosen"}, order={"chosen": ["first", old_id]}, qset={old_id: 2},
+                   due={old_id: "2026-01-03"}, edits={old_id: "Manual"},
+                   remind={old_id: ["2026-01-03T08:00"]})
+    assert request("/__tasks/state", json.dumps(changes).encode())[1]["ok"]
+    saved = request("/__tasks/state")[1]
+    assert all(saved[k] == v for k, v in changes.items())
+    imported = import_row(book, Reminders(book), "readback", "todo:1",
+                          dict(id=old_id, text="Task", due="2026-01-01"), saved)
+    assert legacy_row(imported)["due"] == "2026-01-03" and imported["attrs"]["order"] == 1
+    assert Reminders(book).get("readback", imported["id"], "manual:0")["local"] == "2026-01-03T08:00"
+    with patch("subprocess.run") as child:
+        child.return_value.returncode = 1
+        assert not request("/__tasks/add", b'{"text":"new"}')[1]["ok"]
+        assert not request("/__refresh", b"{}")[1]["ok"]
+        child.return_value.returncode = 0
+        assert request("/__refresh", b"{}")[1]["ok"]
+        assert request("/__refresh", b"{}")[1]["ok"]
+        assert child.call_count == 3
+        for call in child.call_args_list:
+            assert call.args[0] == ["/usr/bin/flock", "-n", "/run/infra-gen.lock",
+                                    "/usr/bin/python3", str(tmp)+"/gen.py", "--force"]
     server["A"]["ver"] = 2
     assert request(url)[0] == 401
     db.close()
-    print("#199 HTTP: cookie revoke, legacy state, form without scripts, JSON, limits; no listeners/writes to old files")
+    print("#199 HTTP: cookie revoke, legacy state, form without scripts, JSON, limits; no listener; synthetic state round-trip")
 
 
 if __name__ == "__main__":

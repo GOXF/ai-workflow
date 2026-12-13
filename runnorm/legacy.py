@@ -11,7 +11,8 @@ def import_row(book, reminders, project, source, row, manual, zone="Asia/Shangha
     order = manual.get("order", {}).get(group, [])
     fields = dict(q=manual.get("qset", {}).get(legacy, row.get("q", 4)),
                   group=group, order=order.index(legacy) if legacy in order else len(order),
-                  edit=manual.get("edits", {}).get(legacy, ""), due=row.get("due", ""))
+                  edit=manual.get("edits", {}).get(legacy, ""),
+                  due=manual.get("due", {}).get(legacy, row.get("due", "")))
     done = legacy in manual.get("done", {}) or row.get("fin") in ("正本已勾", "页面标完成")
     missing = bool(row.get("fin")) and not done
     key = digest([source, row, fields, done])
@@ -35,7 +36,8 @@ def import_row(book, reminders, project, source, row, manual, zone="Asia/Shangha
 
 def legacy_row(item):
     attrs = item["attrs"]
-    return dict(id=item["legacy"] or item["id"], stable_id=item["id"], text=attrs.get("edit") or item["title"],
+    # #199 truncates task keys at 20 in groups-state. Keep the full ID in the book.
+    return dict(id=item["legacy"] or item["id"][:20], stable_id=item["id"], text=attrs.get("edit") or item["title"],
                 proj=item["project"], q=attrs.get("q", 4), grp=attrs.get("group", "other"),
                 due=attrs.get("due", ""), fin={"done": "已完成", "cancelled": "已取消"}.get(item["state"]["phase"], ""),
                 sources=item["sources"], order=attrs.get("order", 0), plan=attrs.get("plan", ""),

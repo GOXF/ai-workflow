@@ -27,8 +27,10 @@ def original(today=None):
         wf = runpy.run_path(str(source / "wfgen.py"))
         runtime = root / "demo"
         runtime.mkdir()
-        for name, value in {"ops-tasks.json": [], "daily.json": [],
-                            "reminders.json": {"items": [], "elsewhere": []}}.items():
+        upcoming = dict(unit="demo", kind="一次性", name="合成复核", freq="2026-01-04 10:00")
+        expiry = dict(name="示例资源", type="域名", price="—", due="2026-03-01T10:00")
+        for name, value in {"ops-tasks.json": [], "daily.json": [dict(time="09:00", title="合成日程")],
+                            "expiry.json": [expiry], "reminders.json": {"items": [upcoming], "elsewhere": []}}.items():
             (runtime / name).write_text(json.dumps(value), encoding="utf-8")
         generator = source / "gen.py"
         if today is not None:
@@ -41,9 +43,10 @@ def original(today=None):
         stamp = datetime(2026, 1, 3, 9, 30, tzinfo=timezone(timedelta(hours=8)))
         ns.update(D=str(runtime), OPS=str(runtime), now=lambda: stamp)
         with patch.dict(sys.modules, ghmark=SimpleNamespace(mark=lambda items: None)), patch.object(sys, "path", sys.path[:]):
-            tasks = ns["tasks"]([])
+            table, resources = ns["expiry"]()
+            tasks = ns["tasks"](resources)
             board = ns["board"]()
-        slots = {"tasks": tasks, "wfrules": wf["workflow"](ROOT / "WORKFLOW.md"),
+        slots = {"tasks": tasks, "expiry": table, "wfrules": wf["workflow"](ROOT / "WORKFLOW.md"),
                  "wfci": wf["ci"](ROOT / "CI.md"), "wf_last": "本地快照", "when": "未发布测试版本",
                  "board": '<script id="board-data" type="application/json">'
                           + json.dumps(board, ensure_ascii=False).replace("</", "<\\/") + "</script>"}

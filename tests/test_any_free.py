@@ -102,6 +102,9 @@ alerts = lambda: open(d.ALERTS).read() if os.path.exists(d.ALERTS) else ""
 iso = lambda ago: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - ago))
 job = lambda i, ago, *l, name="": {"id": i, "labels": ["self-hosted"] + list(l), "created_at": iso(ago), "name": name}
 d.LMAP, d.MY_CAPS, d.CLAIM_DELAY = L, SC, 60
+d.LABEL, d.ARCH = "goxf-server", "arm64"  # 先故意与合成主机清单冲突，不应认领。
+assert not d.local_ready()
+d.ARCH = "x64"  # 后面的主服务器场景模拟 x64，不继承测试宿主架构。
 d.POOL_CAPS[:] = pool
 w = d.DevWatch()
 assert "goxf-any" in d.PEERS and "goxf-a1" in d.PEERS

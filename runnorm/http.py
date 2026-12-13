@@ -5,6 +5,21 @@ from urllib.parse import parse_qs, urlsplit
 from .handoff import routes
 
 
+def adapt_refresh(code):
+    """Both #199 force paths must contend with the timer, watcher and callback."""
+    original = "['/usr/bin/python3',D+'/gen.py','--force']"
+    updated = "['/usr/bin/flock','-n','/run/infra-gen.lock'," + original[1:]
+    edits = [(original, updated, 2),
+             (".returncode; last[0]=time.time()", ".returncode; last[0]=time.time() if rc==0 else 0", 1),
+             ("except Exception: rc=1", "except Exception: rc=1; last[0]=0", 1),
+             ("\n            last[0]=time.time()\n", "\n            if r.returncode==0: last[0]=time.time()\n", 1)]
+    for old, new, count in edits:
+        if code.count(old) != count:
+            raise ValueError("unrecognized refresh template")
+        code = code.replace(old, new)
+    return code
+
+
 def mount(handler, bind, clock):
     """bind supplies a request-local store and identity from server configuration."""
     class WithTasks(handler):
