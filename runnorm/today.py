@@ -5,6 +5,7 @@ import re
 
 from .console import text, time_label
 from .legacy import legacy_row
+from .store import reading
 from .tasks import FINAL
 
 STATES = {"future": "已安排", "due": "待入队", "unarranged": "未安排", "queued": "已排队",
@@ -27,10 +28,7 @@ def _snapshot(book, reminders, projects, now):
     if reminders.db is not db:
         raise ValueError("task and reminder views require one ledger")
     items, upcoming = [], {}
-    own = not db.in_transaction
-    if own:
-        db.execute("BEGIN")
-    try:
+    with reading(db):
         for project in set(projects):
             tasks = book.all(project)
             items.extend(tasks)
@@ -39,9 +37,6 @@ def _snapshot(book, reminders, projects, now):
                     name=r["name"], state=current["state"], at=current["at"], zone=r["zone"],
                     period=r["period"], channel=current["channel"] or "无通道",
                     last=current["last"], deferred=current["deferred"]))
-    finally:
-        if own:
-            db.rollback()  # End only this read snapshot, never close the caller's transaction.
     return items, upcoming
 
 

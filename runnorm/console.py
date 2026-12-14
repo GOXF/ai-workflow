@@ -3,6 +3,7 @@ from datetime import datetime, timezone, timedelta
 from html import escape
 import json
 
+from .store import reading
 from .handoff import reviewed_tasks
 from .releases import RELOAD_PENDING, load_and_verify  # Legacy import path for managed readers.
 
@@ -43,19 +44,34 @@ def _progress(db, project):
 
 
 def receipts(rules, project, expected):
+    with reading(rules.db):
+        return _receipt_rows(rules, project, expected)
+
+
+def _receipt_rows(rules, project, expected):
     db = rules.db
-    tip = rules.get()["seq"]
+    try:
+        tip = rules.get()["seq"]
+    except LookupError:
+        tip = None
+        unavailable = "尚未发布规则", "等待首次发布"
+    except ValueError:
+        tip = None
+        unavailable = "发布版本未知", "核对发布记录和摘要"
     progress = _progress(db, project)
     registered = {r["name"]: r for r in db.execute("SELECT * FROM endpoints WHERE project=?", (project,))}
     denied = {r[0] for r in db.execute("SELECT name FROM denied")}
+    assignments = {}
+    for endpoint, task, scope in db.execute("""SELECT endpoint,task,scope FROM assignments
+            WHERE project=? ORDER BY endpoint,task""", (project,)):
+        assignments.setdefault(endpoint, []).append((task, scope))
     rows = []
     for name in sorted(set(expected) | registered.keys()):
         ep = registered.get(name)
         status, action = "未登记", "核对归属后登记"
-        assigned = db.execute("""SELECT task,scope FROM assignments
-                     WHERE project=? AND endpoint=? ORDER BY task""", (project, name)).fetchall()
-        tasks = [row[0] for row in assigned]
-        blocked = sum(not denied.isdisjoint(json.loads(row[1])) for row in assigned)
+        assigned = assignments.get(name, ())
+        tasks = [task for task, _ in assigned]
+        blocked = sum(not denied.isdisjoint(json.loads(scope)) for _, scope in assigned)
         if ep:
             if not ep["allowed"]:
                 status, action = "已撤权", "停止派发，核对在途动作"
@@ -67,6 +83,8 @@ def receipts(rules, project, expected):
                 status, action = "未发布到服务", "修复加载并取回执"
             elif ep["error"]:
                 status, action = "验证失败", "核对实际加载摘要"
+            elif tip is None:
+                status, action = unavailable
             elif ep["mode"] == "chat":
                 status, action = "封闭端 · 加载未知", "只核验交付"
                 ok = len(reviewed_tasks(db, project, name))

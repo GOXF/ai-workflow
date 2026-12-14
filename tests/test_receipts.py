@@ -138,6 +138,73 @@ def exercise(tmp, db):
     return html, rows
 
 
+def consistent_receipts(tmp):
+    from unittest.mock import patch
+    from runnorm.console import receipt_panel
+    from runnorm.store import writing
+
+    path = tmp / "concurrent.db"
+    with closing(open_store(path)) as db, closing(open_store(path)) as writer:
+        assert db.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal"
+        rules, other = Releases(db), Releases(writer)
+        other.register("edge", "p")
+        other.register("private", "other")
+        other.publish(tmp / "old", 1)
+        other.assign("edge", "old", ["workflow"], "running")
+        other.assign("private", "secret", ["workflow"], "running")
+        other.sync("edge", 1)
+        other.acknowledge("edge", 1, "loaded", 2)
+        other.acknowledge("edge", 1, "verified", 3)
+
+        def publish_after_tip():
+            tip = Releases.get(rules)
+            other.publish(tmp / "new", 2)
+            other.assign("edge", "new", ["workflow"], "queued")
+            return tip
+
+        before = db.total_changes
+        with patch.object(rules, "get", publish_after_tip):
+            row, = receipts(rules, "p", [])
+        assert row["expected"] == 1 and row["reason"] == "验证通过" and row["tasks"] == ["old"], row
+        assert not db.in_transaction and db.total_changes == before
+        with writing(db):
+            rules.register("pending", "p")
+            refreshed, pending = receipts(rules, "p", [])
+            assert db.in_transaction and pending["reason"] == "已登记 · 无回执"
+            assert not writer.execute("SELECT 1 FROM endpoints WHERE name='pending'").fetchone()
+            assert refreshed["reason"] == "待补齐" and refreshed["expected"] == 2
+            assert refreshed["verified"] == 1 and refreshed["tasks"] == ["new", "old"]
+        for i in range(32):
+            other.register(str(i), "p")
+        statements = []
+        db.execute("PRAGMA query_only=ON")
+        db.set_trace_callback(statements.append)
+        rows = receipts(rules, "p", [])
+        db.set_trace_callback(None)
+        assert len(rows) == 34 and "secret" not in str(rows) and not db.in_transaction
+        assert sum("FROM assignments" in s for s in statements) == 1
+        assert not any("IMMEDIATE" in s for s in statements)
+        writer.execute("UPDATE releases SET checksum='bad' WHERE seq=2")
+        damaged = next(r for r in receipts(rules, "p", []) if r["endpoint"] == "edge")
+        assert damaged["expected"] is None and damaged["verified"] == 1
+        assert damaged["reason"] == "发布版本未知" and not db.in_transaction
+        writer.execute("UPDATE assignments SET scope='bad' WHERE project='p'")
+        rejected(receipts, rules, "p", [])  # A broken task is not a missing release.
+        assert not db.in_transaction
+
+    with closing(open_store(tmp / "empty.db")) as db:
+        rules = Releases(db)
+        assert "未接入规则账本" in receipt_panel(receipts(rules, "p", []))
+        rules.register("a", "p")
+        rules.register("b", "p")
+        rules.revoke("b")
+        rows = receipts(rules, "p", ["c"])
+        assert [r["reason"] for r in rows] == ["尚未发布规则", "已撤权", "未登记"]
+        assert all(r["expected"] is None for r in rows) and "验证通过" not in receipt_panel(rows)
+    print("W06 snapshot: one version, one assignment read, unknown tip preserves independent receipts")
+
+
 if __name__ == "__main__":
     with TemporaryDirectory() as d:
         preview(Path(d))
+        consistent_receipts(Path(d))

@@ -40,3 +40,15 @@ def writing(db):
         else:
             db.rollback()
         raise
+
+
+@contextmanager
+def reading(db):
+    own = not db.in_transaction
+    if own:
+        db.execute("BEGIN")
+    try:
+        yield
+    finally:
+        if own:
+            db.rollback()  # End only this read snapshot, never close the caller's transaction.
