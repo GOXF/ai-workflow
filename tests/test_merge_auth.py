@@ -16,6 +16,7 @@ PERMIT = dict(action="merge", repo=REPO, pr=9, sha=HEAD, base="main", base_sha=B
 
 def scenario(flags=(), change=None, grant=None):
     writes, reads = [], []
+    pr_runs = f'/repos/{REPO}/actions/runs?head_sha={HEAD}&event=pull_request&per_page=100&page=1'
     def github(method, path, body=None):
         if method != "GET":
             writes.append((method, path, body))
@@ -23,11 +24,15 @@ def scenario(flags=(), change=None, grant=None):
         reads.append(path)
         if path.endswith("/pulls/9"):
             changed = change == "head-changed" and reads.count(path) > 1
-            return dict(number=9, state="open", draft=change == "draft", mergeable=True,
+            late = reads.count(pr_runs) == 2
+            return dict(number=9, state="open", draft=change == "draft" or (change == "late-draft" and late),
+                        mergeable=True, changed_files=2 if change in ("short-files", "duplicate-files") else 1,
                         title="修主线", body="用户同意带红合并：demo", user=dict(type="Bot", login="demo[bot]"),
                         head=dict(sha="f"*40 if changed else HEAD),
                         base=dict(sha=BASE, ref="main", repo=dict(full_name=REPO)))
-        if "/files?" in path: return []
+        if "/files?" in path:
+            row = dict(filename="test.txt", status="modified")
+            return [row, row] if change == "duplicate-files" else [row]
         if "/branches/" in path: return {"commit": {"sha": "c"*40 if change == "base-changed" else BASE}}
         assert "/actions/runs?head_sha=" in path
         pr = HEAD in path
@@ -49,10 +54,21 @@ def scenario(flags=(), change=None, grant=None):
                 if change == "event": run["event"] = "push"
                 if change == "pending": run["status"] = "in_progress"
                 if change in ("skipped", "neutral", "failure"): run["conclusion"] = change
-                if change == "red-retry": rows.append(dict(run, run_attempt=2, conclusion="failure"))
+                if change == "red-retry": run.update(run_attempt=2, conclusion="failure")
+                if change in ("unknown-link", "other-base", "older-red") and n == 1:
+                    extra = dict(run, id=99, run_number=4 if change == "older-red" else 6, conclusion="failure")
+                    if change == "unknown-link": extra["pull_requests"] = []
+                    if change == "other-base":
+                        extra["pull_requests"] = [dict(number=9, head=dict(sha=HEAD), base=dict(sha="f"*40))]
+                    rows.append(extra)
             elif change == "base-red": run["conclusion"] = "failure"
+            elif change == "unknown-branch":
+                rows.append(dict(run, id=91, run_number=7, head_branch=None, conclusion="failure"))
             rows.append(run)
-        return {"workflow_runs": rows}
+        if change == "no-count": return {"workflow_runs": rows}
+        if change == "duplicate-runs": rows.append(rows[0])
+        short = change == "short-main" and not pr or change == "short-recheck" and pr and reads.count(path) > 1
+        return {"workflow_runs": rows, "total_count": len(rows) + int(short)}
 
     def trusted(ticket):
         if ticket == "fence-receipt" and change != "no-fence":
@@ -60,9 +76,15 @@ def scenario(flags=(), change=None, grant=None):
         if ticket != "receipt": raise OSError
         return dict(PERMIT, **(grant or {}))
 
+    original_fp = mg.fp_ok
+    def fingerprint(value):
+        if change == "late-fp" and reads.count(pr_runs) > 1:
+            return False, "changed"
+        return original_fp(value)
+
     args = ["merge.py", REPO, "9", "--fp", mg.rules_fp(), "--reread", *flags]
     with (patch.object(mg, "api", github), patch.object(mg.guardstate, "trusted", trusted),
-          patch.object(mg, "rules_last_change", return_value=(1, "test")),
+          patch.object(mg, "rules_last_change", return_value=(1, "test")), patch.object(mg, "fp_ok", fingerprint),
           patch.object(sys, "argv", args), contextlib.redirect_stdout(io.StringIO()),
           contextlib.redirect_stderr(io.StringIO())):
         try: mg.main()
@@ -82,11 +104,16 @@ assert scenario(["--approval", "../token"]) == (4, [])
 assert scenario(ok + ["--allow-red"]) == (4, [])
 assert scenario(ok + ["--train", "group"]) == (4, [])
 assert scenario(["--dry-run"]) == (0, [])
+assert scenario(["--dry-run"], change="base-changed") == (1, [])
+assert scenario(ok, change="older-red") == scenario(ok)
+assert scenario(ok, change="late-fp") == (3, [])
 assert scenario(ok + ["--method", "rebase"]) == (2, [])
 for bad in ("no-fence", "stale-fence"):
     assert scenario(ok, change=bad) == (4, [])
 for bad in ("rebased", "late-red", "old-sha", "wrong-pr", "event", "draft", "missing", "no-base", "base-red", "red-retry",
-            "pending", "skipped", "neutral", "failure", "spoof", "head-changed", "base-changed"):
+            "pending", "skipped", "neutral", "failure", "spoof", "head-changed", "base-changed", "late-draft",
+            "short-files", "duplicate-files", "no-count", "short-main", "short-recheck", "duplicate-runs",
+            "unknown-link", "other-base", "unknown-branch"):
     assert scenario(ok, change=bad) == (1, []), bad
 for method in ("squash", "merge"):
     code, writes = scenario(ok + ["--method", method], grant={"method": method})

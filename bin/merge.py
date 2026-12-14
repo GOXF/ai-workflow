@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """单个 PR：merge.py 仓库 号码 --fp 指纹 [--reread] [--method squash|merge] --approval 独立许可编号
 --dry-run 只读。不再认可自然语言授权、正文豁免或自动清理其他分支。"""
-import argparse, hashlib, json, os, re, runpy, subprocess, sys, time, urllib.parse, urllib.request
+import argparse, hashlib, json, os, re, runpy, subprocess, sys, time, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RULES = os.path.join(HERE, '..', 'GLOBAL-RULES.md')
@@ -121,24 +121,22 @@ def main():
         print('✖', '；'.join(why)); sys.exit(1)
     if a.dry_run:
         print('只读：', note); return
-    current = gh(path)
-    if (subject(a.repo, a.number, current, a.method) != expected
-            or any(current.get(k) != pr.get(k) for k in ('state', 'draft', 'mergeable', 'body', 'title'))
-            or gh(f"/repos/{a.repo}/branches/" + urllib.parse.quote(expected['base'], safe=''))['commit']['sha']
-            != expected['base_sha'] or not fp_ok(a.fp)[0]):
-        print('✖ 审查后对象发生变化'); sys.exit(1)
+    if not fp_ok(a.fp)[0]:
+        print('✖ 审查期间规则发生变化'); sys.exit(3)
     # 许可不含部署。独立证明自动部署触发器已隔离；缺证时连合并也不执行。
     fence = dict(expected, action='isolate_deployment')
     if not guardstate.permits('fence-' + a.approval, fence):
         print('✖ 未核实部署隔离；只合并的许可不能触发部署'); sys.exit(4)
-    why, _ = check(gh, a.repo, str(a.number), None, current)
-    if why or gh(f"/repos/{a.repo}/branches/" + urllib.parse.quote(expected['base'], safe=''))['commit']['sha'] != expected['base_sha']:
+    why, _ = check(gh, a.repo, str(a.number), None, pr)
+    if why:
         print('✖ 提交或必跑检查已变化'); sys.exit(1)
     if not guardstate.permits('fence-' + a.approval, fence):
         print('✖ 部署隔离回执已失效'); sys.exit(4)
     ok, msg = auth_ok(a.approval, expected)
     if not ok:
         print(msg); sys.exit(4)
+    if not fp_ok(a.fp)[0]:
+        print('✖ 写入前规则发生变化'); sys.exit(3)
     result = api('PUT', path + '/merge', {'merge_method': a.method, 'sha': expected['sha']})
     if result.get('merged') is not True:
         print('✖ 未确认合并，请核对，禁止自动重试'); sys.exit(1)
