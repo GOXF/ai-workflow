@@ -1,6 +1,7 @@
 """W19: project evidence is opt-in per person, purpose and source. No transcript storage."""
 from datetime import date, timedelta
 
+from .actions import has_proof
 from .console import text
 from .legacy import legacy_row
 from .reminders import occurrence
@@ -46,7 +47,7 @@ class Reflection:
             raise PermissionError("no access to that source")
         data = load()
         if (data.get("project") != project or not data.get("task") or data.get("kind") != kind
-                or type(data.get("at")) is not int or not data.get("evidence") or data.get("personal")):
+                or type(data.get("at")) is not int or not has_proof(data.get("evidence")) or data.get("personal")):
             raise ValueError("evidence mismatch")
         self.book.get(project, data["task"])
         if kind in ("artifact", "receipt"):

@@ -1,4 +1,5 @@
 """M03: no implicit sharing, no raw copy, explicit evidence and one follow-up."""
+from contextlib import closing
 from pathlib import Path
 import secrets
 import sys
@@ -32,7 +33,11 @@ def evidence(book, project, task, at):
 
 def exercise(tmp):
     path = tmp / "project.db"
-    db = open_store(path)
+    with closing(open_store(path)) as db:
+        review(path, db)
+
+
+def review(path, db):
     book = Book(db)
     rem = Reminders(book)
     begin, end = window(DAY, ZONE)
@@ -87,6 +92,13 @@ def exercise(tmp):
     assert 'data-rn-open="'+created["id"][:20]+'"' in page
     book.ingest("p", "rename", "task:one", "renamed")
     assert service.adopt(*args, confirmed=True) == created
+    indexed = service.recall("reviewer", "p", "review")
+    for kind in ("artifact", "receipt", "summary"):
+        for i, invalid in enumerate((" \t\u3000", True, 1, ["trace"], {"status": "confirmed"})):
+            payload = dict(base, kind=kind, evidence=invalid, text="遗漏：占位")
+            refused(capture, kind, f"no-proof:{i}", lambda: payload, closed=kind != "summary")
+    assert service.recall("reviewer", "p", "review") == indexed
+    print("W19: 15 unusable evidence values refused without indexing")
     grants.remove("summary")
     assert all(e["kind"] != "summary" for e in service.recall("reviewer", "p", "review"))
     assert db.execute("SELECT count(*) FROM reflection_index WHERE kind='summary'").fetchone()[0] == 0
@@ -96,7 +108,6 @@ def exercise(tmp):
     refused(service.recall, "reviewer", "p", "review")
     assert db.execute("SELECT count(*) FROM reflection_index").fetchone()[0] == 0
     assert not called
-    db.close()
     print("W19: M03 private loaders called 0; closed receipt; revoke -> 0 rows; 23h day; one confirmed follow-up")
 
 

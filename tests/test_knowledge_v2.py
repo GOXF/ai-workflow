@@ -44,6 +44,20 @@ def exercise(tmp):
     assert [(r["status"], r["cases"], r["rate"]) for r in rows] == [
         ("复发", 2, 0.5), ("已验证", 1, 0), ("零样本", 0, None)]
     assert rows[0]["counterexamples"] == ["o2"]
+    before = dict(later, at=day-1)
+    future = dict(later, id="o3", at=now+1, phrase="", candidate="R.sync")
+    assert evaluate(change, [before, future], now) == evaluate(change, [], now)
+    assert evaluate(change, [good, before, future], now) == evaluate(change, [good], now)
+    for at in (None, day, now):
+        row = evaluate(change, [dict(later, at=at)], now)
+        assert row["status"] == "待核" and row["pending"] == 1 and not row["cases"]
+    assert evaluate(change, [dict(later, reviewed=True, at=now)], now)["rate"] == 1
+    bad = [dict(good, id=str(i), proof=value, recurred=bool(i))
+           for i, value in enumerate((" \t\u3000", True, 1, ["trace"], {"status": "confirmed"}))]
+    hidden = evaluate(change, bad, now)
+    assert hidden["status"] == "不可见" and hidden["hidden"] == len(bad)
+    assert not hidden["cases"] and not hidden["counterexamples"] and hidden["rate"] is None
+    print("W20: dated synonyms limited to observation window; unusable evidence excluded")
     db = open_store(tmp / "rules.db")
     releases = Releases(db)
     permits = {}

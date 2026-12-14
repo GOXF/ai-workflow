@@ -1,5 +1,5 @@
 """W20: count comparable opportunities since an explicit activation, never days as samples."""
-from .actions import Action
+from .actions import Action, has_proof
 from .releases import catalog, package
 from .store import digest, encode
 
@@ -35,16 +35,16 @@ def evaluate(change, samples, now):
             synonym = bool(s.get("phrase")) and s["phrase"] in change.get("synonyms", ())
             if reference or not (s.get("candidate") == rule or synonym):
                 continue
-            if s.get("reviewed") is not True:
-                pending.append(key)
-                continue
         at = s.get("at")
         if type(at) is not int or not valid:
             pending.append(key)
             continue
         if not start <= at <= now:
             continue
-        if s.get("visible") is not True or type(s.get("recurred")) is not bool or not s.get("proof"):
+        if reference != rule and s.get("reviewed") is not True:
+            pending.append(key)
+            continue
+        if s.get("visible") is not True or type(s.get("recurred")) is not bool or not has_proof(s.get("proof")):
             hidden.append(key)
             continue
         value = (at, s["recurred"], digest(s["proof"]))
