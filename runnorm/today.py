@@ -180,18 +180,44 @@ def panel(view):
       }}}})()</script>'''
 
 
+def _source_fields(items, joined, history, state, groups):
+    # #199 removes an override on save if it equals the base. Never bake it into that base.
+    original = {i["id"]: i for i in items}
+    for item in joined:
+        if "rn_aliases" not in item:
+            continue
+        key = item["id"]
+        item["added"] = history.get(key, {}).get("first") or item["added"]
+        raw = next((original[k] for k in item["rn_aliases"] if k in original), None)
+        if raw:
+            for name, field in (("edits", "text"), ("assign", "grp"), ("qset", "q"), ("due", "due")):
+                if key in (state.get(name) or {}):
+                    item[field] = raw.get(field, "")
+    custom = {g["id"] for g in (state.get("groups") or [])}
+    active = {item["grp"] for item in joined} - custom
+    groups[:] = [g for g in groups if g[2] != r"(?!)" or g[0] in active]
+    return joined
+
+
 def adapt_generator(code):
     """Insert only after #199 has assigned original IDs and before history is generated."""
     anchor = "    cur={i['id'] for i in items}"
+    controls = """    try:
+        _S=json.load(open(D+'/groups-state.json',encoding='utf-8'))
+    except Exception: _S={}
+"""
     stats = "; c=S.get('cnt'); L=S.get('last',{})"
     units = "    U=S.get('units',{})"
     active = "ok=x.get('ActiveState','')=='active'"
-    if any(code.count(s) != 1 for s in (anchor, stats, units, active)) or "runnorm_items(" in code:
+    if any(code.count(s) != 1 for s in (anchor, controls, stats, units, active)) or "runnorm_items(" in code:
         raise ValueError("unrecognized or already extended task generator")
     # #199 assigns counters only inside the local-unit loop, which may be empty.
     code = code.replace(stats, "").replace(units, units + stats)
     code = code.replace(active, active + " if x.get('ActiveState') else None")
-    return code.replace(anchor, "    items=runnorm_items(items,stamp)\n" + anchor +
+    prepare = """    from runnorm.today import _source_fields
+    items=_source_fields(items,runnorm_items(items,stamp),hist,_S,AUTO)
+"""
+    return code.replace(controls, "").replace(anchor, controls + prepare + anchor +
                         "\n    cur.update(k for i in items for k in i.get('rn_aliases',()))")
 
 
@@ -201,6 +227,7 @@ def join_items(items, view, stamp, groups):
     if len(result) != len(items):
         raise ValueError("ambiguous original id")
     ids = set()
+    known = {g[0] for g in groups} | {"other"}
     for row in view["rows"]:
         key = row["legacy"]
         aliases = {key, *row["aliases"]}
@@ -210,16 +237,18 @@ def join_items(items, view, stamp, groups):
         hits = aliases & result.keys()
         if len(hits) > 1:
             raise ValueError("several current rows for one stable task")
-        target = result.pop(hits.pop()) if hits else None
+        position = hits.pop() if hits else key
+        target = result.get(position)
         if target and target["proj"] != row["project"]:
             raise ValueError("project mismatch")
         group = row["group"]
-        if group != "other" and group not in {g[0] for g in groups}:
+        if group not in known:
+            known.add(group)
             groups.append((group, group, r"(?!)"))
         if not target:
             target = dict(full=row["title"], proj=row["project"], date="", you=False, added=stamp)
         target.update(id=key, text=row["title"], q=row["q"], grp=group, due=row["due"], rn_aliases=sorted(aliases))
-        if row["final"]:
+        if row["final"] and not target.get("fin"):
             target["fin"] = "已完成" if row["phase"] == "done" else "已取消"
-        result[key] = target
+        result[position] = target
     return list(result.values())

@@ -48,7 +48,7 @@ def _manual(row, manual, aliases, current, last):
     return defaults, overrides, done, times
 
 
-def _changes(attrs, defaults, overrides, applied, manual, full):
+def _changes(attrs, defaults, overrides, applied, manual, full, last):
     changes = {}
     for name, field in FIELDS.items():
         current = attrs.get(field)
@@ -65,6 +65,9 @@ def _changes(attrs, defaults, overrides, applied, manual, full):
             del applied[field]
             if local:
                 continue
+            value = defaults[field]
+        elif prior is None and field in ("group", "q", "due") and field in last and current == last[field]:
+            # Only follow changed source defaults while the value is still automatic.
             value = defaults[field]
         else:
             continue
@@ -125,7 +128,7 @@ def import_row(book, reminders, project, source, row, manual, zone="Asia/Shangha
         if (done or missing) and result["state"]["phase"] == "held":
             # A legacy save cannot impersonate the holder. Reconcile before any more sends.
             return book.apply(project, task, "status:"+key, result["rev"], "missing", "import", generation, 0)
-        changes = _changes(result["attrs"], defaults, overrides, applied, manual, full)
+        changes = _changes(result["attrs"], defaults, overrides, applied, manual, full, last if controls else {})
         if changes:
             result = book.apply(project, task, "manual:"+key, result["rev"], "edit", "import", generation, 0,
                                 changes=changes)

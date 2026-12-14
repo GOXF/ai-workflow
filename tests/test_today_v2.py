@@ -100,6 +100,8 @@ def renamed_source(tmp):
         final = draft(book, rem, {"p"}, TODAY, 25, {}, NOW)
         closed, = join_items([new], final, "stamp", [])
         assert closed["fin"] == "已完成"
+        checked, = join_items([dict(new, fin="正本已勾")], final, "stamp", [])
+        assert checked["fin"] == "正本已勾"
 
 
 def exercise(tmp):
@@ -128,6 +130,8 @@ def exercise(tmp):
     page = overlay(html, today=view)
     assert "实况未知" in page and "原期限" in page and "凭据 104" in page
     refused(overlay, page, today=view)
+    assert page.count("if(DT!==t.id)return;w.classList.add('open')") == 2
+    refused(overlay, html.replace("w.classList.add('open')", "changed()", 1), today=view)
     refused(overlay, "<html></html>", today=view)
     for bad in ("file:///tmp/x", "javascript:alert(1)", "https://github.com.evil.invalid/x", "https://u@github.com"):
         assert not evidence_link(bad)
@@ -146,10 +150,86 @@ def exercise(tmp):
     print("W09: #199 original anchors; 10 timed-case fixtures, carry, manual plan, stale, done, no external writer")
 
 
+def console_roundtrip(tmp):
+    """#199 POST uses its base values to decide whether to delete an override."""
+    from contextlib import closing
+    from datetime import timedelta
+    import json
+    import re
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    from replay import CONSOLE, NOW as clock, read, save, snapshot
+    from runnorm.legacy import import_row
+    from runnorm.today import adapt_generator
+
+    with snapshot(CONSOLE) as archive:
+        code = archive.read("console/src/gen.py").decode()
+    def generator(source):
+        ns = dict(__name__="example")
+        exec(compile(source, "gen.py", "exec"), ns)
+        ns.update(D=str(tmp), OPS=str(tmp), now=lambda: clock)
+        return ns
+    def run(ns):
+        html = ns["tasks"]([])
+        return json.loads(re.search('<script id="tasks-data" type="application/json">(.*?)</script>', html, re.S)[1])
+
+    inputs = [dict(q=3, text="Source", due="2026-01-12"), dict(q=3, text="Second"), dict(q=3, text="Third")]
+    save(tmp / "ops-tasks.json", inputs)
+    save(tmp / "reminders.json", dict(items=[], elsewhere=[]))
+    with (closing(open_store(tmp / "console.db")) as db, patch.object(sys, "path", sys.path[:]),
+          patch.dict(sys.modules, ghmark=SimpleNamespace(mark=lambda _: None))):
+        old = generator(code)
+        raw = run(old)["tasks"]
+        key = raw[0]["id"]
+        project = raw[0]["proj"]
+        manual = dict(saved="2026-01-03 09:31:00", groups=[dict(id="custom", name="手工")],
+                      assign={key: "custom"}, order={"custom": [key]}, qset={key: 1},
+                      edits={key: "Manual"}, due={key: "2026-01-22"})
+        save(tmp / "groups-state.json", manual)
+        expected = run(old)
+        history = read(tmp / "tasks-history.json")
+        book = Book(db)
+        rem = Reminders(book)
+        for n, row in enumerate(raw):
+            import_row(book, rem, project, "todo:"+str(n), row, manual)
+        view = draft(book, rem, {project}, TODAY, 120, {}, NOW)
+        order = [r["id"] for r in reversed(raw)]
+        view["rows"].sort(key=lambda r: order.index(r["legacy"]))
+        new = generator(adapt_generator(code))
+        new["runnorm_items"] = lambda items, stamp: join_items(items, view, stamp, new["AUTO"])
+        assert run(new) == expected
+        assert read(tmp / "tasks-history.json") == history
+        assert new["board"]()["tasks"] == old["board"]()["tasks"]
+        # Reuse the generator across a read outage. A fallback group must not survive the next good load.
+        save(tmp / "groups-state.json", {"groups": None})
+        fallback = run(new)
+        assert [x["id"] for x in fallback["groups"]].count("custom") == 1
+        assert next(t for t in fallback["tasks"] if t["id"] == key)["text"] == "Manual"
+        save(tmp / "groups-state.json", manual)
+        assert run(new) == expected and read(tmp / "tasks-history.json") == history
+        inputs[0]["text"] = "Renamed"
+        save(tmp / "ops-tasks.json", inputs)
+        old["now"] = new["now"] = lambda: clock + timedelta(days=1)
+        with patch.object(sys, "argv", ["gen.py", "--dry"]):
+            changed, = [r for r in run(old)["tasks"] if r["text"] == "Renamed"]
+        obj = import_row(book, rem, project, "todo:0", changed, manual)
+        view = draft(book, rem, {project}, "2026-01-04", 120, {}, NOW+86400)
+        data = run(new)
+        renamed, = [r for r in data["tasks"] if r["id"] == key]
+        assert len(data["tasks"]) == 3 and renamed["text"] == "Renamed" and renamed["added"] == raw[0]["added"]
+        assert (renamed["qa"], renamed["auto"], renamed["due"]) == (3, raw[0]["auto"], "2026-01-12")
+        assert obj["attrs"]["edit"] == "Manual" and obj["attrs"]["due"] == "2026-01-22"
+        assert read(tmp / "groups-state.json") == manual and read(tmp / "ops-tasks.json") == inputs
+        refused(adapt_generator, adapt_generator(code))
+        refused(adapt_generator, code.replace("groups-state.json", "changed.json"))
+
+
 if __name__ == "__main__":
     with TemporaryDirectory() as td:
         exercise(Path(td))
         grading()
         planning(Path(td))
         renamed_source(Path(td))
+        console_roundtrip(Path(td) / "console")
+        print("W09: #199 re-save retains original defaults, custom group once, first seen and stable order")
         print("W09: confirmed + manual capacity first, adaptive draft, independent next / prior receipts")

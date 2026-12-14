@@ -343,9 +343,30 @@ def legacy_state(path):
         assert rem.preview(*key, "manual:0", when)["state"] == "reconcile" and not rem.reserve(slot, when)
 
 
+def changed_defaults(path):
+    with closing(open_store(path)) as db:
+        book = Book(db)
+        rem = Reminders(book)
+        def change(n, **extra):
+            source = dict(id=f"key{n}", text=f"Task {n}", grp=f"auto{n}", q=n, due=f"2026-01-0{n}")
+            state = dict(saved=f"2026-01-01 01:02:0{n}", **extra)
+            return import_row(book, rem, "p", "todo:1", source, state)
+        first = change(1)
+        second = change(2)
+        assert second["id"] == first["id"] and second["original_due"] == "2026-01-01"
+        assert [second["attrs"][k] for k in ("q", "group", "due")] == [2, "auto2", "2026-01-02"]
+        book.apply("p", second["id"], "manual", second["rev"], "edit", "owner", 0, 1,
+                   changes={"q": 4, "group": "Local", "due": "2026-01-25"})
+        third = change(3)
+        assert [third["attrs"][k] for k in ("q", "group", "due")] == [4, "Local", "2026-01-25"]
+        assert third["original_due"] == "2026-01-01" and book.rebuild("p") == [third]
+
+
 if __name__ == "__main__":
     with TemporaryDirectory() as tmp:
         exercise(Path(tmp))
+        changed_defaults(Path(tmp) / "changed.db")
+        print("W07: new source defaults follow renames, local choices and original deadline survive")
         legacy_state(Path(tmp) / "snapshots.db")
         print("W07: #199 stable aliases, complete resets, explicit reschedule, no stale reservation")
         legacy_updates(Path(tmp) / "legacy.db")

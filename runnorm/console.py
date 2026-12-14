@@ -168,8 +168,11 @@ def overlay(html, *, sync=None, today=None, shadow=None, runs=None, health=None,
         html = html.replace(PUSH, PUSH_STATE, 1).replace("!s.ok?'没在跑'", "s.ok==null?'状态未知':!s.ok?'没在跑'", 1)
         html = insert(html, '<div class="ag-p" id="t1">', panel(today))
         task_api = "return{render:render}})();"
-        if html.count(task_api) != 1:
+        drawer = "requestAnimationFrame(function(){w.classList.add('open');document.getElementById('tkdm')"
+        if html.count(task_api) != 1 or html.count(drawer) != 2:
             raise ValueError("missing #199 task detail handler")
+        # Both the editor and detail drawer can be closed before their next paint.
+        html = html.replace(drawer, drawer.replace("{w.", "{if(DT!==t.id)return;w."))
         html = html.replace(task_api, """return{render:render,open:function(id){if(byId[id])detail(byId[id])}}})();
 document.querySelectorAll('[data-rn-open]').forEach(a=>a.addEventListener('click',function(){
  setTimeout(()=>TG.open(a.dataset.rnOpen),0)}));""", 1)
