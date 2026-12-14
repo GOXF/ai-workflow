@@ -2,6 +2,7 @@
 from dataclasses import asdict, dataclass
 from .actions import Action, EXECUTION_KINDS, has_proof
 from .console import text, time_label
+from .health import dispatch_limit
 from .store import digest, encode, writing
 from .today import evidence_link
 
@@ -123,16 +124,30 @@ class Runs:
         if self.primary() is not True or not self.record(run):
             return "denied"
 
+        def room():
+            limit = dispatch_limit(self.db, run.project, run.worker, self.actions.clock())
+            if limit is None:
+                return True
+            if not limit:
+                return False
+            busy = self.db.execute("""SELECT count(*) FROM executions e
+                WHERE e.worker=? AND e.released IS NULL AND NOT (e.project=? AND e.job=?)
+                AND (e.state!='queued' OR EXISTS (SELECT 1 FROM effects a
+                    WHERE a.project=e.project AND a.kind='dispatch' AND a.object=CAST(e.job AS TEXT)
+                    AND a.status!='blocked'))""", (run.worker, run.project, run.job)).fetchone()[0]
+            return busy < limit
+
         def eligible():
             latest = self.observe(run, port)
             if not latest or self.primary() is not True or not self._current(run):
                 return False
             allowed = {"dispatch": {"queued"}, "cancel": {"queued", "running"}, "comment": TERMINAL}
-            return latest["released"] is None and latest["state"] in allowed[kind]
+            return (latest["released"] is None and latest["state"] in allowed[kind]
+                    and (kind != "dispatch" or room()))
 
         if recovery:
             return self.actions._locked_recovery(run.owner, action, ticket, port, eligible)
-        return self.actions._run(run.owner, action, ticket, port, None, eligible)
+        return self.actions._run(run.owner, action, ticket, port, room if kind == "dispatch" else None, eligible)
 
     def release(self, run, port):
         # Reclaim a reservation only. No PID or directory manipulation from a job list.

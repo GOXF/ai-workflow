@@ -199,9 +199,41 @@ def overlap(tmp):
     print("W14: overlapping #199 scans deduplicated; conflicts pause before writes; waiting and pending only observed")
 
 
+def health_gate(tmp):
+    from runnorm.health import Monitor
+    from contextlib import closing
+    path = tmp / "health-gate.db"
+    with closing(open_store(path)) as db, closing(open_store(path)) as other:
+        shadow, monitor = Shadow(db), Monitor(other)
+
+        def choose(t=NOW, **extra):
+            raw = collect(dict(SNAP, at=t), {"ci": dict(PROBE, at=t, **extra)})
+            row, = shadow.compare(raw, [MACHINE], {"a": POLICY}, t)["choices"]
+            assert row["current"] == "ci" and row["page"] == ["ci"]
+            return row
+
+        ci = dict(at=NOW, sched=dict(at=NOW))
+        signals = dict(heartbeat=NOW, executor=NOW, progress=NOW, pressure=False, computing=True)
+        good = monitor.check("a", "ci", ci, signals, NOW, 2)
+        assert not choose(BUSY=1)["suggested"]
+        for bad in ([], True, dict(good, limit=True), dict(good, worker="other"), dict(good, alert=True),
+                    dict(good, checked=NOW+1), dict(good, next="tomorrow"), dict(good, limit=0)):
+            assert not choose(health=bad)["suggested"]
+        assert not choose(NOW+120)["suggested"]
+        assert choose()["suggested"] == "ci" and shadow.release("a", 41, 1)
+        monitor.check("a", "ci", ci, dict(signals, pressure=True), NOW+1)
+        for data in ({}, {"health": good}):
+            row = choose(NOW+1, **data)
+            assert not row["suggested"] and "巡检" in row["reasons"]["ci"]
+        db.execute("UPDATE checks SET snapshot='not-json'")
+        assert not choose(NOW+2)["suggested"]
+    print("W14: stored health wins over missing, malformed, stale or conflicting evidence")
+
+
 if __name__ == "__main__":
     with TemporaryDirectory() as folder:
         scenarios(Path(folder))
         print("W14: original / shadow, 12 simulated minutes, cost units:", json.dumps(replay(Path(folder))))
         late_receipt(Path(folder))
         overlap(Path(folder))
+        health_gate(Path(folder))

@@ -150,6 +150,9 @@ class Actions:
                 return "denied"
             old = self.record(action)
             if not old:
+                # Count in-flight dispatches and claim the slot in the same writer transaction.
+                if action.kind == "dispatch" and (not prepare or prepare() is not True):
+                    return "denied"
                 self.db.execute("INSERT INTO effects VALUES(?,?,?,?,?,'unknown',NULL,1,?,'intent')",
                                 (action.key, action.project, action.kind, action.object, digest(action.detail), self.clock()))
                 # Commit the local reservation and intent together, before any external call.
@@ -157,7 +160,7 @@ class Actions:
                     return self._save(action, "blocked", "object changed")
         if old:
             return self._reconcile(action, port)
-        if not action.requires_source and prepare and prepare() is not True:
+        if action.kind != "dispatch" and not action.requires_source and prepare and prepare() is not True:
             return self._save(action, "blocked", "object changed")
         return self._submit(actor, action, ticket, port, current)
 

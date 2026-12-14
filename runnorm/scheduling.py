@@ -10,6 +10,7 @@ import sys
 from .agent import caps
 from .console import text, time_label
 from .engine import decide
+from .health import dispatch_limit
 from .store import encode, writing
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bin"))
@@ -92,7 +93,7 @@ def number(v):
     return v if type(v) in (int, float) and isfinite(v) and v >= 0 else None
 
 
-def budget(machine, metrics, job, policy, held, now, valid):
+def budget(machine, metrics, job, policy, held, now, valid, limit):
     m, s = machine, metrics
     labels = job["labels"]
     windows = caps.norm(m.get("os")) == "windows"
@@ -109,13 +110,8 @@ def budget(machine, metrics, job, policy, held, now, valid):
                and caps.norm(s.get("ARCH")) == arch and arch in ("arm64", "x64")
                and caps.can_run(caps.needs(labels, policy), caps.machine_caps(m))
                and not pick.in_quiet(m.get("quiet"), datetime.fromtimestamp(now, pick.BJ)))
-    health = s.get("health")
-    if health is not None:
-        if (health.get("project") != job["repo"] or health.get("worker") != m["name"]
-                or health.get("isolated") or not health.get("checked", now+1) <= now < health.get("next", 0)):
-            allowed = False
-        elif type(cap) is int:
-            cap = min(cap, health.get("limit", 0))
+    if limit is not None and type(cap) is int:
+        cap = min(cap, limit)
     busy = data["BUSY"]
     return dict(suitable=bool(allowed), production=m["kind"] == "prod", fresh=fresh(s, now),
                 ready=s.get("ONLINE") == 1 and (not windows or s.get("BASH") in (1, 2)),
@@ -205,12 +201,13 @@ class Shadow:
             holds = self.db.execute("""SELECT coalesce(sum(memory),0),coalesce(sum(disk),0),
                 coalesce(sum(temporary),0),count(*) FROM shadow_holds WHERE worker=? AND expires>?""",
                                     (name, now)).fetchone()
-            requests.append(budget(m, s, job, policy, holds, now, caps.identity(inventory, name) is m))
+            limit = dispatch_limit(self.db, job["repo"], name, now, s.get("health"))
+            requests.append(budget(m, s, job, policy, holds, now, caps.identity(inventory, name) is m, limit))
             # Use the old selector unchanged. The page flag is a third, independent observation.
             need = {k: job[k] for k in ("os", "arch", "mem", "disk") if k in job}
             old_input = {k: v for k, v in s.items() if v is not None}
             ok, why = pick.judge(m, old_input, need, datetime.fromtimestamp(now, pick.BJ))
-            rows.append(dict(m=m, s=old_input, ok=ok, why=why))
+            rows.append(dict(m=m, s=old_input, ok=ok, why=why, stopped=limit == 0))
         current = next((r["m"]["name"] for r in pick.rank(rows) if r["ok"]), None)
         page = [r["m"]["name"] for r in rows if r["s"].get("ok") is True]
         choices = decide("capacity", budgets=requests)["choices"]
@@ -218,7 +215,7 @@ class Shadow:
         for r, choice, req in zip(rows, choices, requests, strict=True):
             r["ok"] = choice["allow"]
             r["charge"] = [choice["memory"], req["need_disk"], req["need_tmp"]]
-            why[r["m"]["name"]] = REASONS[choice["reason"]]
+            why[r["m"]["name"]] = "巡检停派或证据失效" if r["stopped"] else REASONS[choice["reason"]]
         selected = next((r for r in pick.rank(rows) if r["ok"]), None)
         result = dict(current=current, page=page, reasons=why, suggested=None)
         if selected:

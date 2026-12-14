@@ -9,6 +9,8 @@ pub struct Observation {
     collected: Option<u64>,
     error: bool,
     loop_step: Option<u64>,
+    #[serde(default)]
+    direct_loop: bool,
     heartbeat: Option<u64>,
     executor: Option<u64>,
     progress: Option<u64>,
@@ -23,9 +25,17 @@ pub struct Observation {
 pub fn examine(f: Observation) -> Value {
     let age = |at: Option<u64>| at.and_then(|t| f.now.checked_sub(t));
     let stale = f.error || age(f.collected).is_none_or(|a| a > 300);
-    let loop_stuck = age(f.loop_step).is_some_and(|a| a > 180);
+    // A cached step can only prove a stall that was already visible at collection.
+    let loop_clock = if f.direct_loop {
+        Some(f.now)
+    } else {
+        f.collected.filter(|_| !stale)
+    };
+    let loop_stuck = loop_clock
+        .zip(f.loop_step)
+        .is_some_and(|(at, step)| at.saturating_sub(step) > 180);
     let lost = age(f.executor).is_some_and(|a| a > 180);
-    let unknown = age(f.loop_step).is_none()
+    let unknown = age(f.loop_step).is_none_or(|a| a > 180)
         || age(f.executor).is_none()
         || age(f.heartbeat).is_none()
         || f.pressure.is_none();

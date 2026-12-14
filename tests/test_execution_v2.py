@@ -259,8 +259,64 @@ def local_process(tmp):
     print("W15: live process across controller restart; one launch, real exit and one release")
 
 
+def dispatch_gate(tmp):
+    from contextlib import closing
+    from runnorm.health import Monitor
+    path = tmp / "dispatch-gate.db"
+    with closing(open_store(path)) as db, closing(open_store(path)) as other:
+        monitor, tickets, clock, port = Monitor(other), {}, [1000], Stub()
+        ctl = Runs(Book(db), Actions(db, tickets.get, lambda *_: True, lambda: clock[0]), lambda: True)
+        port.inspect = lambda r: dict(run=asdict(r), at=clock[0], state="queued", proof="live")
+
+        def report(t, **overrides):
+            clock[0] = t
+            signals = dict(heartbeat=t, executor=t, progress=t, pressure=False, computing=False)
+            return monitor.check("a", "ci", dict(at=t, sched=dict(at=t)), dict(signals, **overrides), t, 2)
+
+        def register(n):
+            item = ctl.book.ingest("a", str(n), f"issue:{n}", f"job {n}")
+            held = ctl.book.apply("a", item["id"], f"c{n}", 1, "claim", "alice", 0, 900, until=3000)
+            run = Run.from_claim(held, n, "ci")
+            ctl.register(run, f"https://github.com/example/a/actions/runs/20/job/{n}", 900)
+            tickets[str(n)] = dict(run.action("dispatch").expected("alice"), expires=4102444800)
+            return run
+
+        def send(run):
+            return ctl.execute(run, "dispatch", str(run.job), port)
+
+        first, second, last = map(register, (1, 2, 3))
+        assert report(1000, loop_step=819)["alert"]
+        assert send(first) == "denied" and not ctl.actions.record(first.action("dispatch"))
+        assert report(1060)["limit"] == 1 and send(first) == "confirmed"
+        assert send(second) == "denied" and not ctl.actions.record(second.action("dispatch"))
+        assert report(1180)["limit"] == 2 and send(second) == "confirmed"
+        assert report(1181, executor=990)["isolated"]
+        assert send(first) == "confirmed" and send(last) == "denied" and len(port.calls) == 2
+        port.inspect = lambda r: dict(run=asdict(r), at=clock[0], state="success", proof="done")
+        port.stopped = lambda r: dict(run=asdict(r), exited=True, proof="exited")
+        assert ctl.release(first, port) and ctl.release(second, port)
+        assert report(1241, fenced=True)["reason"] == "quarantine" and send(last) == "denied"
+        assert report(1301, fenced=True, reconciled=True)["limit"] == 1
+        clock[0] += 120
+        assert send(last) == "denied" and not ctl.actions.record(last.action("dispatch"))
+        report(1422)
+        reads = []
+
+        def grant(ref):
+            reads.append(ref)
+            if len(reads) == 2:
+                report(1423, pressure=True)
+            return tickets[ref]
+
+        ctl.actions.reader = grant
+        port.inspect = lambda r: dict(run=asdict(r), at=clock[0], state="queued", proof="live")
+        assert send(last) == "blocked" and len(reads) == 2 and len(port.calls) == 2
+    print("W15: durable dispatch gate, gradual quota, late alarm and in-flight readback")
+
+
 if __name__ == "__main__":
     with TemporaryDirectory() as td:
         demo(Path(td))
         receipt_edges(Path(td))
         local_process(Path(td))
+        dispatch_gate(Path(td))
