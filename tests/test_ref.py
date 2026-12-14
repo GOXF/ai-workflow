@@ -91,12 +91,14 @@ def main():
         ok(not R.ops_guard(root+'-copy', t, ops=root), '自定义相邻目录允许')
         if os.name == 'nt':
             ok('走 PR' in R.ops_guard(t, inside.upper(), ops=root), 'Windows 路径大小写归一')
+    ref = [sys.executable, '-I', '-B', '-X', 'utf8', os.path.join(HERE, '..', 'bin', 'ref')]
     with tempfile.TemporaryDirectory() as t:
         os.makedirs(os.path.join(t, 'references', 'items'))
         env = dict(os.environ, AIW_ROOT=t)
-        r = subprocess.run([sys.executable, os.path.join(HERE, '..', 'bin', 'ref'), 'new', 'x-test', '--no-snapshot'],
-                           capture_output=True, text=True, env=env, cwd=t)
-        ok(r.returncode == 0 and os.path.exists(os.path.join(t, 'references', 'items', 'x-test.md')), 'ref new：克隆里正常生成')
+        r = subprocess.run(ref + ['new', 'x-test', '--no-snapshot'],
+                           capture_output=True, encoding='utf-8', env=env, cwd=t)
+        ok(r.returncode == 0 and '已生成' in r.stdout and
+           os.path.exists(os.path.join(t, 'references', 'items', 'x-test.md')), 'ref new：克隆里正常生成')
     # snapshot：server: 放行、别的协议拒；health 在服务器上查文件
     with tempfile.TemporaryDirectory() as t:
         items = os.path.join(t, 'items'); os.makedirs(items)
@@ -117,7 +119,7 @@ def main():
         ok(not any('快照文件不在' in x for x in R.health(R.load(items), max_links=0)), 'health：server: 文件在就不报')
         del os.environ['AIW_OPS']
     # 仓库里的真实条目
-    r = subprocess.run([sys.executable, os.path.join(HERE, '..', 'bin', 'ref'), 'check'], capture_output=True, text=True)
+    r = subprocess.run(ref + ['check'], capture_output=True, encoding='utf-8')
     ok(r.returncode == 0, '仓库 ref check：' + r.stdout.strip().splitlines()[-1])
     print('合计失败 %d' % fails)
     return 1 if fails else 0
