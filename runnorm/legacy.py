@@ -193,11 +193,16 @@ def adapt_task_remind(source):
     if digest(source.encode()) != "1680ebcd891b0ce733a30aaa479b18f731e903bf41821ed58203824292d3eef4":
         raise Review("unrecognized #199 task timer")
     selector = source[source.index("hits = []"):source.index("if not hits:")]
+    # Shift only the window and sort time. The original tid|w still identifies the old outbox entry.
+    selector = selector.replace("dt.datetime.fromisoformat(w)",
+                                "beijing(shifted[tid, w]) if (tid, w) in shifted else dt.datetime.fromisoformat(w)")
     return '''import datetime as dt, sys
 if "runnorm_timer" not in globals() or sys.argv[1:] not in ([], ["--dry"]):
     raise SystemExit("requires a bound #199 timer and optionally --dry")
-st, _, sent = runnorm_timer.snapshot()
-now = dt.datetime.fromtimestamp(runnorm_timer.ops.clock(), dt.timezone.utc).replace(tzinfo=None) + dt.timedelta(hours=8)
+def beijing(at):
+    return dt.datetime.fromtimestamp(at, dt.timezone.utc).replace(tzinfo=None) + dt.timedelta(hours=8)
+st, sent, shifted = runnorm_timer.selection()
+now = beijing(runnorm_timer.ops.clock())
 ''' + selector + '''keys = dict.fromkeys(k for _, _, k in sorted(hits))
 results = [runnorm_timer.handle(k, dry="--dry" in sys.argv) for k in keys]
 '''
@@ -219,6 +224,17 @@ class TaskTimer:
                 or not isinstance(rows, list) or not isinstance(sent, dict)):
             raise Review("incomplete #199 timer inputs")
         return manual, rows, sent
+
+    def selection(self):
+        manual, _, sent = self.snapshot()
+        # Drive the lookup by alias: scanning all aliases per changed time is quadratic.
+        rows = self.rem.db.execute("""SELECT a.source, r.local, r.next_at FROM aliases a
+            CROSS JOIN reminder_changes c USING(project,task)
+            JOIN reminders r USING(project,task,name,revision)
+            WHERE a.project=? AND c.due=r.next_at AND c.kind IN ('deferred','resumed')
+            AND r.enabled=1 AND r.name LIKE 'manual:%' AND r.period='once'
+            AND r.zone='Asia/Shanghai' AND a.source GLOB 'legacy:*'""", (self.project,))
+        return manual, sent, {(source[7:], local): at for source, local, at in rows}
 
     def _notice(self, item, slot, channel):
         from .actions import Action

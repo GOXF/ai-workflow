@@ -246,6 +246,61 @@ def timer(tmp):
     finally:
         lab.db.close()
     print("W07/W17: pinned #199 timer, rename, final reread, two independent receipts, no replay across restart")
+    shifted_timer(tmp, path)
+
+
+def shifted_timer(tmp, path):
+    """The 48 h selection window moves with the trigger, not the old #199 key."""
+    from unittest.mock import patch
+    from runnorm.legacy import TaskTimer, import_row
+    from test_actions_v2 import Stub
+    from test_cutover_v2 import Lab
+
+    original = "2026-01-03T09:30"
+    state = dict(saved="2026-01-03 09:15:00", remind={"old7": [original, original]})
+    row = dict(id="renamed", proj="p", text="Updated", due="2026-01-05")
+    sent = {}
+
+    def tick(*args):
+        timer = TaskTimer(lab.rem, lab.pilot.writer("old", 0), "owner", "p", lambda: (state, [row], sent), port)
+        with patch.object(sys, "argv", [str(path), *args]):
+            return runpy.run_path(str(path), init_globals={"runnorm_timer": timer})["results"]
+
+    for mode in ("delay", "resume"):
+        lab, port = Lab(tmp/(mode+".db"), "notify"), Stub()
+        try:
+            import_row(lab.book, lab.rem, "p", "todo:7", row, state, channel="simulation")
+            lab.pilot.register("owner", lab.plan)
+            key = "p", lab.tid, "manual:0"
+            later = lab.now + 72*3600
+            if mode == "delay":
+                lab.rem.delay(*key, 1, later)
+            else:
+                rev = lab.rem.pause(*key, 1)
+                lab.rem.resume(*key, rev, lab.now, to=later)
+            assert tick("--dry") == []
+            lab.db.close()
+            lab.connect()
+            lab.now = later - 1
+            assert tick("--dry") == []
+            lab.now = later
+            proposal, = tick("--dry")
+            assert proposal["status"] == "preview" and tick() == ["denied"]
+            lab.tickets[proposal["id"]] = dict(proposal["approval"], expires=4102444800)
+            sent["old7|"+original] = "outbox"
+            assert tick() == [] and not port.calls
+            sent.clear()
+            lab.now = later + 48*3600 - 1
+            assert tick("--dry") == [proposal]
+            if mode == "resume":
+                lab.now += 1
+                assert tick() == [] and not port.calls
+            else:
+                assert tick() == ["confirmed"] and tick() == []
+                assert port.calls == [(proposal["id"], "notify")]
+        finally:
+            lab.db.close()
+    print("W07/W22: delayed and resumed #199 slots use the effective 48h window and original receipt key")
 
 
 if __name__ == "__main__":
