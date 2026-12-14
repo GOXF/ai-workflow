@@ -187,8 +187,26 @@ st.textContent=(unknown?'推送状态未知':P.ok?(P.wx?'推送正常':'微信�
   (!bg.length?' · 后台未接入':bg.some(b=>b.state==='未知')?' · 后台状态不全':' · 后台 '+ok+'/'+bg.length+' 在跑');"""
 
 LIVE = "function render(j){var now=Date.now()/1e3,M={};"
-FRESH = """if(!j||j.err||!Number.isFinite(j.at)||j.at>now||now-j.at>300||
- !Array.isArray(j.jobs)||!Array.isArray(j.machines)||!j.machines.length){
+FRESH = r"""const jobs=new Map(),machines=new Set();
+function unique(x){
+ if(!x||typeof x.repo!=='string'||!x.repo.trim()||!Number.isSafeInteger(x.created)||
+    !Array.isArray(x.labels)||!x.labels.every(l=>typeof l==='string')||
+    !['mem','disk','tmp'].every(k=>!(k in x)||(Number.isFinite(x[k])&&x[k]>=0))||
+    !['queued','in_progress','waiting','pending'].includes(x.status))return false;
+ const url=x.url===undefined?'':x.url;
+ if(typeof url!=='string')return false;
+ const m=url.match(/^https:\/\/[^?#\s]+\/job\/([0-9]{1,16})\/*(?:[?#].*)?$/);
+ const id=x.id===undefined&&m?Number(m[1]):x.id,key=JSON.stringify([x.repo,id]);
+ if(!Number.isSafeInteger(id)||id<=0||(url&&(!m||Number(m[1])!==id)))return false;
+ const row={...x,id},prior=jobs.get(key);
+ if(prior)return JSON.stringify(prior,Object.keys(prior).sort())===JSON.stringify(row,Object.keys(row).sort());
+ jobs.set(key,row);return true;
+}
+if(!j||j.err||!Number.isSafeInteger(j.at)||j.at>now||now-j.at>300||
+ !Array.isArray(j.repos)||!j.repos.length||!j.repos.every(r=>typeof r==='string'&&r.trim())||
+ !Array.isArray(j.jobs)||!j.jobs.every(unique)||!Array.isArray(j.machines)||!j.machines.length||
+ !j.machines.every(m=>m&&typeof m.name==='string'&&m.name.trim()&&!machines.has(m.name)&&machines.add(m.name))){
  box.textContent="实况未知 · 最近采集："+(j&&Number.isFinite(j.at)&&j.at>0?
  new Date(j.at*1000).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai"})+" 北京":"无回执");
- return;}"""
+ return;}
+j={...j,jobs:Array.from(jobs.values())};"""

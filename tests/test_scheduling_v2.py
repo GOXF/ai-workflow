@@ -68,7 +68,7 @@ def scenarios(tmp):
     # Multiple projects share the same machine, a partial update never supplies cancellation authority.
     assert compare()["choices"][0]["generation"] == 3
     assert compare()["choices"][0]["reason"] == "已有预留"
-    assert not compare(job=dict(id=42))["choices"][0]["suggested"]
+    assert not compare(job=dict(id=42, url=JOB["url"][:-2]+"42"))["choices"][0]["suggested"]
     assert compare(at=NOW+60)["choices"][0]["generation"] == 4
     assert not shadow.release("a", 41, 3) and shadow.release("a", 41, 4)
     assert [j["id"] for j in fair([dict(JOB, id=1), dict(JOB, id=2), dict(JOB, repo="b", id=3)])] == [1, 3, 2]
@@ -94,7 +94,7 @@ def replay(tmp):
     trace = (3, 4, 8, 7, 8, 5, 6, 9, 8, 7, 6, 8)
     for i, available in enumerate(trace):
         tick = NOW+i*60
-        snap = collect(dict(SNAP, at=tick, jobs=[dict(JOB, id=100+i)]),
+        snap = collect(dict(SNAP, at=tick, jobs=[dict(JOB, id=100+i, url=JOB["url"][:-2]+str(100+i))]),
                        {"ci": dict(PROBE, at=tick, MEM=available)})
         rows.append(Shadow(db).compare(snap, [MACHINE], {"a": POLICY}, tick)["choices"][0])
     db.close()
@@ -155,8 +155,53 @@ def late_receipt(tmp):
     print("W14: late pickup retains original comparison across restart; running never reserves again")
 
 
+def overlap(tmp):
+    from contextlib import closing
+    with closing(open_store(tmp / "overlap.db")) as db:
+        shadow = Shadow(db)
+
+        def scan(*jobs, receipt=None):
+            raw = dict(SNAP, jobs=list(jobs), repos=["a", "b"])
+            return shadow.compare(collect(raw, {"ci": PROBE}), [MACHINE], {"a": POLICY, "b": POLICY},
+                                  NOW, {("a", 41): receipt})
+
+        def ledger():
+            return [db.execute("SELECT * FROM " + t).fetchall() for t in ("shadow_holds", "shadow_choices")]
+
+        running = dict(JOB, status="in_progress")
+        other = dict(JOB, repo="b")
+        cases = [(JOB, running), (running, JOB), (other, JOB, running), (JOB, dict(JOB, mem=8)),
+                 (JOB, dict(JOB, private=1)), (dict(JOB, status="unexpected"),), (dict(JOB, id=42),),
+                 (dict(JOB, repo=[]),), (dict(JOB, labels=[None]),), (dict(JOB, url=None),)]
+        for partial in (dict(repos=None), dict(repos=[]), dict(machines=[{"name": []}]),
+                        dict(machines=SNAP["machines"] * 2)):
+            snap = collect(dict(SNAP, **partial), {"ci": PROBE})
+            assert shadow.compare(snap, [MACHINE], {"a": POLICY}, NOW)["state"] == "unknown"
+        for jobs in cases:
+            view = scan(*jobs)
+            assert view["state"] == "unknown" and not view["choices"], jobs
+        assert ledger() == [[], []]
+        for status, label in (("waiting", "等待"), ("pending", "待就绪")):
+            row, = scan(dict(JOB, status=status))["choices"]
+            assert label in row["reason"] and not row.get("suggested") and not row.get("generation")
+        assert ledger() == [[], []]
+        row, = scan(JOB, dict(reversed(list(JOB.items()))), dict(JOB, id=41))["choices"]
+        assert row["suggested"] == "ci" and row["generation"] == 1
+        saved = ledger()
+        assert scan(JOB, running)["state"] == "unknown" and ledger() == saved
+        for status in ("waiting", "pending", "in_progress"):
+            job = dict(JOB, status=status)
+            row, = scan(job, job, receipt="desk")["choices"]
+            assert (row["reserved"], row["generation"], row["actual"]) == ("ci", 1, "desk")
+            assert not row.get("suggested") and ledger() == saved
+        rows = scan(JOB, other)["choices"]
+        assert [(r["repo"], r["job"]) for r in rows] == [("a", 41), ("b", 41)]
+    print("W14: overlapping #199 scans deduplicated; conflicts pause before writes; waiting and pending only observed")
+
+
 if __name__ == "__main__":
     with TemporaryDirectory() as folder:
         scenarios(Path(folder))
         print("W14: original / shadow, 12 simulated minutes, cost units:", json.dumps(replay(Path(folder))))
         late_receipt(Path(folder))
+        overlap(Path(folder))

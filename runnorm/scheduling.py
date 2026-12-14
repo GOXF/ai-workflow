@@ -4,8 +4,8 @@ from datetime import datetime
 import json
 from math import ceil, isfinite
 from pathlib import Path
+import re
 import sys
-from urllib.parse import urlsplit
 
 from .agent import caps
 from .console import text, time_label
@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS shadow_holds(
 CREATE TABLE IF NOT EXISTS shadow_choices(
  repo TEXT, job TEXT, decision TEXT, PRIMARY KEY(repo,job));
 """
+OBSERVED = dict(in_progress="已在运行", waiting="等待中", pending="待就绪")
 REASONS = dict(eligible="满足", policy="身份、项目、时段或能力不符", stale="采集过期", unavailable="探测失败",
                unknown="指标未知", capacity="并发已满", load="负载过高", memory="内存或预留不足",
                storage="磁盘或临时空间不足", production="生产峰值超限")
@@ -30,24 +31,37 @@ REASONS = dict(eligible="满足", policy="身份、项目、时段或能力不�
 def collect(raw, probes):
     """Enrich #199 ci-state; retain observation times, never substitute the page refresh time."""
     snap = dict(raw, source="ci-state", jobs=[], machines=[])
-    if (not isinstance(raw.get("jobs"), list) or not isinstance(raw.get("machines"), list)
+    if (not isinstance(raw.get("repos"), list) or not raw["repos"]
+            or not all(isinstance(repo, str) and repo.strip() for repo in raw["repos"])
+            or not isinstance(raw.get("jobs"), list) or not isinstance(raw.get("machines"), list)
             or not all(isinstance(x, dict) for x in raw["jobs"] + raw["machines"])):
         return dict(snap, err="missing collection")
+    # #199 reads queued and in-progress runs separately. Validate both before any reservation.
+    jobs = {}
     for job in raw["jobs"]:
-        # #199 carries the html_url, not a separate API id. Never key by the job title.
-        path = urlsplit(job.get("url", "")).path.rstrip("/").split("/")
-        jid = job.get("id")
-        if not jid and len(path) >= 4 and path[-2] == "job" and path[-1].isdigit():
-            jid = int(path[-1])
-        if (type(jid) is not int or jid <= 0 or type(job.get("created")) is not int
-                or not job.get("repo") or not isinstance(job.get("labels"), list)
-                or any(number(job.get(key, 0)) is None for key in ("mem", "disk", "tmp"))):
+        repo, url = job.get("repo"), job.get("url", "")
+        if not isinstance(url, str) or not isinstance(repo, str) or not repo.strip():
             return dict(snap, err="missing job identity")
-        snap["jobs"].append(dict(job, id=jid))
+        match = re.fullmatch(r"https://[^?#\s]+/job/([0-9]{1,16})/*(?:[?#].*)?", url)
+        linked = int(match[1]) if match else None
+        jid = job.get("id", linked)
+        if (type(jid) is not int or not 0 < jid < 2**53 or (url and linked != jid)
+                or type(job.get("created")) is not int or not isinstance(job.get("labels"), list)
+                or not all(isinstance(label, str) for label in job["labels"])
+                or job.get("status") not in ("queued", *OBSERVED)
+                or any(number(job.get(key, 0)) is None for key in ("mem", "disk", "tmp"))):
+            return dict(snap, err="invalid job observation")
+        row = dict(job, id=jid)
+        prior = jobs.setdefault((repo, jid), row)
+        if prior is not row and encode(prior) != encode(row):
+            return dict(snap, err="inconsistent job observations")
+    snap["jobs"] = list(jobs.values())
     for entry in raw["machines"]:
         name = entry.get("name")
+        if not isinstance(name, str) or not name.strip():
+            return dict(snap, err="missing machine identity")
         observed = probes.get(name, {})
-        if not name or observed.get("name") != name:
+        if not isinstance(observed, dict) or observed.get("name") != name:
             return dict(snap, err="missing machine observation")
         row = dict(observed, ok=entry.get("ok"))
         for key in ("MEM", "BUSY", "CORES", "LOAD", "DISK", "TMP"):
@@ -144,7 +158,7 @@ class Shadow:
             return result
         result["state"] = "observed"
         jobs = list(fair(j for j in snap["jobs"] if j.get("status") == "queued"))
-        jobs.extend(j for j in snap["jobs"] if j.get("status") == "in_progress")
+        jobs.extend(j for j in snap["jobs"] if j["status"] in OBSERVED)
         for job in jobs:
             repo, jid = job["repo"], job["id"]
             policy = policies.get(repo)
@@ -156,13 +170,13 @@ class Shadow:
                 actual = (receipts or {}).get((repo, jid))
                 if not isinstance(actual, str) or not actual.strip():
                     actual = None
-                running = job["status"] == "in_progress"
+                observed = OBSERVED.get(job["status"])
                 held = old and old["expires"] > now
                 saved = self.db.execute("SELECT decision FROM shadow_choices WHERE repo=? AND job=?",
                                         (repo, jid)).fetchone()
-                if running or held or (actual and saved and (not old or old["expires"])):
-                    # The runner label is not a receipt; do not decide again for a running job.
-                    reason = "已在运行" if running else "已有预留" if held else "接单回执已到"
+                if observed or held or (actual and saved and (not old or old["expires"])):
+                    # The runner label is not a receipt; only queued jobs can reserve.
+                    reason = observed or ("已有预留" if held else "接单回执已到")
                     row = dict(repo=repo, job=jid, actual=actual, reason=reason)
                     if saved:
                         row.update(json.loads(saved["decision"]))
