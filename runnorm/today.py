@@ -22,11 +22,34 @@ def evidence_link(url):
         return False
 
 
+def _snapshot(book, reminders, projects, now):
+    db = book.db
+    if reminders.db is not db:
+        raise ValueError("task and reminder views require one ledger")
+    items, upcoming = [], {}
+    own = not db.in_transaction
+    if own:
+        db.execute("BEGIN")
+    try:
+        for project in set(projects):
+            tasks = book.all(project)
+            items.extend(tasks)
+            for r, current in reminders.project_views(project, tasks, now):
+                upcoming.setdefault((project, r["task"]), []).append(dict(
+                    name=r["name"], state=current["state"], at=current["at"], zone=r["zone"],
+                    period=r["period"], channel=current["channel"] or "无通道",
+                    last=current["last"], deferred=current["deferred"]))
+    finally:
+        if own:
+            db.rollback()  # End only this read snapshot, never close the caller's transaction.
+    return items, upcoming
+
+
 def draft(book, reminders, projects, day, capacity, facts, now):
     when = date.fromisoformat(day)
     if type(capacity) is not int or capacity < 0:
         raise ValueError("capacity in minutes required")
-    items = [x for project in set(projects) for x in book.all(project)]
+    items, upcoming = _snapshot(book, reminders, projects, now)
     states = {(x["project"], x["id"]): x["state"]["phase"] for x in items}
     rows = []
     for item in items:
@@ -51,13 +74,6 @@ def draft(book, reminders, projects, day, capacity, facts, now):
         date_choice = original if final or original >= day else day
         risk = (not final and bool(stale or block or fact.get("needs_me") or (due and due < day)))
         view = legacy_row(item)
-        upcoming = []
-        for name, in book.db.execute("SELECT name FROM reminders WHERE project=? AND task=? ORDER BY next_at", (p, tid)):
-            reminder = reminders.get(p, tid, name)
-            current = reminders.preview(p, tid, name, now)
-            upcoming.append(dict(name=name, state=current["state"], at=current["at"], zone=reminder["zone"],
-                                 period=reminder["period"], channel=reminder["channel"] or "无通道",
-                                 last=current["last"], deferred=current["deferred"]))
         rows.append(dict(id=tid, legacy=view["id"], project=p, title=view["text"], rev=item["rev"],
                          aliases=[s[7:] for s in item["sources"] if s.startswith("legacy:")],
                          owner=a.get("owner") or item["state"]["holder"] or "待认领",
@@ -70,7 +86,7 @@ def draft(book, reminders, projects, day, capacity, facts, now):
                          reason=a.get("deferral", ""), next=a.get("next") or fact.get("next", "核对任务"),
                          progress=fact.get("progress", "未知"), link=fact.get("link", ""),
                          resource=fact.get("resource", "未知"), check=fact.get("check", "未知"),
-                         pr=fact.get("pr", "未关联"), receipt=fact.get("receipt", "未知"), reminders=upcoming))
+                         pr=fact.get("pr", "未关联"), receipt=fact.get("receipt", "未知"), reminders=upcoming.get((p, tid), [])))
     rows.sort(key=lambda r: (r["final"], not r["risk"], not r["urgent"], r["priority"], r["order"],
                              r["due"] or "9999", r["project"], r["id"]))
     left = capacity - sum(r["minutes"] for r in rows if r["manual"] and not r["final"] and r["prior"] == day)

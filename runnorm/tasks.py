@@ -56,19 +56,24 @@ class Book:
         self.db = db
         db.executescript(SCHEMA)
 
-    def get(self, project, task):
-        row = self.db.execute("SELECT snapshot,checksum FROM tasks WHERE project=? AND task=?",
-                              (project, task)).fetchone()
-        if not row:
-            raise LookupError("task outside project or unknown")
-        item = json.loads(row[0])
-        if digest(item) != row[1] or (item["project"], item["id"]) != (project, task):
+    @staticmethod
+    def _checked(project, task, row):
+        item = json.loads(row["snapshot"])
+        if (digest(item) != row["checksum"] or (item["project"], item["id"]) != (project, task)
+                or item["rev"] != row["rev"]):
             raise ValueError("projection damaged")
         return item
 
+    def get(self, project, task):
+        row = self.db.execute("SELECT rev,snapshot,checksum FROM tasks WHERE project=? AND task=?",
+                              (project, task)).fetchone()
+        if not row:
+            raise LookupError("task outside project or unknown")
+        return self._checked(project, task, row)
+
     def all(self, project):
-        return [self.get(project, x[0]) for x in self.db.execute(
-            "SELECT task FROM tasks WHERE project=? ORDER BY task", (project,))]
+        return [self._checked(project, row["task"], row) for row in self.db.execute(
+            "SELECT task,rev,snapshot,checksum FROM tasks WHERE project=? ORDER BY task", (project,))]
 
     def resolve(self, project, source):
         hit = self.db.execute("SELECT task FROM aliases WHERE project=? AND source=?",

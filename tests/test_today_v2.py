@@ -224,11 +224,115 @@ def console_roundtrip(tmp):
         refused(adapt_generator, code.replace("groups-state.json", "changed.json"))
 
 
+def consistent_snapshot(tmp):
+    from contextlib import closing
+    from unittest.mock import patch
+    from runnorm.store import writing
+
+    with closing(open_store(tmp / "consistent.db")) as db, closing(open_store(tmp / "unrelated.db")) as other:
+        assert db.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal"
+        book = Book(db)
+        rem = Reminders(book)
+        def read():
+            return draft(book, rem, {"p"}, TODAY, 90, {}, NOW)["rows"]
+        with writing(db):
+            for n in range(24):
+                item = book.ingest("p", str(n), "todo:"+str(n), "Task "+str(n))
+            book.ingest("not-authorized", "a", "todo:0", "Other project")
+        refused(draft, book, Reminders(Book(other)), {"p"}, TODAY, 90, {}, NOW)
+        key = "p", item["id"]
+        for name, local in (("later", "12:30"), ("one", "08:00"), ("two", "10:00")):
+            rem.schedule(*key, name, TODAY+"T"+local, "Asia/Shanghai", channel="demo")
+        rem.pause(*key, "two", 1)
+        slot = rem.queue(*key, "one", NOW)["slot"]
+        assert rem.reserve(slot, NOW)
+        rem.confirm(slot, "synthetic-receipt", NOW)
+        with closing(open_store(tmp / "consistent.db")) as writer:
+            second = Book(writer)
+            def finish_after_task_read(project):
+                items = Book.all(book, project)
+                second.apply(*key, "end", 1, "finish", "owner", 0, NOW)
+                return items
+            statements = []
+            before = db.total_changes
+            db.set_trace_callback(statements.append)
+            with patch.object(book, "all", finish_after_task_read):
+                rows = read()
+            db.set_trace_callback(None)
+            assert db.total_changes == before and not db.in_transaction and len(rows) == 24
+            row, = [r for r in rows if r["id"] == key[1]]
+            assert row["phase"] == "open" and row["rev"] == 1
+            assert [(r["name"], r["state"]) for r in row["reminders"]] == [
+                ("one", "delivered"), ("two", "paused"), ("later", "future")]
+            assert row["reminders"][0]["last"]["proof"] and "synthetic-receipt" not in str(row)
+            assert sum(s.lstrip().upper().startswith("SELECT") for s in statements) == 2
+            assert not any("IMMEDIATE" in s for s in statements)
+        with writing(db):
+            refreshed, = [r for r in read() if r["id"] == key[1]]
+            assert db.in_transaction and refreshed["final"] and refreshed["rev"] == 2
+            assert all(r["state"] == "stopped" for r in refreshed["reminders"])
+            assert refreshed["reminders"][0]["last"] == row["reminders"][0]["last"]
+        db.execute("PRAGMA query_only=ON")
+        assert len(read()) == 24
+        db.execute("PRAGMA query_only=OFF")
+        db.execute("UPDATE tasks SET rev=rev+1 WHERE project=? AND task=?", key)
+        refused(book.get, *key)
+        refused(book.all, "p")
+        refused(read)
+        assert not db.in_transaction
+        assert book.rebuild("p") == book.all("p") and len(read()) == 24
+
+
+def reminder_views(tmp):
+    from contextlib import closing
+    from runnorm.store import writing
+
+    with closing(open_store(tmp / "views.db")) as db:
+        book = Book(db)
+        rem = Reminders(book)
+        def task(p, name):
+            return p, book.ingest(p, name, "todo:"+name, name)["id"]
+        with writing(db):
+            key, sibling, other = task("p", "A"), task("p", "B"), task("q", "A")
+            for name in ("plain", "due", "queued", "unknown", "recorded", "cancelled", "defer", "repeat"):
+                rem.schedule(*key, name, TODAY+"T08:00", "Asia/Shanghai",
+                             "daily" if name == "repeat" else "once", None if name == "plain" else "demo")
+            for k in (sibling, other):
+                rem.schedule(*k, "repeat", TODAY+"T08:00", "Asia/Shanghai", channel="other")
+            rem.pause(*other, "repeat", 1)
+            rem.legacy_sent(*key, "recorded")
+            rem.cancel(*key, "cancelled", 1)
+            rem.delay(*key, "defer", 1, NOW+60)
+            rem.queue(*key, "queued", NOW)
+            for name in ("repeat", "unknown"):
+                slot = rem.queue(*key, name, NOW)["slot"]
+                assert rem.reserve(slot, NOW)
+                if name == "repeat":
+                    rem.confirm(slot, "synthetic-proof", NOW)
+        before = db.total_changes
+        for now in (NOW, NOW+48*3600):
+            rows = draft(book, rem, ["q", "p", "p"], TODAY, 90, {}, now)["rows"]
+            views = {(row["project"], row["id"], v["name"]): v for row in rows for v in row["reminders"]}
+            assert len(rows) == 3 and len(views) == 10
+            for k, v in views.items():
+                live = rem.preview(*k, now)
+                assert all(v[f] == live[f] for f in ("state", "at", "last", "deferred"))
+                assert v["channel"] == (live["channel"] or "无通道")
+            assert views[(*key, "defer")]["deferred"] and views[(*key, "repeat")]["last"]["proof"]
+            assert not views[(*sibling, "repeat")]["last"] and views[(*other, "repeat")]["state"] == "paused"
+            assert views[(*key, "queued")]["state"] == ("queued" if now == NOW else "missed")
+            assert "synthetic-proof" not in str(rows)
+        assert db.total_changes == before and not db.in_transaction
+
+
 if __name__ == "__main__":
     with TemporaryDirectory() as td:
         exercise(Path(td))
         grading()
         planning(Path(td))
+        consistent_snapshot(Path(td))
+        reminder_views(Path(td))
+        print("W09: one read snapshot, two SELECTs per project, concurrent completion only on next refresh")
         renamed_source(Path(td))
         console_roundtrip(Path(td) / "console")
         print("W09: #199 re-save retains original defaults, custom group once, first seen and stable order")

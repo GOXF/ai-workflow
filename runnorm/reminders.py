@@ -122,23 +122,46 @@ class Reminders:
         row = self.book.get(project, task)
         key = project, task, name, r["revision"], r["next_at"]
         status = self.db.execute("SELECT status FROM slots" + SLOT, key).fetchone()
+        last = self.db.execute("SELECT due,receipt FROM slots" + WHERE +
+                               " AND status='delivered' ORDER BY revision DESC,due DESC LIMIT 1", key[:3]).fetchone()
+        return self._preview(row, r, now, status[0] if status else None, last)
+
+    def project_views(self, project, items, now):
+        """Display only. Writers always reread a single current slot via preview()."""
+        by_id = {item["id"]: item for item in items if item["project"] == project}
+        rows = self.db.execute("""SELECT r.*, c.kind AS change, s.status, prev.due AS last_due, prev.receipt
+            FROM (SELECT *, next_at AS due FROM reminders WHERE project=?) r
+            LEFT JOIN reminder_changes c USING(project,task,name,revision,due)
+            LEFT JOIN slots s USING(project,task,name,revision,due)
+            LEFT JOIN slots prev ON prev.rowid=(SELECT rowid FROM slots
+                WHERE project=r.project AND task=r.task AND name=r.name AND status='delivered'
+                ORDER BY revision DESC,due DESC LIMIT 1)
+            ORDER BY r.task,r.next_at,r.name""", (project,))
+        for r in rows:
+            if r["task"] not in by_id:
+                continue
+            last = (r["last_due"], r["receipt"]) if r["last_due"] is not None else None
+            meta = dict(task=r["task"], name=r["name"], zone=r["zone"], period=r["period"])
+            yield meta, self._preview(by_id[r["task"]], r, now, r["status"], last)
+
+    @staticmethod
+    def _preview(row, r, now, status, last):
+        key = r["project"], r["task"], r["name"], r["revision"], r["next_at"]
         if row["state"]["phase"] in ("done", "cancelled"):
             reason = "stopped"
         elif not r["enabled"]:
             reason = r["change"] if r["change"] in ("paused", "cancelled") else (
-                status[0] if status and status[0] in ("delivered", "missed", "recorded", "unknown") else "stopped")
+                status if status in ("delivered", "missed", "recorded", "unknown") else "stopped")
         elif not row["visible"]:
             reason = "reconcile"
         elif not r["channel"]:
             reason = "unarranged"
         elif status:
-            reason = "missed" if status[0] == "queued" and now-r["next_at"] >= 48*3600 else status[0]
+            reason = "missed" if status == "queued" and now-r["next_at"] >= 48*3600 else status
         elif now < r["next_at"]:
             reason = "future"
         else:
             reason = "due" if now-r["next_at"] < 48*3600 else "missed"
-        last = self.db.execute("SELECT due,receipt FROM slots" + WHERE +
-                               " AND status='delivered' ORDER BY revision DESC,due DESC LIMIT 1", key[:3]).fetchone()
         return dict(state=reason, slot=key, channel=r["channel"], at=r["next_at"],
                     deferred=r["enabled"] == 1 and r["change"] == "deferred",
                     last=dict(at=last[0], proof=digest(last[1])[:12]) if last else None)
