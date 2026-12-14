@@ -1,5 +1,10 @@
 # 修改记录（公开部分）
 
+## 2026-12-14 北京 · 编译机提醒推手机（依据：用户 2026-12-14 16:04 北京「你先解决编译机提醒的问题」、16:09「还是优先那边推送，然后再ntfy」）
+- 新 bin/ci/alertpush.py + aiw-alertpush.service/.timer：ALERTS.md 新行每分钟推，先东京 AMD 统一推送，失败再本机 ntfy；6 小时去重、10 分钟合并。
+- CI.md「负责行」节加一条说明；bin/internal-scripts.txt 登记。
+- 回滚：systemctl disable --now aiw-alertpush.timer，revert 本 PR；ALERTS.md 和现有写入方没改。
+
 ## 2026-12-13 北京 · 生产机编译机 PATH 改写进 .env（依据：用户 2026-12-13 22:24 北京「要开」；#171 写的 .path 实测 Windows 版 runner 不读，douyin-console #457 重跑 18:01 门槛仍 bash: command not found）
 - bin/ci/bridgerun.py start_cmd：有 Program Files\Git\bin\bash.exe 时往一次性编译机 .env 追加 PATH=Git\bin;当前 PATH，不再写 .path。
 - tests/test_bridgerun.py 改用例。
