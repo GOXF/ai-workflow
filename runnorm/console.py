@@ -164,6 +164,10 @@ def overlay(html, *, sync=None, today=None, shadow=None, runs=None, health=None,
         return html
     if 'id="rn-style"' in html:
         raise ValueError("already enhanced")
+    # Pinned #199: a synthesized hover must not move the link between touch and click.
+    narrow = ".ddb{display:none}.dd .menu{display:contents}"
+    if narrow in html.partition("</head>")[0]:
+        html = html.replace(narrow, ".ddb{display:none}.dd .menu,.dd:hover .menu,.dd.open .menu{display:contents}", 1)
     if sync is not None:
         html = insert(html, '<div class="wpane" data-p="rules">', receipt_panel(sync))
     if health is not None:

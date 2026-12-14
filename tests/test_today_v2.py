@@ -1,4 +1,5 @@
 """W09: candidate plans never become task source or a side effect."""
+from contextlib import closing
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -37,7 +38,6 @@ def grading():
 
 
 def planning(tmp):
-    from contextlib import closing
     with closing(open_store(tmp / "manual.db")) as db:
         book = Book(db)
         rem = Reminders(book)
@@ -80,7 +80,6 @@ def planning(tmp):
 
 
 def renamed_source(tmp):
-    from contextlib import closing
     from runnorm.legacy import import_row
     with closing(open_store(tmp / "renamed.db")) as db:
         book = Book(db)
@@ -104,8 +103,7 @@ def renamed_source(tmp):
         assert checked["fin"] == "正本已勾"
 
 
-def exercise(tmp):
-    db, book, reminders, facts = sample(tmp)
+def exercise(db, book, reminders, facts):
     projects = {"有序", "协作"}
     before = db.total_changes
     view = draft(book, reminders, projects, TODAY, 120, facts, NOW)
@@ -126,8 +124,16 @@ def exercise(tmp):
     for name in data:
         assert {i["id"] for i in data[name]["tasks"]} == {r["legacy"] for r in view["rows"]}
     assert any(s.get("ok") is None for s in data["board"]["schedule"] if s["id"].endswith(".timer"))
-    assert "rn-today" not in overlay(html)
+    assert overlay(html) == html
     page = overlay(html, today=view)
+    # #199: touching a narrow link must not swap the menu layout before click.
+    old = ".ddb{display:none}.dd .menu{display:contents}"
+    fixed = ".ddb{display:none}.dd .menu,.dd:hover .menu,.dd.open .menu{display:contents}"
+    assert old in html and page.count(fixed) == 1
+    updated = html.replace(old, fixed, 1)
+    assert overlay(updated, today=view) == page
+    assert overlay(html, sync=[]) == overlay(updated, sync=[])
+    assert overlay(updated + old, sync=[]).endswith(old)
     assert "实况未知" in page and "原期限" in page and "凭据 104" in page
     refused(overlay, page, today=view)
     assert page.count("if(DT!==t.id)return;w.classList.add('open')") == 2
@@ -146,13 +152,11 @@ def exercise(tmp):
     finished = next(r for r in after["rows"] if r["id"] == t)
     assert finished["final"] and finished["reminders"][0]["state"] == "stopped"
     assert len(book.rebuild("有序")) == 5
-    db.close()
     print("W09: #199 original anchors; 10 timed-case fixtures, carry, manual plan, stale, done, no external writer")
 
 
 def console_roundtrip(tmp):
     """#199 POST uses its base values to decide whether to delete an override."""
-    from contextlib import closing
     from datetime import timedelta
     import json
     import re
@@ -225,7 +229,6 @@ def console_roundtrip(tmp):
 
 
 def consistent_snapshot(tmp):
-    from contextlib import closing
     from unittest.mock import patch
     from runnorm.store import writing
 
@@ -284,7 +287,6 @@ def consistent_snapshot(tmp):
 
 
 def reminder_views(tmp):
-    from contextlib import closing
     from runnorm.store import writing
 
     with closing(open_store(tmp / "views.db")) as db:
@@ -327,7 +329,9 @@ def reminder_views(tmp):
 
 if __name__ == "__main__":
     with TemporaryDirectory() as td:
-        exercise(Path(td))
+        db, book, reminders, facts = sample(Path(td))
+        with closing(db):
+            exercise(db, book, reminders, facts)
         grading()
         planning(Path(td))
         consistent_snapshot(Path(td))
