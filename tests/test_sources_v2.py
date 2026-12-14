@@ -39,10 +39,10 @@ def exercise(tmp):
     before = both.search(project="north")
     both.rebuild("north")
     assert before == both.search(project="north")
-    both.refs[ref]["revision"] = "new"
-    assert sum(x["review"] for x in both.search(ref=ref)) == 2
-    del both.refs[ref]
-    assert all(x["state"] == "withdrawn" for x in both.search(ref=ref))
+    rows = both.search(ref=ref)
+    assert all(x["state"] == "current" and not x["review"] for x in rows)
+    assert [x["omitted"] for x in before] == ["", "not licensed"]
+    assert len({x["revision"] for x in rows}) == 1
     fields = dict(owner="A", due="2026-01-05", blocked="pending", next="verify")
     task = north.ingest("north", "task1", "todo:1", "修正过期提醒", fields=fields)["id"]
     for i, source in enumerate(("issue:1", "promise:1", "audit:1", "pr:demo/north#8")):
@@ -307,7 +307,77 @@ def callback(tmp):
     print("W10/W11/W17: pinned #199 close, exact source, backup and receipt, restart, no replay or notification")
 
 
+def catalog_changes(tmp):
+    from contextlib import closing
+    from unittest.mock import patch
+    from runnorm import sources
+
+    root = tmp / "references"
+    items, index = root/"items", root/"README.md"
+    items.mkdir(parents=True)
+    index.write_text("# synthetic\n", encoding="utf-8")
+    md = items / "sample.md"
+    body = sources.reflib.template("sample", "Sample", "https://example.invalid/demo", tags="local")
+
+    def reindex():
+        sources.reflib.write_index(sources.reflib.load(items), index)
+
+    md.write_text(body.replace("snapshot: ", "snapshot: https://example.invalid/v1"), encoding="utf-8")
+    reindex()
+    with patch.object(sources, "ROOT", tmp), closing(open_store(tmp / "catalog.db")) as db:
+        book = Book(db)
+        src = Sources(book, ["p", "q"])
+        args = "p", "one", "sample", "parser"
+        proof = dict(ticket="T1", pr="P1", test="readback")
+        for project in ("p", "q"):
+            src.register(project, "demo/"+project, "v1", "local", "")
+            assert src.adopt(project, *args[1:], **proof)
+        src.adopt("q", "two", "sample", "ui", ticket="T1", pr="P1", test="", omitted="not needed")
+        old, = src.search(project="p")
+        assert old["state"] == "current" and old["version"].endswith("/v1")
+        md.write_text(body.replace("snapshot: ", "snapshot: https://example.invalid/v2"), encoding="utf-8")
+        reindex()
+        rows = src.search(ref="sample")
+        assert all(x["state"] == "changed" for x in rows)
+        assert [(x["project"], x["point"], x["test"]) for x in rows if x["review"]] == [
+            ("p", "parser", "readback"), ("q", "parser", "readback")]
+        assert rows[-1]["omitted"] == "not needed" and not rows[-1]["review"]
+        assert not Sources(book, ["p"]).adopt(*args, **proof)
+        refused(src.adopt, *args, **dict(proof, pr="different"))
+        assert src.adopt("p", "new", "sample", "parser", **proof)
+        assert not src.adopt(*args, **proof)
+        current, = src.search(project="p")
+        assert current["version"].endswith("/v2") and not current["review"]
+        for path in (md, index):
+            original = path.read_bytes()
+            path.write_bytes(b"\xff")
+            assert all(x["state"] == "unknown" for x in src.search())
+            assert not src.adopt(*args, **proof)
+            refused(src.adopt, "p", "invalid", "sample", "bad", **proof)
+            refused(src.adopt, *args, **dict(proof, test="different"))
+            path.write_bytes(original)
+            assert src.search(project="p") == [current]
+        md.rename(root/"absent.md")
+        assert all(x["state"] == "unknown" for x in src.search())
+        refused(src.adopt, "p", "gap", "sample", "bad", **proof)
+        reindex()
+        assert all(x["state"] == "withdrawn" for x in src.search())
+        refused(src.adopt, "p", "newer", "sample", "bad", **proof)
+        root.rename(tmp/"disconnected")
+        assert not src.adopt(*args, **proof)
+        assert all(x["state"] == "unknown" and x["review"] == (not x["omitted"]) for x in src.search())
+        assert db.execute("SELECT count(*) FROM adoption_events").fetchone()[0] == 4
+        (tmp/"disconnected").rename(root)
+        (root/"absent.md").rename(md)
+        reindex()
+        src.rebuild("p")
+        assert src.search(project="p") == [current]
+        assert src.search(project="q") == rows[1:]
+    print("W10: current catalog, revision and withdrawal, inaccessible != removed, replay keeps original evidence")
+
+
 if __name__ == "__main__":
     with TemporaryDirectory() as tmp:
+        catalog_changes(Path(tmp))
         exercise(Path(tmp))
         callback(Path(tmp))

@@ -29,7 +29,14 @@ CREATE TABLE IF NOT EXISTS source_checks (
 
 
 def library():
-    rows = reflib.load(str(ROOT / "references/items"))
+    root = ROOT / "references"
+    items = root / "items"
+    try:
+        rows = reflib.load(items)
+        if not items.is_dir() or reflib.check(rows, root / "README.md"):
+            raise Review("incomplete reference catalog")
+    except (OSError, UnicodeError) as exc:
+        raise Review("reference catalog unavailable") from exc
     return {x["slug"]: dict(title=x["title"], url=x["url"], license=x["license"], version=x["snapshot"],
             status=x["status"], used=x["sections"]["借鉴了"], skipped=x["sections"]["没借鉴"],
             type=x["type"], revision=digest(x)) for x in rows}
@@ -39,8 +46,11 @@ class Sources:
     def __init__(self, book, projects):
         self.book, self.db = book, book.db
         self.projects = frozenset(projects)
-        self.refs = library()
         self.db.executescript(SCHEMA)
+
+    @property
+    def refs(self):
+        return library()
 
     def require(self, project):
         if project not in self.projects:
@@ -55,19 +65,23 @@ class Sources:
 
     def adopt(self, project, event, ref, point, *, ticket, pr, test, omitted=""):
         self.require(project)
-        info = self.refs[ref]
         if (not event or not ticket or not pr or not point or not (test or omitted)
                 or not self.db.execute("SELECT 1 FROM consumers WHERE project=?", (project,)).fetchone()):
             raise ValueError("missing consumer, evidence or non-adoption reason")
-        record = encode(dict(ref=ref, point=point, ticket=ticket, pr=pr, test=test, omitted=omitted,
-                             license=info["license"], version=info["version"], revision=info["revision"]))
+        entry = dict(ref=ref, point=point, ticket=ticket, pr=pr, test=test, omitted=omitted)
         with writing(self.db):
             old = self.db.execute("SELECT record FROM adoption_events WHERE project=? AND event=?",
                                   (project, event)).fetchone()
-            if old and old[0] != record:
-                raise Review("conflicting handback")
             if old:
+                # Replaying an offline handback must not bind it to a newer catalog revision.
+                saved = json.loads(old[0])
+                if encode({k: saved[k] for k in entry}) != encode(entry):
+                    raise Review("conflicting handback")
                 return False
+            info = self.refs.get(ref)
+            if not info:
+                raise Review("unknown reference")
+            record = encode(dict(entry, license=info["license"], version=info["version"], revision=info["revision"]))
             self.db.execute("INSERT INTO adoption_events VALUES(?,?,?,?)", (project, ref, event, record))
             self.db.execute("INSERT OR REPLACE INTO adoption VALUES(?,?,?,?)", (project, ref, point, record))
             return True
@@ -84,14 +98,18 @@ class Sources:
     def search(self, project=None, ref=None):
         if project is not None:
             self.require(project)
+        try:
+            refs = self.refs
+        except Review:
+            refs = None
         found = []
         for p in sorted(self.projects if project is None else (project,)):
             for slug, body in self.db.execute("SELECT ref,record FROM adoption WHERE project=? ORDER BY ref,point", (p,)):
                 if ref is not None and ref != slug:
                     continue
                 row = json.loads(body)
-                state = ("withdrawn" if slug not in self.refs else
-                         "changed" if row["revision"] != self.refs[slug]["revision"] else "current")
+                state = ("unknown" if refs is None else "withdrawn" if slug not in refs else
+                         "changed" if row["revision"] != refs[slug]["revision"] else "current")
                 found.append(dict(row, project=p, state=state, review=not row["omitted"] and state != "current"))
         return found
 

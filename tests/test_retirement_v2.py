@@ -150,6 +150,10 @@ def exercise(tmp):
 
 
 def recover(tmp):
+    from runnorm.sources import Sources, library
+    from runnorm.store import open_store
+    from runnorm.tasks import Book
+
     approved = {p: (ROOT / p).read_bytes() for p in PUBLIC}
     refused(packages, dict(approved, **{"auth.json": b"not for export"}), "0"*40)
     output = packages(approved, "0"*40)
@@ -168,6 +172,25 @@ def recover(tmp):
         # Keep the synthetic ledger outside the restored source. Both CLI invocations use the unpacked copy.
         with TemporaryDirectory(dir=tmp) as ledger:
             handoff(Path(ledger), cli_root=target)
+        # A source-only recovery package is not evidence that every previously used reference was withdrawn.
+        catalog_db = tmp / (key+".db")
+        with closing(open_store(catalog_db)) as db:
+            src = Sources(Book(db), ["p"])
+            src.register("p", "demo/test", "v1", "read", "")
+            src.adopt("p", "1", sorted(library())[0], "view", ticket="T", pr="P", test="preview")
+        probe = """import sys
+from pathlib import Path
+from runnorm import sources
+assert Path(sources.__file__).resolve() == Path.cwd() / "runnorm/sources.py"
+from runnorm.sources import Sources
+from runnorm.store import open_store
+from runnorm.tasks import Book
+db = open_store(sys.argv[1])
+row, = Sources(Book(db), ["p"]).search()
+assert row["state"] == "unknown" and row["review"] and row["test"] == "preview"
+db.close()"""
+        subprocess.run([sys.executable, "-B", "-X", "utf8", "-c", probe, str(catalog_db)],
+                       check=True, cwd=target, timeout=60)
         preview = tmp / (key+".html")
         result = subprocess.run([sys.executable, "-B", "-X", "utf8", "-m", "runnorm", "preview", str(preview)],
                                 cwd=target, capture_output=True, timeout=100)
