@@ -1,0 +1,7 @@
+[Unit]
+Description=编译机提醒推手机（ALERTS.md 新行 → 东京 AMD 统一推送，失败再 ntfy；bin/ci/alertpush.py）
+After=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /root/ops/bin/ci/alertpush.py
+Nice=10

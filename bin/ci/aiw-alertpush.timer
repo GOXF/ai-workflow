@@ -1,0 +1,8 @@
+[Unit]
+Description=每分钟查 ALERTS.md 新提醒并推手机
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1min
+AccuracySec=10s
+[Install]
+WantedBy=timers.target

@@ -62,6 +62,7 @@
 • 超时无进度：草稿 PR 负责人合格（不含待认领），过了预计时间，或 45 分钟没更新（开 PR、改正文、最新提交三者取最晚；评论不算），goxf-eta 在 PR 下写一条「超时无进度」，同时追加到 /root/ops/ALERTS.md（Hark 教训检查发现非空即转告用户）。同一 PR 同一状态只写一次：预计改了、或超时原因从「没更新」变成「过了预计」才再写。
 • 选这个方案的原因：令牌对提交状态（Commit statuses）只读，goxf-eta 设不了红叉；每个项目仓库加可复用工作流要逐个改项目仓库、私有库还占编译机。要在项目 PR 上也看到红叉，二选一：令牌加 Commit statuses 读写（goxf-eta 改设提交状态），或项目自己加一个调用本仓库 owner 检查的工作流。
 • 只看判定不写东西：服务器 python3 /root/ops/bin/ci/eta.py --report。实测：ETA_ONLY=ai-workflow ETA_STATE=/tmp/eta-test.json ETA_ALERTS=/tmp/alerts-test.md python3 eta.py --once。
+• 提醒推手机（2026-12-14 加，用户 16:09 北京定先东京 AMD 再 ntfy）：ALERTS.md 新增的行由定时器 aiw-alertpush.timer 每分钟跑 bin/ci/alertpush.py 推出去——先走东京 AMD 统一推送（微信 → ntfy → Server酱 → outbox），AMD 连不上再直推慈云 ntfy，都失败下一分钟重推；同一条 6 小时内只推一次，上次推后 10 分钟内的新提醒攒成一条。私密值在服务器 /root/keys/alertpush.env（AMD、AMD_KEY、NTFY_ENV）。ALERTS.md 不动，Hark 教训检查照常转告。安装：复制 bin/ci/aiw-alertpush.{service,timer} 到 /etc/systemd/system，systemctl enable --now aiw-alertpush.timer；只看不推：alertpush.py --dry；停用：systemctl disable --now aiw-alertpush.timer。
 
 运维
 • 状态：systemctl status goxf-ci；日志：journalctl -u goxf-ci -n 50
