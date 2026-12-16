@@ -1,5 +1,9 @@
 # 修改记录（公开部分）
 
+## 2026-12-16 北京 · GitHub 令牌库条目改名（依据：用户 2026-12-16 12:48 北京「库里面保存的时候为什么会保存到ai-workflow里面？不应该直接保存在GitHub这边吗」、12:49「要改」）
+- 密码库条目 ai-workflow/github.com/github-pat 改名 GitHub/github.com/GitHub-2026-11-29（值不变）；CI.md、bin/ci/a1/install.sh 注释、tests/test_vault.py 示例同步。
+- 回滚：revert 本 PR，条目改回原名。
+
 ## 2026-12-16 北京 · 教训第六批（依据：教训 2026-12-15 22:26「纠正」）
 - WORKFLOW ③ 交付自查加一句：提议重启等有后果操作须写明对象和范围；lessons/archive.md 归档 3 条。
 - 回滚：revert 本 PR。
