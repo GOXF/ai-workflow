@@ -1,5 +1,9 @@
 # 修改记录（公开部分）
 
+## 2026-12-16 北京 · 教训第六批（依据：教训 2026-12-15 22:26「纠正」）
+- WORKFLOW ③ 交付自查加一句：提议重启等有后果操作须写明对象和范围；lessons/archive.md 归档 3 条。
+- 回滚：revert 本 PR。
+
 ## 2026-12-14 北京 · 编译机提醒推手机（依据：用户 2026-12-14 16:04 北京「你先解决编译机提醒的问题」、16:09「还是优先那边推送，然后再ntfy」）
 - 新 bin/ci/alertpush.py + aiw-alertpush.service/.timer：ALERTS.md 新行每分钟推，先东京 AMD 统一推送，失败再本机 ntfy；6 小时去重、10 分钟合并。
 - CI.md「负责行」节加一条说明；bin/internal-scripts.txt 登记。
