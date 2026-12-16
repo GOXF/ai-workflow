@@ -78,7 +78,7 @@
 • 能接：Rust 用 cargo-xwin 出 Windows exe（--target x86_64-pc-windows-msvc）；Go 设 GOOS=windows GOARCH=amd64；前端 TS/Vue（pnpm build）；.NET dotnet publish -r win-x64（不含 AOT）；Python 脚本检查。工具链路径与主服务器相同（/data/ci/cache/rustup、cargo、xwin），项目流程不用为 A1 改任何东西。
 • 不能接：C# WinUI、要在 Windows 上跑的测试、x86 Docker 镜像（ARM 机器构建出来不对架构）、用了只有 x64 预编译包的步骤（实测为准）。
 • 资源上限（bin/ci/a1/limits.sh，每次服务启动按当前硬件算）：内存留 6G 给系统和 keepalive，MemoryMax = 总内存-6G、MemoryHigh 再少 1G、不用虚拟内存；CPU = 核数×100%-50%；低优先级、IO idle；单任务最长 3 小时。/data/ci 是 25GB 稀疏镜像（/data/ci.img），用到 80% 清缓存。
-• 放在哪：调度程序是本仓库的只读克隆 /opt/goxf-ci（公开仓库，不用令牌），更新 goxf-ci-update（git pull，有任务在跑就不重启）；设定 /etc/goxf-ci/settings.json；令牌运行副本 /root/keys/github-pat.txt（600 root，库里条目 ai-workflow/github.com/github-pat）；提醒只写 /data/ci/alerts.md 和 journalctl -u goxf-ci（东京没有 /root/ops）。
+• 放在哪：调度程序是本仓库的只读克隆 /opt/goxf-ci（公开仓库，不用令牌），更新 goxf-ci-update（git pull，有任务在跑就不重启）；设定 /etc/goxf-ci/settings.json；令牌运行副本 /root/keys/github-pat.txt（600 root，库里条目 GitHub/github.com/GitHub-2026-11-29）；提醒只写 /data/ci/alerts.md 和 journalctl -u goxf-ci（东京没有 /root/ops）。
 • 安装 / 卸载：root 跑 bin/ci/a1/install.sh [分支]（装前状态存 /root/ci-preinstall/）；卸载 bin/ci/a1/uninstall.sh（停服务、删 /data/ci、ci 用户、软链；系统包加 --purge-packages 才删）。不碰实例规格、不停 keepalive.service（用户 2026-12-08 10:08 北京：升级配置不用 AI 做、别碰）。
 • 新增或变更共享基础设施（编译机、调度、通用脚本）的 PR，完成条件加一条：列出受影响项目，各开切换 PR 或在服务器 projects.md 记待切；项目开工时核对自己 ci.yml 的 runs-on 和本文件现有编译机（2026-12-08 加，依据：教训「纠正」12-08，A1 合并后 feige-qwen-bot 仍排队 22 分钟）。
 • A1 离线：不用单独改派，goxf-a1 和公共池的 Linux 任务排队超 1 分钟主服务器就按能力接；只有 A1 能跑的（arm64）任务谁都接不了时，主服务器在 ALERTS.md 写一条（2026-12-13 改，取代「排队超 3 分钟、离线 10 分钟才改派服务器」）。

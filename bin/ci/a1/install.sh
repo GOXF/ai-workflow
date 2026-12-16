@@ -1,6 +1,6 @@
 #!/bin/bash
 # 东京 A1（ARM，Ubuntu 24.04）装编译机。root 跑：bash install.sh [分支，默认 main]
-# 前提：令牌运行副本已放 /root/keys/github-pat.txt（600 root，从主服务器复制，库里条目 ai-workflow/github.com/github-pat）。
+# 前提：令牌运行副本已放 /root/keys/github-pat.txt（600 root，从主服务器复制，库里条目 GitHub/github.com/GitHub-2026-11-29）。
 # 不碰实例规格、不停 keepalive。卸载：bash /opt/goxf-ci/bin/ci/a1/uninstall.sh
 set -euo pipefail
 BRANCH=${1:-main}
