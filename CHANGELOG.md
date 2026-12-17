@@ -21,6 +21,12 @@
 ## 2026-12-13 北京 · 教训第七批归档（依据：教训收件箱满 3 条）
 - lessons/archive.md 归档 4 条，均不新增规则（1 条已由 #171 修脚本，3 条不升格）。
 
+## 2026-12-13 北京 · 登记 RunNorm · 有序 2.0 总规划
+
+- 新增 [重构计划](docs/plans/runnorm-2.0.md)，按六阶段拆分 24 个工作包，第一阶段优先处理规则自动更新与文件整理。
+- 按 #199 已有的日程、任务、提醒、自问和 CI 实况修订交付范围：扩展原页面，补跨源去重、完成停发与授权复盘，不重复建设。按 #198 复核 Windows 编译环境。
+- 本次仅记录规划，不修改现行规则、脚本或生产服务。撤回规划可还原本文档改动。
+
 ## 2026-12-13 北京 · 生产机编译机 PATH 带上 Git\bin（依据：用户 2026-12-13 17:43 北京「要」；douyin-console #457、main 3066ecb 的门槛任务被生产机一次性编译机接走，4 步全是 bash: command not found）
 - bin/ci/bridgerun.py start_cmd：机器上有 Program Files\Git\bin\bash.exe 时，给一次性编译机写 .path（Git\bin + 当前 PATH），shell: bash 的步骤能找到 bash；没装 Git 的机器不变。
 - tests/test_bridgerun.py 加用例。
