@@ -1,5 +1,9 @@
 # 修改记录（公开部分）
 
+## 2026-12-24 北京 · 教训 12-24 批（依据：教训 2026-12-24 共 7 行，其中 fork Actions 暂停同类第 2 次）
+- CI.md 加一行：fork 仓库 Actions 被 GitHub 暂停（422 disabled 而权限显示 enabled）只能网页 re-enable；lessons/archive.md 归档 6 条（1 升格、5 不升格）。不影响老 AI。
+- 回滚：revert 本 PR。
+
 ## 2026-12-18 北京 · 教训 12-16 归档 4 条挪出 #200（依据：用户 2026-12-18 02:03 北京「按推荐合并，200，206，207」）
 - 定时任务 12-16 误推到 #200（负责 Hark/harkhark）分支的 4 条归档（原 70fcb8a）挪到本 PR；均不升格，只改 lessons/archive.md。不影响老 AI。
 - 回滚：revert 本 PR。
