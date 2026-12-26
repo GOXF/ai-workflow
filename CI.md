@@ -93,6 +93,7 @@
 • 放在哪：单元 /etc/systemd/system/goxf-ci-build.service；设定 /etc/goxf-ci/build.json（label_needs 读 /etc/goxf-ci/build-config.json，不读 /data/ci/config.json）；目录 /data/ci-build（runner-dist、jobs、cache、home，系统盘上，没有单独镜像）；任务以 ci 用户跑，读不到 /root。douyin-console 门槛要的 vean 私有包放 /opt/douyin-console/current/runtime/packages（只为编译用，LLY 没部署 douyin-console，见同目录上一级 README-LLY-CI.txt）。提醒只写 /data/ci-build/alerts.md 和 journalctl -u goxf-ci-build，不写 ALERTS.md（免得和 goxf-ci 重复推）。
 • 安装 / 卸载：root 跑 bin/ci/lly/install.sh（装前状态 /root/ci-preinstall-lly/）；卸载 bin/ci/lly/uninstall.sh（停服务、删单元/设定/代码副本/目录/ci 用户、关并删 /swapfile-ci 和 vean 包；系统包加 --purge-packages 才删）。不碰 goxf-ci、规则 MCP、/data/ci、原来的 /swapfile。
 • 状态：systemctl status goxf-ci-build；日志 journalctl -u goxf-ci-build -n 50；查编译机进程用 pgrep -l Runner（同「运维」）。停用：systemctl disable --now goxf-ci-build（只派单的 goxf-ci 照常）。
+• 现状（2026-12-26 19:05 北京）：实测后停用（systemctl disable，文件都留着）。实测：门槛 pnpm build 6 分 16 秒（A1 1 分 16 秒）、typecheck 跑了 8 分 53 秒没完（A1 54 秒）时被 main 新推送取消；编译机 cgroup 内存峰值约 1.3G、swap 峰值约 3.4G（整机 swap 4.0G/6G）、负载最高 16.5、内存 PSI some avg10 最高约 98%，规则 MCP 响应最慢 21 秒；照此估算整个门槛超过 60 分钟时限。另：多一个调度实例，同一 GitHub 令牌每分钟多一轮查询，实测期间令牌 5000/小时额度用尽、goxf-ci 被 403 挡约 5 分钟。要再启用：systemctl enable --now goxf-ci-build（先看令牌余量，建议先加大内存上限或只接 light 任务）。
 • 改调度代码后：/opt/goxf-build 是副本，/opt/goxf-sched 更新后重跑 install.sh（会重新复制并打 BASE 补丁），在没有任务跑时 systemctl restart goxf-ci-build。
 
 ## 合并前查绿的例外
