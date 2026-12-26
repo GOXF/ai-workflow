@@ -1,0 +1,22 @@
+# LLY 编译机（2026-12-26 北京）：同一份调度代码的第二个实例，只接活、一次 1 个任务。见 CI.md「LLY 编译机」。
+[Unit]
+Description=GOXF 编译机（LLY，标签 goxf-lly-build，一次 1 个，/data/ci-build）
+After=network-online.target
+
+[Service]
+Environment=GOXF_CI_SETTINGS=/etc/goxf-ci/build.json
+Environment=GOXF_CI_BASE=/data/ci-build
+ExecStart=/usr/bin/python3 /opt/goxf-build/dispatch.py
+# 低优先级；内存 1.5G 封顶，超出挤进 swap（不设 swap 上限），先杀它不杀别的服务
+Nice=19
+CPUWeight=20
+IOSchedulingClass=idle
+MemoryHigh=1300M
+MemoryMax=1536M
+MemorySwapMax=infinity
+OOMScoreAdjust=500
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

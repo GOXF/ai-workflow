@@ -1,0 +1,14 @@
+{
+  "label": "goxf-lly-build",
+  "role": "secondary",
+  "name_prefix": "lly",
+  "max_heavy": 1,
+  "max_total": 1,
+  "peer_labels": "goxf-server,goxf-a1,goxf-lly",
+  "config": "/etc/goxf-ci/build-config.json",
+  "token_file": "/root/keys/github-pat.txt",
+  "alerts": "/data/ci-build/alerts.md",
+  "machines": "/root/ops/machines.json",
+  "mem_per_heavy_gb": 0,
+  "claim_delay": 60
+}

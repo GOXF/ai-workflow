@@ -85,6 +85,16 @@
 • 回滚：东京 systemctl disable --now goxf-ci；主服务器照常按能力接 Linux 任务。
 • 注意：项目改用 goxf-any 写法前，主服务器和 A1 都要先跑上「谁空谁接」版调度（合并后空闲时重启，见 PR #165 部署步骤）：老版本不认 goxf-any，任务会一直排队，主服务器老版本还会 15 分钟后 cancel+rerun。
 
+
+## LLY 编译机（x86_64）（2026-12-26 北京 加，依据：用户 2026-12-26 18:20 北京「按这个装」）
+• 是什么：规则服务器 LLY（新加坡，2 核、1.9G 内存）自己也当编译机，补上慈云停机后没人接的 x64 Linux 任务（如 douyin-console 门槛 [self-hosted, goxf-any, linux, x64]）。和只派单的 goxf-ci（primary，max 0）分开，单独一个调度实例 goxf-ci-build：同一份调度代码（/opt/goxf-sched 的副本 /opt/goxf-build，只把 BASE 改成读环境变量 GOXF_CI_BASE），role secondary，按「谁空谁接」接活：需求 ⊆ 能力（机器清单条目 lly-build：linux、x64，标签 goxf-lly-build），排队超 claim_delay 60 秒才接（风险高于 A1：它是规则服务器）。编译机带任务的全部标签（self-hosted、linux、x64、goxf-any 等），GitHub 才派得过去；两台同时注册时多余的 3 分钟内注销（reap.py）。
+• 限制：一次只跑 1 个任务（max_heavy 1、max_total 1）；systemd 单元 Nice=19、CPUWeight=20、IO idle、MemoryHigh=1300M、MemoryMax=1.5G、swap 不设上限（MemorySwapMax=infinity）、OOMScoreAdjust=500（内存打满时先杀它，不杀调度和规则 MCP）；单任务最长 3 小时。为门槛的 NODE_OPTIONS=--max-old-space-size=4096 另加 4G swap 文件 /swapfile-ci（共 6G）。整机内存 ≥ 85% 不接新任务（调度程序自带）。
+• 不接：老写法 [self-hosted, goxf-a1] 的任务（要 A1 的 Rust/cargo-xwin 工具链，LLY 没装；本实例私密配置 /etc/goxf-ci/build-config.json 把 goxf-a1 按 linux+arm64 算）；Windows、arm64、docker 等清单没列的需求。
+• 放在哪：单元 /etc/systemd/system/goxf-ci-build.service；设定 /etc/goxf-ci/build.json（label_needs 读 /etc/goxf-ci/build-config.json，不读 /data/ci/config.json）；目录 /data/ci-build（runner-dist、jobs、cache、home，系统盘上，没有单独镜像）；任务以 ci 用户跑，读不到 /root。douyin-console 门槛要的 vean 私有包放 /opt/douyin-console/current/runtime/packages（只为编译用，LLY 没部署 douyin-console，见同目录上一级 README-LLY-CI.txt）。提醒只写 /data/ci-build/alerts.md 和 journalctl -u goxf-ci-build，不写 ALERTS.md（免得和 goxf-ci 重复推）。
+• 安装 / 卸载：root 跑 bin/ci/lly/install.sh（装前状态 /root/ci-preinstall-lly/）；卸载 bin/ci/lly/uninstall.sh（停服务、删单元/设定/代码副本/目录/ci 用户、关并删 /swapfile-ci 和 vean 包；系统包加 --purge-packages 才删）。不碰 goxf-ci、规则 MCP、/data/ci、原来的 /swapfile。
+• 状态：systemctl status goxf-ci-build；日志 journalctl -u goxf-ci-build -n 50；查编译机进程用 pgrep -l Runner（同「运维」）。停用：systemctl disable --now goxf-ci-build（只派单的 goxf-ci 照常）。
+• 改调度代码后：/opt/goxf-build 是副本，/opt/goxf-sched 更新后重跑 install.sh（会重新复制并打 BASE 补丁），在没有任务跑时 systemctl restart goxf-ci-build。
+
 ## 合并前查绿的例外
 修主线的 PR（目的就是让红的主线转绿）在标题写「修主线」（或正文单独一行以「修主线」开头；正文顺带提到不算），merge-check 在它自身全绿时放行（用户 2026-12-02 12:29 北京确认保留）。修主线的 PR 单独合，不进打包：主线红时打包永远绿不了。
 
