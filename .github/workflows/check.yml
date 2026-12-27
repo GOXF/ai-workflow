@@ -33,7 +33,7 @@ jobs:
       - name: 负责行与盯 PR 离线测试
         run: python3 tests/test_owner.py
       - name: 密码库命令离线测试
-        run: python3 tests/test_vault.py
+        run: python3 tests/test_vault.py && python3 tests/test_manifest_names.py
       - name: 密码库 API 与目录离线测试
         run: python3 tests/test_vault_api.py
       - name: 服务器拉取提醒离线测试
