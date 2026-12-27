@@ -5,6 +5,7 @@
 1. **常开**：AI 随时能连上。
 2. **能远程连**：AI 用 SSH（或服务商的 WebSSH）登录。
 3. **放主本**：钥匙（密码库 Vaultwarden，用 `secret` 取；`/root/keys/` 是服务运行副本）、私密说明、项目清单（`/root/ops/`）。
+   主本只放这一台：其他机器（编译机等）可以有 `/root/ops` 的规则副本，但要放 `README-正本在<本机名>.md` 标记、不放私密文件；在那里记教训用 `bin/lesson-add.py`，提醒经 `bin/privappend.py` 进本机 `outbox/`，由这台的 `bin/outbox-pull.py` 定时收进正本（2026-12-27 加）。
 4. **可选：当私有库编译机**（见 [CI.md](../CI.md)）。
 
 谁来当都行：买的云服务器，或者家里/办公室一直开着的电脑。区别只在**怎么对外**和**靠不靠得住**。
@@ -50,4 +51,5 @@ flowchart LR
 1. 新机器按上面四件事准备好。
 2. `git clone` 本仓库到 `/root/ops`，再把私密文件（`local.md`、`projects*`、`machines.md`）和 `/root/keys/` 拷过去。
 3. 改 `local.md` 里的地址；更新开场白。
+   旧服务器若留作副本机：它的 `/root/ops` 放 `README-正本在<新机>.md` 标记、私密文件归档后删掉，并把它加进新服务器的私密文件 `outbox-hosts.json`。
 4. AI 下次接手按新开场白走即可（旧的服务器登录钥匙若没换，SSH 仍可用）。

@@ -5,13 +5,15 @@
 「更新」= 开 PR、改正文（lastEditedAt，「进度与交接」写在正文里）、最新提交的时间三者取最晚；评论不算（goxf-eta 自己也写评论）。
 同一 PR 同一状态只写一次（状态存 eta-state.json 的 watch）；预计改了或有了新更新，再超时才再写。
 测试：ETA_ONLY=<仓库> 只碰那几个仓库；ETA_ALERTS=<文件> 把提醒写到别处；--report 只打印全部判定，不写评论不写提醒。"""
-import datetime, os, time
+import datetime, os, sys, time
 import owner
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+import privappend
 
 WATCH_EVERY = 600
 STALE = 45 * 60
 ACTIVE = 6 * 3600
-ALERTS = os.environ.get("ETA_ALERTS", os.path.join(os.environ.get("AIW_OPS", "/root/ops"), "ALERTS.md"))
+ALERTS = os.environ.get("ETA_ALERTS")  # 不设：经 privappend 写正本 ALERTS.md（副本机如 A1 进 outbox，2026-12-27 改）
 MARK = "<!-- goxf-watch -->"
 Q = """query($o:String!){repositoryOwner(login:$o){repositories(first:100,orderBy:{field:PUSHED_AT,direction:DESC}){nodes{
 name isArchived pullRequests(states:OPEN,first:50){nodes{number isDraft body url createdAt lastEditedAt
@@ -60,7 +62,10 @@ def judge(pr, now, ts):
 
 def alert(msg):
     t = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).strftime("%Y-%m-%d %H:%M")
-    with open(ALERTS, "a") as f: f.write(f"- {t} 北京 · {msg}\n")
+    if ALERTS:
+        with open(ALERTS, "a") as f: f.write(f"- {t} 北京 · {msg}\n")
+    else:
+        privappend.append("ALERTS.md", f"- {t} 北京 · {msg}")
 
 
 def prs(gql, org, only):

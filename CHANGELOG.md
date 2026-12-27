@@ -1,5 +1,13 @@
 # 修改记录（公开部分）
 
+## 2026-12-27 北京 · 教训、提醒不管从哪台机器发起都落到规则服务器正本；.gitignore 补服务器上的私密未跟踪项（依据：用户 2026-12-27 18:10 北京「其他 AI 记教训的脚本默认写 A1，要改」、18:11 北京要求把去重时发现的未跟踪私密目录/文件加进 .gitignore）
+- 新 bin/privappend.py：LESSONS.md、ALERTS.md 的统一追加入口。正本机直写并去重（去掉勾选框和日期后相同算同一条）；副本机（/root/ops 有 README-正本在*.md 标记）写本机 outbox/。
+- 新 bin/outbox-pull.py：规则服务器 cron 每 10 分钟经已有 SSH 钥匙到各副本机 take → 去重追加进正本 → ack；副本机不需要新钥匙。机器清单在私密文件 outbox-hosts.json。
+- bin/lesson-add.py、bin/ops-pull.py、bin/ci/prwatch.py 改走 privappend（显式设了 LESSONS_FILE / OPS_PULL_ALERTS / ETA_ALERTS 的照旧直写）。加 tests/test_privappend.py 并接进 check.yml。
+- onboarding「允许写的例外」与「教训回流」、lessons/README、WORKFLOW ⑤4、docs/server-role.md 写明正本只在规则服务器，其他机器只用 lesson-add。
+- .gitignore 补 ALERTS*、inventory 三项、outbox 相关，以及 archive/、registry/、backups/、bin/inventory/、domains-notes.md、两份私密 docs、根目录一次性运维脚本与日志等。
+- 老 AI：不用改做法。在规则服务器上照旧；在编译机副本上直接追加 LESSONS.md / ALERTS.md 的条目行，outbox-pull 收取时也一并挪进正本（占位说明留下）。回滚：revert 本 PR；服务器侧见 PR 正文。
+
 ## 2026-12-27 北京 · secret manifest 认改名后的条目名（依据：用户 2026-12-27「密码库可以改名。按你推荐。」「C2也是按你推荐」）
 - 密码库条目改成「MCP/<机器名>[/<桥名>]」「SSH/<机器名>/<用户>」（含空格、「·」、两段）后，secret manifest check/import 整份报错退出 1。改为：清单条目名非空即放行，原样比对、不转小写；import 遇到不是老格式「项目/域名/账号」的名字，用新的 store_exact 按原名建条目（文件夹取第一段），老格式仍走 store。加 tests/test_manifest_names.py 并接进 check.yml。
 - 回滚：revert 本 PR。

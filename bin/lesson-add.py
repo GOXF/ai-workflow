@@ -5,9 +5,13 @@
   python3 bin/lesson-add.py --who Hark/<账号> --kind 踩坑 --what 现象 --why 原因 \\
       --when 适用情形 --sure "中：只见一次" --suggest "onboarding【Hark】沙箱资源" [--dry-run]
 日期默认北京时间当前时刻（--date 可改，如 "2026-12-07 11:30"）。
-收件箱路径默认 /root/ops/LESSONS.md，环境变量 LESSONS_FILE 可改。--dry-run 只打印、不写。
+收件箱默认正本机 /root/ops/LESSONS.md：在副本机（/root/ops 有 README-正本在*.md 标记）上跑，写进本机 outbox，
+由正本机 bin/outbox-pull.py 定时收进正本（见 bin/privappend.py，2026-12-27 改）；同一条（去掉日期后相同）不重复追加。
+环境变量 LESSONS_FILE 可改成直接写某个文件（测试用，不分正本副本、不去重）。--dry-run 只打印、不写。
 不记密码、令牌、IP 等私密值（收件箱虽私有，处理后要搬进公开归档）。"""
 import argparse, datetime, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import privappend
 
 DEFAULT = os.path.join(os.environ.get('AIW_OPS', '/root/ops'), 'LESSONS.md')
 BJ = datetime.timezone(datetime.timedelta(hours=8))
@@ -60,12 +64,18 @@ def main(argv=None):
         line = build(a)
     except ValueError as e:
         print('✖ ' + str(e)); return 2
-    path = os.environ.get('LESSONS_FILE') or DEFAULT
+    path = os.environ.get('LESSONS_FILE')
     print(line)
     if a.dry_run:
-        print('（--dry-run，未写入 %s）' % path); return 0
-    append(path, line)
-    print('✔ 已追加到 %s' % path)
+        print('（--dry-run，未写入 %s）' % (path or DEFAULT)); return 0
+    if path:
+        append(path, line)
+        print('✔ 已追加到 %s' % path); return 0
+    st, where = privappend.append('LESSONS.md', line)
+    print({'added': '✔ 已追加到 %s',
+           'dup': '✔ 收件箱 %s 里已有同一条，没重复追加',
+           'queued': '✔ 本机不是正本机，已排进 %s，正本机约 10 分钟内收进正本 LESSONS.md',
+           'queued-dup': '✔ 本机不是正本机，%s 里已排过同一条，没重复追加'}[st] % where)
     return 0
 
 

@@ -4,9 +4,11 @@
 然后照常 git pull --ff-only；拉取因本地改动被拦时同样提醒。只提醒不动文件，不自己 stash 或还原（别人可能正在改）。
 用法：ops-pull.py（cron 每 30 分钟）。环境变量：AIW_OPS 仓库目录（默认 /root/ops）、OPS_PULL_ALERTS 提醒文件、OPS_PULL_STATE 去重状态文件。"""
 import datetime, os, re, subprocess, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import privappend
 
 OPS = os.environ.get('AIW_OPS', '/root/ops')
-ALERTS = os.environ.get('OPS_PULL_ALERTS', os.path.join(OPS, 'ALERTS.md'))
+ALERTS = os.environ.get('OPS_PULL_ALERTS')  # 不设：经 privappend 写正本 ALERTS.md（副本机进 outbox，2026-12-27 改）
 STATE = os.environ.get('OPS_PULL_STATE', '/var/tmp/ops-pull-alert.state')
 
 
@@ -36,8 +38,12 @@ def alert(kind, files, now=None):
         return False
     t = (now or datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8)))).strftime('%Y-%m-%d %H:%M')
     msg = {'dirty': '服务器 /root/ops 有人直接改了进仓库的文件', 'blocked': '服务器 /root/ops 拉取被本地改动挡住'}[kind]
-    with open(ALERTS, 'a') as f:
-        f.write(f"- {t} 北京 · {msg}：{' '.join(files)[:200]}。规则只在仓库、走 PR；请改的人记一条教训并把改动还原或补进 PR（本脚本只提醒，不动文件）\n")
+    line = f"- {t} 北京 · {msg}：{' '.join(files)[:200]}。规则只在仓库、走 PR；请改的人记一条教训并把改动还原或补进 PR（本脚本只提醒，不动文件）"
+    if ALERTS:
+        with open(ALERTS, 'a') as f:
+            f.write(line + '\n')
+    else:
+        privappend.append('ALERTS.md', line, base=OPS)
     with open(STATE, 'a') as f:
         f.write(sig + '\n')
     return True
