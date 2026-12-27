@@ -125,6 +125,11 @@ def apply_get(spec, src, text=None):
     return val
 
 
+def entry_name_ok(name):
+    """清单条目名：非空即可（2026-12-27 起允许空格、「·」、两段或多段，原样比对，不转小写）。"""
+    return isinstance(name, str) and bool(name.strip())
+
+
 def load(path):
     try:
         with open(path, encoding='utf-8') as f:
@@ -132,8 +137,8 @@ def load(path):
     except (OSError, ValueError) as e:
         raise V.VaultError('读不了清单 %s（%s）' % (path, type(e).__name__), V.EXIT_USAGE)
     for e in m.get('entries', []):
-        if not V.parse_name(e.get('name')) or not e.get('src'):
-            raise V.VaultError('清单条目缺 name（项目/服务/用途）或 src：%s' % e.get('name'), V.EXIT_USAGE)
+        if not entry_name_ok(e.get('name')) or not e.get('src'):
+            raise V.VaultError('清单条目缺 name 或 src：%s' % e.get('name'), V.EXIT_USAGE)
         if (e.get('kind') or 'login') not in F.KINDS:
             raise V.VaultError('清单条目 kind 只能是 %s：%s' % ('/'.join(F.KINDS), e['name']), V.EXIT_USAGE)
     return m
@@ -171,7 +176,10 @@ def state(bw, items, e):
 def import_one(bw, e, val, user, by):
     """库里没有的一条：按 kind 建条目、传附件，再整条读回比对。返回状态文字。"""
     import secret_write as W
-    proj, site, acct = V.parse_name(e['name'])
+    name = e['name']
+    parsed = V.parse_name(name)
+    classic = parsed is not None and V.make_name(*parsed) == name
+    folder = name.split('/', 1)[0].strip() or name.strip()
     kind = e.get('kind') or 'login'
     notes = W.import_notes(by, e.get('note'), e['src'])
     if F.attach_paths(e):
@@ -181,12 +189,15 @@ def import_one(bw, e, val, user, by):
             uri = apply_get(e['uri_get'], e['src']) if e.get('uri_get') else (e.get('uri') or None)
         except GetError as err:
             return '没录：网址取不到（%s）' % err
-        W.store(bw, proj, site, acct, val, notes, uri, user)
+        if classic:
+            W.store(bw, parsed[0], parsed[1], parsed[2], val, notes, uri, user)
+        else:
+            W.store_exact(bw, name, folder, val, notes, uri, user)
         if F.attach_paths(e):
             hit = [i for i in bw.items() if i.get('name') == e['name']]
             F.add_attachments(bw, hit[0]['id'], F.attach_paths(e))
     else:
-        F.store_file_entry(bw, e, notes, W._folder_id(bw, proj))
+        F.store_file_entry(bw, e, notes, W._folder_id(bw, folder))
     bw.sync(force=True)
     st = state(bw, bw.items(), e)[0]
     return '已录（读回%s）' % st if st.startswith('一致') else '没录好：读回' + st

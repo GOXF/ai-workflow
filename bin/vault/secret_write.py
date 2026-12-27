@@ -32,6 +32,33 @@ def _folder_id(bw, project):
     return bw.create('folder', {'name': project})['id']
 
 
+def store_exact(bw, name, folder, value, notes, uri=None, username=None):
+    """按清单给的完整条目名原样建 login 条目（名字可含空格、「·」、两段或多段，不转小写），读回确认。"""
+    if not (name or '').strip():
+        raise V.VaultError('条目名不能为空', V.EXIT_USAGE)
+    if not value:
+        raise V.VaultError('值是空的，没写', V.EXIT_USAGE)
+    dup = [i for i in bw.items() if i.get('name') == name]
+    if dup:
+        raise V.VaultError('已存在，不覆盖（改密码用 secret rotate <条目名>）：%s' % name, V.EXIT_EXISTS)
+    tgt = bw.target_collection()
+    if tgt is None:
+        raise V.VaultError(NO_PLACE % (V.COLLECTION, V.COLLECTION), V.EXIT_NOPLACE)
+    acct = name.rsplit('/', 1)[-1].strip()
+    item = {
+        'organizationId': tgt[0], 'collectionIds': [tgt[1]], 'folderId': _folder_id(bw, folder),
+        'type': 1, 'name': name, 'favorite': False, 'reprompt': 0, 'fields': [], 'notes': notes,
+        'login': {'uris': [{'match': None, 'uri': uri}] if uri else [],
+                  'username': (username or acct).strip(), 'password': value, 'totp': None},
+    }
+    created = bw.create('item', item)
+    bw.sync(force=True)
+    back = bw.get_item(created['id'])
+    if (back.get('login') or {}).get('password') != value or back.get('name') != name:
+        raise V.VaultError('写入后读回不一致：%s（id %s）。' % (name, created['id'][:8]), V.EXIT_VERIFY)
+    return name
+
+
 def _out(name, pw, print_pw, verb):
     if print_pw:
         print('%s：%s' % (verb, name), file=sys.stderr)
