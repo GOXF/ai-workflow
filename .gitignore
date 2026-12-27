@@ -17,3 +17,41 @@ LESSONS-done.md
 locks/
 keylink-host
 keylink-keyfile
+ALERTS.md
+ALERTS-archive.md
+
+# 资产清单（自动生成，含 IP/邮箱，不进 GitHub；2026-12-27 用户同意）
+inventory.md
+inventory.json
+inventory-cache/
+*.bak-*
+
+# 正本副本分工（2026-12-27 加）：副本机的待收教训/提醒、正本机收取清单、副本机标记
+outbox/
+outbox-hosts.json
+README-正本在*.md
+
+# 服务器上未跟踪的私密数据与一次性运维文件（含 IP、账号、令牌或业务数据；2026-12-27 加，依据：用户 2026-12-27 18:11 北京）
+archive/
+registry/
+backups/
+bin/inventory/
+domains-notes.md
+docs/tokyo-amd-role.md
+docs/vault-cleanup-plan-*.md
+sub-scripts/
+.kuma-push-selfhost
+prod-certsync.pub
+bin/kk-tag.py
+bin/sg-*.sh
+/*.log
+/*.out
+/ciyun_*.sh
+/goplus_*.sh
+/goplus_*.py
+/install-kuma-*.sh
+/tmp-*.sh
+/ci89.sh
+/patch_*.py
+/restart_when_idle.sh
+/workflow-flow.json
