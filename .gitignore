@@ -15,3 +15,5 @@ __pycache__/
 LESSONS.md
 LESSONS-done.md
 locks/
+keylink-host
+keylink-keyfile

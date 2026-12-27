@@ -19,7 +19,14 @@ import threading
 
 PORT = int(os.environ.get("KEYLINK_PORT", "8099"))
 HOST_FILE = os.path.join(os.environ.get("AIW_OPS", "/root/ops"), "keylink-host")  # 一行：钥匙链接域名（私密，不进仓库）
-DEFAULT_FILE = "/root/keys/shared-ssh-ed25519"
+# 默认发本机唯一的服务器登录钥匙（每台一把、所有 AI 共用，2026-12-27 改，取代共用的 shared-ssh-ed25519）；
+# 路径写在私密文件 keylink-keyfile 一行（不进仓库），没有时用 /root/keys/ssh-server-root。
+KEY_FILE_CONF = os.path.join(os.environ.get("AIW_OPS", "/root/ops"), "keylink-keyfile")
+try:
+    DEFAULT_FILE = open(KEY_FILE_CONF).read().strip() or "/root/keys/ssh-server-root"
+except OSError:
+    DEFAULT_FILE = "/root/keys/ssh-server-root"
+DEFAULT_NAME = "aiw-server-root"
 
 
 def main():
@@ -36,7 +43,7 @@ def main():
         print(f"✖ 读不到文件：{e.filename}", file=sys.stderr, flush=True)
         return 2
     token = secrets.token_urlsafe(24)
-    name = a.name or os.path.basename(a.file)
+    name = a.name or (DEFAULT_NAME if a.file == DEFAULT_FILE else os.path.basename(a.file))
     state = {"done": False, "miss": 0}
 
     class H(http.server.BaseHTTPRequestHandler):
