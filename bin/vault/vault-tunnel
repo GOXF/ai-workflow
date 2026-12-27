@@ -7,7 +7,7 @@
   vault-tunnel get <条目名> [password|username|totp|uri]   打开隧道取一个值写到标准输出 → 关隧道
                                （值别打进聊天和日志：管道给要用的程序，或 $(...) 存变量）
 选项：--host 服务器地址（默认读环境变量 AIW_SRV，或 ~/.aiw/srv-host、/workspace/.ssh/srv-host）
-      --key 私钥路径（默认 AIW_SSH_KEY 或 ~/.ssh/id_ed25519、/workspace/.ssh/shared-ssh-ed25519）
+      --key 私钥路径（默认 AIW_SSH_KEY 或 ~/.ssh/id_ed25519、/workspace/.ssh/aiw-server-root）
       --port 本地端口（默认 8087）  --remote-port 服务器端口（默认 8087）  --user SSH 用户（默认 root）
 有系统 ssh 就用 `ssh -N -L`（等价于手敲 ssh -L 8087:127.0.0.1:8087 root@服务器）；没有时用 paramiko。
 依据：用户 2026-12-05 15:41 北京批「工作流里 AI 查密码一律走 API，新 AI 一开始就能拿到 API 访问」。
@@ -146,7 +146,7 @@ def main():
     host = opt(args, '--host', None) or read_host()
     user = opt(args, '--user', 'root')
     key = opt(args, '--key', None) or os.environ.get('AIW_SSH_KEY') or first_file(
-        os.path.join(HOME, '.ssh', 'id_ed25519'), '/workspace/.ssh/shared-ssh-ed25519')
+        os.path.join(HOME, '.ssh', 'id_ed25519'), '/workspace/.ssh/aiw-server-root')
     global RPORT
     lport, rport = int(opt(args, '--port', '8087')), int(opt(args, '--remote-port', '8087'))
     RPORT = rport

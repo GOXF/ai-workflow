@@ -4,6 +4,11 @@
 - 密码库条目改成「MCP/<机器名>[/<桥名>]」「SSH/<机器名>/<用户>」（含空格、「·」、两段）后，secret manifest check/import 整份报错退出 1。改为：清单条目名非空即放行，原样比对、不转小写；import 遇到不是老格式「项目/域名/账号」的名字，用新的 store_exact 按原名建条目（文件夹取第一段），老格式仍走 store。加 tests/test_manifest_names.py 并接进 check.yml。
 - 回滚：revert 本 PR。
 
+## 2026-12-27 北京 · 每台服务器一把 SSH 钥匙、一个 MCP，停用多台共用钥匙（依据：用户 2026-12-27 15:42 北京「不是只是给需要的。所有服务器的MCP跟SSH，都是全部权限，只有一把，不针对工具去开。不然一个服务器一堆我都分不清」；同日 15:17、15:38、15:40、15:41、15:44 原话见 PR）
+- onboarding 一、加「服务器钥匙」：每台服务器只有一把全权限 SSH（库条目 SSH/<机器名>/root）和一个 MCP（MCP/<机器名>），所有 AI 共用，不按工具另开；工具先走 MCP，确需 SSH 的经 MCP 用 secret 自取；换钥匙与淘汰条目的做法。删去「就用共用那把 shared-ssh-ed25519、不另生成」。
+- 【Hark】小节、templates/OPENING.md、docs/platforms.md、docs/rule-walkthrough.md 同步；bin/hark/srv、srvput、vault-tunnel 默认钥匙改 /workspace/.ssh/aiw-server-root（可用 AIW_SSH_KEY 覆盖）；keylink.py 默认发私密文件 keylink-keyfile 指定的本机钥匙，存成 aiw-server-root。
+- 老 AI：已接 MCP 的不受影响；手上只有旧共用钥匙的会被拒，按新步骤经 MCP 或 keylink 重取。回滚：revert 本 PR；服务器侧恢复见 PR 正文。
+
 ## 2026-12-18 北京 · 教训 12-16 归档 4 条挪出 #200（依据：用户 2026-12-18 02:03 北京「按推荐合并，200，206，207」）
 - 定时任务 12-16 误推到 #200（负责 Hark/harkhark）分支的 4 条归档（原 70fcb8a）挪到本 PR；均不升格，只改 lessons/archive.md。不影响老 AI。
 - 回滚：revert 本 PR。
