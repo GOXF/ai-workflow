@@ -5,7 +5,7 @@
 #
 # 用法：
 #   bot-runner.sh --probe                 只实测并打印规格 JSON（第一次接入先跑这个，把结果报给用户）
-#   bot-runner.sh [--jobs N]              领单并跑，最多 N 个 job（默认 1），前台等到结束
+#   bot-runner.sh [--jobs N] [--wait S]   领单并跑，最多 N 个 job（默认 1）；没活时最多再等 S 秒（每 15 秒问一次）
 #   bot-runner.sh --background [...]      同上但放后台（单条命令有时长上限的沙箱用），日志与结果见 --status
 #   bot-runner.sh --status                看后台那次的进度/结果
 #   bot-runner.sh --stop                  停掉后台 runner（会话快结束时）
@@ -15,6 +15,7 @@
 #   GOXF_BOT_NAME    本 bot 名字（如 hark-a、grok、dot、codex）
 #   GOXF_SESSION_LEFT_MIN  本会话还能活多少分钟（默认 60；<20 不领单）
 #   GOXF_JOB_TIMEOUT_MIN   单个 job 最长等多久（默认 50）
+#   GOXF_IDLE_S      runner 起来后空等多少秒没接到 job 就停（默认 90）
 #   GOXF_BOT_TOOLS   额外声明的能力，逗号分隔（领单口按「job 需求 ⊆ 本机能力」挑单；手动运行指定 bot_label 实测时填那个标签）
 #   GOXF_HOME        工作目录（默认 ~/.goxf-runner；runner 包缓存在这里，job 目录跑完即删）
 # 退出码：0 有 job 且全部成功 / 10 没活（no_job 等）/ 11 job 失败 / 12 领单口或网络错误 / 13 runner 起不来 / 2 用法错
@@ -24,7 +25,7 @@ STATE=$HOME_DIR/state; mkdir -p "$STATE" "$HOME_DIR/dist"; chmod 700 "$HOME_DIR"
 NAME=${GOXF_BOT_NAME:-bot}
 LEFT=${GOXF_SESSION_LEFT_MIN:-60}
 JOB_TIMEOUT=$(( ${GOXF_JOB_TIMEOUT_MIN:-50} * 60 ))
-MAXJOBS=1; MODE=run; JITFILE=""
+MAXJOBS=1; MODE=run; JITFILE=""; WAIT=0
 log() { echo "[$(TZ=Asia/Shanghai date '+%m-%d %H:%M:%S') 北京] $*" | tee -a "$STATE/log.txt" >&2; }
 
 probe() {   # 打印规格 JSON（与领单口 /claim 请求体同格式）
@@ -117,6 +118,8 @@ run_one() {   # 用 $STATE/jit 起 runner，等它接 1 个 job 并结束；返�
   url=$(python3 -c "import json,sys;print(json.loads(sys.argv[1]).get('runner_url',''))" "$info")
   ver=$(python3 -c "import json,sys;print(json.loads(sys.argv[1]).get('runner_version',''))" "$info")
   ttl=$(python3 -c "import json,sys;print(int(json.loads(sys.argv[1]).get('claim_ttl_s',600)))" "$info")
+  # 空等越久，越可能接到之后才进队的别的 job（标签 ⊆ 就会派过来）：领到的 job 通常几秒内就派到，空等超过 GOXF_IDLE_S（默认 90）就停
+  [ "${GOXF_IDLE_S:-90}" -lt "$ttl" ] && ttl=${GOXF_IDLE_S:-90}
   if [ -z "$url" ]; then   # --jit-file 模式：按本机架构取最新版
     local a; a=$(uname -m); case $a in x86_64|amd64) a=x64;; aarch64|arm64) a=arm64;; esac
     ver=${GOXF_RUNNER_VERSION:-$(curl -fsS --max-time 15 https://api.github.com/repos/actions/runner/releases/latest | python3 -c 'import json,sys;print(json.load(sys.stdin)["tag_name"].lstrip("v"))')}
@@ -165,16 +168,17 @@ case ${1:-} in
   --fg) shift;;
 esac
 while [ $# -gt 0 ]; do case $1 in
-  --jobs) MAXJOBS=$2; shift;; --jit-file) JITFILE=$2; shift;;
+  --jobs) MAXJOBS=$2; shift;; --jit-file) JITFILE=$2; shift;; --wait) WAIT=$2; shift;;
   *) echo "未知参数 $1（见脚本头）" >&2; exit 2;; esac; shift; done
 
 if [ -n "$JITFILE" ]; then
   umask 077; mv "$JITFILE" "$STATE/jit" && rm -f "$STATE/claim.json"
   run_one; exit $?
 fi
-rc=10; n=0
+rc=10; n=0; DEADLINE=$(( $(date +%s) + WAIT ))
 while [ "$n" -lt "$MAXJOBS" ]; do
   claim; c=$?
+  if [ $c = 10 ] && [ "$(date +%s)" -lt "$DEADLINE" ]; then sleep 15; continue; fi   # --wait：没活时每 15 秒再问
   [ $c = 0 ] || { [ $n = 0 ] && rc=$c; break; }
   run_one; r=$?; n=$((n + 1))
   [ $r = 0 ] && { [ $rc = 10 ] && rc=0; } || rc=$r
