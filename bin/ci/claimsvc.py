@@ -243,7 +243,10 @@ def heartbeat(header, body):
 # ---- 空闲名额 ----
 def capacity(need, light=False, max_shards=8, min_shards=1, now=None):
     now = now or time.time()
-    need = {caps.norm(n) for n in need if n} or {"linux"}
+    # winbash（2026-12-29）：need=any 表示没写系统的任务（Linux 池 + 装了 bash 的 Windows 桥机器都算名额）；不传仍按 linux
+    raw = {caps.norm(n) for n in need if n}
+    need = (raw - {"any"}) if "any" in raw else (raw or {"linux"})
+    os_free = not (need & {"linux", "windows", "macos"})
     snap, heart, gates = jload(QUEUE), jload("heart.json"), jload("gates.json")
     pool = dict(POOL_DEFAULT, **jload("pool.json"))
     running = [r.get("runner") or "" for r in snap.get("running", [])]
@@ -255,13 +258,14 @@ def capacity(need, light=False, max_shards=8, min_shards=1, now=None):
         g = gates.get(name) if name in gates else (heart.get(m["heartbeat"], {}).get("gate") and dict(heart[m["heartbeat"]]["gate"], got=heart[m["heartbeat"]]["at"]) if m.get("heartbeat") else None)
         gf = gatehub.free_of(g, light, now)   # 2026-12-29 sched2：有 gate 就按 gate 名额（旧了算 0）
         by[name] = gf if gf is not None else (0 if name in gates else max(0, m["cap"] - sum(1 for r in running if r.startswith(m["prefix"]))))
-    if "windows" in need:
+    if "windows" in need or os_free:
         for name, b in (snap.get("bridges") or {}).items():
+            if os_free and not caps.can_run(need | {"bash"}, set(b.get("caps") or [])): continue   # 没写系统：只算装了 bash 的
             fresh = now - b.get("at", 0) < 900
             used = sum(1 for r in running if r.startswith(name + "-"))
             gf = gatehub.bridge_free(b, now)
             by[name] = gf if gf is not None else (max(0, int(b.get("max", 1)) - used) if (b.get("ok") if fresh else name == "prod") else 0)
-    else:
+    if "windows" not in need:
         bots = [n for n, v in heart.items() if not v.get("trusted") and now - v.get("at", 0) < HEART
                 and gatehub.free_of(dict(v["gate"], got=v["at"]) if isinstance(v.get("gate"), dict) else None, light, now) != 0
                 and caps.can_run(need, {"linux", caps.norm(v.get("arch") or "")})]

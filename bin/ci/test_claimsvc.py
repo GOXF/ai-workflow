@@ -43,6 +43,19 @@ cap = c.capacity(["linux"]); assert cap["by"]["a1"] == 2 and cap["by"]["bots"] =
 cap = c.capacity(["linux"], light=True); assert cap["by"]["wzj"] == 1, cap
 cap = c.capacity(["windows"]); assert cap["by"] == {"prod": 1}, cap
 cap = c.capacity(["linux", "x64"]); assert "a1" not in cap["by"], cap
+# winbash（2026-12-29）：need=any = 没写系统的任务，Linux 池 + 装了 bash 的 Windows 桥机器都算名额；没 bash 的生产机不算
+_s = json.load(open(f"{d}/queue.json")); _bk = dict(_s)
+_s["bridges"] = {"prod": {"ok": True, "max": 1, "at": time.time(), "RUNNERS": 0, "caps": ["windows", "x64"]},
+                 "dev": {"ok": True, "max": 1, "at": time.time(), "RUNNERS": 0, "GSTATE": 0, "GFREE": 1, "GAGE": 5, "caps": ["bash", "douyin-dev", "windows", "x64"]}}
+json.dump(_s, open(f"{d}/queue.json", "w"))
+cap = c.capacity(["any"]); assert cap["by"]["dev"] == 1 and "prod" not in cap["by"] and cap["by"]["a1"] == 2 and "bots" in cap["by"], cap
+cap = c.capacity(["linux"]); assert "dev" not in cap["by"] and "prod" not in cap["by"], cap          # 写了 linux：照旧不算 Windows
+cap = c.capacity(["windows"]); assert cap["by"] == {"prod": 1, "dev": 1}, cap                            # 写了 windows：照旧
+_s["bridges"]["dev"]["GSTATE"] = 2; json.dump(_s, open(f"{d}/queue.json", "w"))
+cap = c.capacity(["any"]); assert cap["by"]["dev"] == 0, cap                                             # 开发机 gate BLOCK（用户在用）：0
+_s["bridges"]["dev"].pop("caps"); json.dump(_s, open(f"{d}/queue.json", "w"))
+cap = c.capacity(["any"]); assert "dev" not in cap["by"], cap                                            # 老快照没 caps：保守不算
+json.dump(_bk, open(f"{d}/queue.json", "w"))
 assert not any("token" in json.dumps(x) for x in calls)
 print("claimsvc ok")
 # 安全：同仓库有标签相容的非 bot-ok 排队 job 时不发给 bot

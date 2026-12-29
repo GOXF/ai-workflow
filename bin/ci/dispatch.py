@@ -211,7 +211,8 @@ def waiting_jobs(repo):
                 if PEERS & set(j["labels"]) or (caps.self_hosted(j["labels"]) and caps.anyone(caps.needs(j["labels"], lmap=LMAP), POOL_CAPS)):
                     PEER_RUNS.add(run["id"])   # 有机器能接（可能只是还在等 claim_delay）：stuck 不当它「看不见」
                 kind = classify(repo, j, watch)
-                if PRIMARY and BR.machines and kind is None and BR.wants(j["labels"], job_age(j)):
+                # winbash（2026-12-29）：本机只调度不编译（MAX_TOTAL 0）时，没写系统、本机「能接」的任务也交给装了 bash 的桥机器
+                if PRIMARY and BR.machines and (kind is None or MAX_TOTAL <= 0) and BR.wants(j["labels"], job_age(j)):
                     WIN_QUEUED.append((j.get("created_at") or "", repo, j["id"], list(j["labels"])))
                     PEER_RUNS.add(run["id"])   # 有机器能接，stuck 不当它「看不见」
                 mine = dev_label(repo) in j["labels"]   # 排给开发机、服务器这轮不接的：开发机忙或离线，也给溢出层看

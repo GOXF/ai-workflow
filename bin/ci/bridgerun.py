@@ -13,13 +13,20 @@
 门槛：CPU 使用率或内存使用率任一 ≥ gate%（默认 80）就不接新任务；可选 "cpu_gate"（CPU 单独门槛）、"min_free_gb"（可用内存下限）——
 开发机只在空闲时接：cpu_gate 40、min_free_gb 4（2026-12-29，用户 13:58 北京批方案 Q5）；可选 "lock"：生产机编译锁脚本目录，
 起编译机时写进 .env 的任务开始/结束钩子，和常驻编译机共用一把锁，同一时间只跑一个任务（Q4）；"tier" 编译机多带的能力档标签（默认 tier-a）；在跑的编译机 ≥ max 也不接；每轮每台最多发一个（刚起的任务还没吃上资源）。
-编译机以低于正常的优先级启动，线上服务先用 CPU；任务目录 <dir>\\jobs\\<任务号>，没有编译机进程在用的下一轮删掉。"""
+编译机以低于正常的优先级启动，线上服务先用 CPU；任务目录 <dir>\\jobs\\<任务号>，没有编译机进程在用的下一轮删掉。
+2026-12-29 winbash（用户 18:22 北京对「改调度器，让装了 bash 的 Windows 机器也接不限系统的单测，真正谁空谁接；同时把生产机调到开发机之后出手」
+答「要，按建议」）：机器能力里有 bash（机器清单 "tools": ["bash"]）的桥机器，也接没写系统的公共池任务（标签含 goxf-any、
+需求里没有 linux / windows / macos，其余需求仍要 ⊆ 能力）；同一轮几台都能接时按 claim_delay 从小到大挑（生产机最后）；
+装了 bash、没活的桥机器也每 PROBE_EVERY 秒探测一次门槛，领单口 /capacity 才算得上它的空闲名额（快照 bridges 带 caps）。"""
 import json, time, urllib.request
 import caps
 
 BASE_LABELS = {"self-hosted", "windows", "x64"}
 POOL = "goxf-win"
 CLAIM_DELAY = 120   # 非 goxf-win 任务排队超过这么多秒才接；桥机器配置 "claim_delay" 可改
+OSES = {"linux", "windows", "macos"}
+ANY_POOL = "goxf-any"   # 公共池标记：没写系统的任务只认带它的（ci-pick 这类调度机专用任务不带它，不会被桥机器接走）
+PROBE_EVERY = 300   # 没活的桥机器多久探测一次门槛（给领单口 /capacity 用；快照超过 900 秒算旧）
 
 
 def post(url, body, sid, timeout):
@@ -104,11 +111,19 @@ def launch_as(j, cfg, user):
 
 
 def accepts(labels, mcaps, waited=0, delay=CLAIM_DELAY, lmap=None):
-    """这台 Windows 机器能不能接：自托管、需求 ⊆ 能力、需求里有 windows；goxf-win 马上接，其余排队超过 delay 秒。"""
+    """这台 Windows 机器能不能接：自托管、需求 ⊆ 能力，且需求里有 windows，或（winbash）没写系统、带 goxf-any、本机能力有 bash；
+    goxf-win 马上接，其余排队超过 delay 秒。"""
     if not caps.self_hosted(labels): return False
     need = caps.needs(labels, lmap=caps.label_map() if lmap is None else lmap)
-    if "windows" not in need or not caps.can_run(need, mcaps): return False
-    return POOL in {caps.norm(l) for l in labels} or waited > delay
+    ls = {caps.norm(l) for l in labels}
+    if "windows" not in need and not os_free_ok(need, ls, mcaps): return False
+    if not caps.can_run(need, mcaps): return False
+    return POOL in ls or waited > delay
+
+
+def os_free_ok(need, labels, mcaps):
+    """没写系统的公共池任务（winbash）：需求里没有任何系统、标签带 goxf-any、本机装了 bash。"""
+    return not (set(need) & OSES) and ANY_POOL in labels and "bash" in set(mcaps)
 
 
 def gate_ok(st, gate, cpu_gate=None, min_free_gb=0, light=False):
@@ -127,6 +142,8 @@ class BridgeRunners:
         self.lmap = caps.label_map(cfg)
         self.caps = {n: caps.bridge_caps(n, cfg, machines) for n in self.machines}
         self.last = {}   # 机器名 -> 最近一次门槛探测（领单口 capacity 用）
+        # 出手顺序：claim_delay 小的先挑（winbash：同一轮开发机、生产机都能接时生产机最后，docs/machine-pick.md 第 4 条）
+        self.order = sorted(self.machines, key=lambda n: (self.machines[n].get("claim_delay", CLAIM_DELAY), n))
 
     def ok(self, name, labels, waited):
         return accepts(labels, self.caps[name], waited, self.machines[name].get("claim_delay", CLAIM_DELAY), self.lmap)
@@ -140,14 +157,20 @@ class BridgeRunners:
         live, now = set(now_ids), time.time()   # 交出去 10 分钟还没被接走（起编译机失败）就允许重发
         self.sent = {j: v for j, v in self.sent.items() if j in live and now - v[1] < 600}
         out = []
-        for name, m in self.machines.items():
+        for name in self.order:
+            m = self.machines[name]
             todo = [q for q in sorted(queued) if q[2] not in self.sent and self.ok(name, q[3], caps.age(q[0]))]
-            if not todo: continue
             d = m.get("dir", "D:\\aiw-ci")
+            if not todo:   # winbash：装了 bash 的没活也定期探测，领单口 /capacity 才知道它空不空（生产机不多探）
+                if "bash" in self.caps[name] and now - self.last.get(name, {}).get("at", 0) >= m.get("probe_every", PROBE_EVERY):
+                    st = parse(self.run(m, probe_cmd(d), 30))
+                    self.last[name] = dict(st, ok=gate_ok(st, m.get("gate", 80), m.get("cpu_gate"), m.get("min_free_gb", 0)),
+                                           max=m.get("max", 1), at=int(now), caps=sorted(self.caps[name]))
+                continue
             st = parse(self.run(m, probe_cmd(d), 30))
             light = any(caps.norm(l) == "light" for l in todo[0][3])   # 轻活按 gate 的 light 画像名额（sched2）
             ok = gate_ok(st, m.get("gate", 80), m.get("cpu_gate"), m.get("min_free_gb", 0), light)
-            self.last[name] = dict(st, ok=ok, max=m.get("max", 1), at=int(now))
+            self.last[name] = dict(st, ok=ok, max=m.get("max", 1), at=int(now), caps=sorted(self.caps[name]))
             if not ok or st.get("RUNNERS", 0) >= m.get("max", 1):
                 continue
             _, repo, jid, labels = todo[0]

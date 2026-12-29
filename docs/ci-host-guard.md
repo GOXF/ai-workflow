@@ -35,3 +35,8 @@
 - **sched3（gate 回归修复）**：Windows `gate.ps1` 只把 `Runner.Worker` 及其子孙收进 Job Object，`RunnerService` / `Runner.Listener` 不再收（之前 Listener 在 Job 里，新 Worker 继承 5–30% CPU 硬上限，30 秒启动交接超时，job 无日志失败）。新 Worker 出现 5 秒内先把 CPU 上限抬到 ≥ `grace_cap_pct`（默认 50%）再收进 Job，`worker_grace_s`（默认 60）秒内不降、不暂停，内存上限多留 1.5G。
 - **sched3（领单口硬拦截）**：`claimsvc.py` 记下领单是否 light-only；对账发现轻活编译机实际开跑的 job 不含 `light` 标签 → 写 kill 并告警；`/v1/heartbeat` 回 kill。`claim_client.py` 开跑后每 10 秒心跳，收到 kill 立即结束编译机（job 判掉线，由掉线重派处理）。
 - **sched4（CI 内存保底）**：`gate.json` 新键 `ci_mem_min_gb`（未配 = 0，即旧行为）。Job 内存上限 = max(`ci_mem_min_gb`, 原公式)。保底只抬上限，不改判档和「降速 → 停接 → 暂停 → 杀」：业务内存压力（可用内存跌破下限、换页且内存紧等进入 BLOCK）照样先降 CPU、停接、暂停，最后杀 CI。
+
+## 开发机让路（Windows 开发机设定）
+- `idle_required_s`：用户空闲满这么多秒才接新 CI（不到为 HOLD）；`idle_block_s`：空闲不到这么多秒（用户在用）为 BLOCK，按上面的顺序降速→暂停→杀。
+- 2026-12-29 winbash：`idle_required_s` 600 → 180，`idle_block_s` 120 不变。依据：用户 2026-12-29 18:22 北京对「我建议：改调度器，让装了 bash 的 Windows 机器也接不限系统的单测，真正谁空谁接；同时把生产机调到开发机之后出手。……按我建议改，要不要顺便放宽"空闲 10 分钟才接"？」答「要，按建议」。理由：用户一回来 BLOCK 就会在 60 秒内暂停、120 秒内杀掉 CI，不影响用户；120–180 秒之间 HOLD 防止走开又回来时来回切；3 分钟没动键鼠已足够说明人走开了，等满 10 分钟会让开发机大半天接不到活。
+- 设定文件在开发机本机（不进仓库），改后重启计划任务 goxf-ci-gate 生效（gate.ps1 只在启动时读设定）。

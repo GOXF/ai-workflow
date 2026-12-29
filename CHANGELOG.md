@@ -1,5 +1,12 @@
 # 修改记录（公开部分）
 
+## 2026-12-29 北京 · 装了 bash 的 Windows 机器也接没写系统的任务，生产机最后出手，开发机让路放宽到空闲 3 分钟（依据：用户 2026-12-29 18:22 北京对「改调度器，让装了 bash 的 Windows 机器也接不限系统的单测，真正谁空谁接；同时把生产机调到开发机之后出手……要不要顺便放宽"空闲 10 分钟才接"？」答「要，按建议」）
+- bin/ci/bridgerun.py：机器能力含 bash 的桥机器也接 [self-hosted, goxf-any]（不写 linux / windows / macos）的任务；同一轮按 claim_delay 小的先挑；装了 bash 的桥机器没活也每 5 分钟探测一次 gate，快照带 caps。
+- bin/ci/dispatch.py：调度机只调度不编译（max_total 0）时，本机「能接」的没写系统任务也交给桥机器。
+- bin/ci/claimsvc.py、ci-plan.yml：/capacity 支持 need=any（Linux 池 + 装了 bash 的 Windows 机器名额）；不传仍按 linux。
+- 私密配置：生产机 claim_delay 30→120（开发机 60 不变）；开发机 gate.json idle_required_s 600→180（不进仓库，见 docs/ci-host-guard.md）。
+- 老 AI：不用改做法；想让某段也能被开发机接，runs-on 写 [self-hosted, goxf-any] 并 shell: bash。回滚：revert 本 PR，服务器侧见 PR 正文。
+
 ## 2026-12-27 北京 · 教训、提醒不管从哪台机器发起都落到规则服务器正本；.gitignore 补服务器上的私密未跟踪项（依据：用户 2026-12-27 18:10 北京「其他 AI 记教训的脚本默认写 A1，要改」、18:11 北京要求把去重时发现的未跟踪私密目录/文件加进 .gitignore）
 - 新 bin/privappend.py：LESSONS.md、ALERTS.md 的统一追加入口。正本机直写并去重（去掉勾选框和日期后相同算同一条）；副本机（/root/ops 有 README-正本在*.md 标记）写本机 outbox/。
 - 新 bin/outbox-pull.py：规则服务器 cron 每 10 分钟经已有 SSH 钥匙到各副本机 take → 去重追加进正本 → ack；副本机不需要新钥匙。机器清单在私密文件 outbox-hosts.json。
