@@ -1,0 +1,124 @@
+# 可复用：门卫 job（几秒）。两件事：
+#  1) 决定重 job 上哪：外部 fork PR、公开库（免费云端）、总开关 CI_LINUX_RUNNER=cloud → GitHub 云端；否则自建公共池（方案 Q3、Q9）。
+#  2) bot 自测已通过同一套检查时，告诉后面的重 job 可以跳过（方案 Q8）：只在草稿 PR；转正式（合并那次）、push 默认分支都不跳过。
+# 只认 trusted_status_creators 写的 ci-local/* 成功状态，且描述里的哈希要等于本提交 scripts/ci-local.sh + .github/ci-local.conf 的哈希。
+# 用法与调用示例见 docs/ci-bot-runner.md。与 ci-plan（拆几片）、ci-merge（汇总 ci-done）并用。
+name: ci-gate
+on:
+  workflow_call:
+    inputs:
+      self_runs_on:
+        description: 自建公共池的 runs-on（JSON）
+        type: string
+        default: '["self-hosted","goxf-any","linux"]'
+      cloud_runs_on:
+        description: GitHub 云端的 runs-on（JSON）
+        type: string
+        default: '"ubuntu-latest"'
+      public_self:
+        description: 公开库自己人的分支/PR 也用自建（调度器目前只给私有库派自建，默认 false = 公开库走免费云端）
+        type: boolean
+        default: false
+      allow_bot_skip:
+        type: boolean
+        default: true
+      trusted_status_creators:
+        description: 只认这些账号写的 ci-local 状态（逗号分隔；领单口和 LLY 代写都是 GOXF）
+        type: string
+        default: GOXF
+      local_files:
+        description: 参与「同一套检查」哈希的文件，按顺序拼接（空格分隔）
+        type: string
+        default: scripts/ci-local.sh .github/ci-local.conf
+    outputs:
+      skip:
+        description: "'true' = bot 自测已通过同一套检查，重 job 可跳过"
+        value: ${{ jobs.gate.outputs.skip }}
+      reason:
+        value: ${{ jobs.gate.outputs.reason }}
+      runs_on:
+        description: 重 job 的 runs-on（JSON 字符串，调用方用 fromJSON）
+        value: ${{ jobs.gate.outputs.runs_on }}
+      cloud:
+        description: "'true' = 这次走 GitHub 云端"
+        value: ${{ jobs.gate.outputs.cloud }}
+
+permissions:
+  contents: read
+  statuses: read
+
+jobs:
+  gate:
+    # 公开库、fork PR、总开关 cloud → 云端（公开库免费；调度器只给私有库派自建）；私有库 → 调度机上的 ci-pick（几秒）
+    runs-on: ${{ (!github.event.repository.private || vars.CI_LINUX_RUNNER == 'cloud' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)) && 'ubuntu-latest' || fromJSON('["self-hosted","ci-pick"]') }}
+    timeout-minutes: 3
+    outputs:
+      skip: ${{ steps.g.outputs.skip }}
+      reason: ${{ steps.g.outputs.reason }}
+      runs_on: ${{ steps.g.outputs.runs_on }}
+      cloud: ${{ steps.g.outputs.cloud }}
+    steps:
+      - name: 只取参与哈希的文件
+        if: ${{ inputs.allow_bot_skip && github.event_name == 'pull_request' && github.event.pull_request.draft }}
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: ${{ inputs.local_files }}
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - id: g
+        name: 判断
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SELF: ${{ inputs.self_runs_on }}
+          CLOUD: ${{ inputs.cloud_runs_on }}
+          MODE: ${{ vars.CI_LINUX_RUNNER }}
+          PUBLIC_CLOUD: ${{ !github.event.repository.private && !inputs.public_self }}
+          ALLOW_SKIP: ${{ inputs.allow_bot_skip }}
+          TRUSTED: ${{ inputs.trusted_status_creators }}
+          FILES: ${{ inputs.local_files }}
+          EVENT: ${{ github.event_name }}
+          IS_FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, urllib.request
+          E = os.environ
+          cloud = E["IS_FORK"] == "true" or E["PUBLIC_CLOUD"] == "true" or (E.get("MODE") or "").strip() == "cloud"
+          out = {"cloud": str(cloud).lower(), "runs_on": E["CLOUD"] if cloud else E["SELF"]}
+          skip, why = "false", "完整跑"
+          if E["EVENT"] != "pull_request": why = f"{E['EVENT']} 事件不跳过"
+          elif E.get("DRAFT") != "true": why = "非草稿 PR（合并前那次）不跳过"
+          elif E["ALLOW_SKIP"] != "true": why = "本仓库关了跳过"
+          elif E["IS_FORK"] == "true": why = "外部 PR 不跳过"
+          else:
+              h = hashlib.sha256()
+              for p in E["FILES"].split():
+                  try: h.update(open(p, "rb").read())
+                  except OSError: pass
+              want = "sha256:" + h.hexdigest()[:16]
+              req = urllib.request.Request(
+                  f"https://api.github.com/repos/{E['REPO']}/commits/{E['SHA']}/statuses?per_page=100",
+                  headers={"Authorization": "Bearer " + E["GH_TOKEN"], "Accept": "application/vnd.github+json"})
+              try: sts = json.load(urllib.request.urlopen(req, timeout=10))
+              except Exception as e: sts = []; print("读状态失败：", e)
+              trusted = {x.strip().lower() for x in E["TRUSTED"].split(",") if x.strip()}
+              latest = {}
+              for s in sts:   # 新的在前：每个 context 只看最新一条
+                  latest.setdefault(s["context"], s)
+              ok = sorted(c for c, s in latest.items()
+                          if c.startswith("ci-local/") and s["state"] == "success"
+                          and (s.get("creator") or {}).get("login", "").lower() in trusted
+                          and want in (s.get("description") or ""))
+              if ok: skip, why = "true", f"bot 自测已通过（{'、'.join(ok)}，{want}）"
+              else: why = f"没有可信的 ci-local 成功状态（要 {want}）"
+          out["skip"], out["reason"] = skip, why
+          print(json.dumps(out, ensure_ascii=False, indent=1))
+          with open(E["GITHUB_OUTPUT"], "a") as f:
+              for k, v in out.items(): f.write(f"{k}={v}\n")
+          with open(E["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write(f"### 门卫\n- 机器：{out['runs_on']}\n- 跳过重复检查：{skip}（{why}）\n")
+          PY
