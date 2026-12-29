@@ -129,6 +129,7 @@ run_one() {   # 用 $STATE/jit 起 runner，等它接 1 个 job 并结束；返�
   WORK=$(mktemp -d "$HOME_DIR/job.XXXXXX"); cp -a "$dist/." "$WORK/"
   out="$STATE/runner.out"; : > "$out"
   [ "$(id -u)" = 0 ] && export RUNNER_ALLOW_RUNASROOT=1
+  [ -d "$HOME/.cargo/bin" ] && export PATH="$HOME/.cargo/bin:$PATH"   # 本机装过 rustup 的，job 里直接能用
   ( cd "$WORK" && exec ./run.sh --jitconfig "$(cat "$STATE/jit")" ) >> "$out" 2>&1 &
   RUNNER_PID=$!
   sleep 2; rm -f "$STATE/jit"   # 配置已交给 runner，本地不留
