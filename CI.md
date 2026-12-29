@@ -25,6 +25,7 @@
   - 要特定架构或工具再加：x64（x86 Docker、只有 x64 预编译包的步骤）、arm64、docker 等；机器清单里该机器 "tools" 列了才接，没人有就一直排队并提醒。
   - 老写法 [self-hosted, goxf-server]、[self-hosted, goxf-a1]、[self-hosted, goxf-win]、开发机标签照样进公共池（按映射当需求），改到时顺手换成新写法。
 • 很轻的任务（脚本语法检查这类几秒钟、几乎不占内存的）再加 light：runs-on: [self-hosted, goxf-any, linux, light]，可以和别的任务并行。
+• bot 云电脑接入与自测跳过（2026-12-29 加，依据：用户 2026-12-29 13:58 北京批 CI 调度方案 Q1–Q11「全按推荐」）：写代码的 AI 在自己沙箱跑 scripts/ci-local.sh 并把结果写成提交状态 ci-local/<名字>，草稿 PR 由可复用门卫 .github/workflows/ci-gate.yml 判断可跳过重复重 job（转正式、push 默认分支不跳过）；会话期间可用 templates/ci-bot/bot-runner.sh 向领单口领一次性 JIT 配置接名字含 bot-ok 的 job。详见 docs/ci-bot-runner.md。
 • 没代码的仓库（纯文档、只同步上游的 fork、刚建的新仓库）不用写完整 CI，复制 templates/ci-min/min-check.yml 即可，见 docs/ci-min.md（2026-12-11 加，依据：用户 2026-12-11 11:28 北京「要」）。有代码的项目仍要完整 CI。
 • 并行规则：同时最多 3 个任务；没标 light 的算吃内存的任务，一次只跑 1 个。
 • windows-latest 等 GitHub 自带机器：私有库只在自建机器都跑不了时用（占 GitHub 额度，Windows 按 2 倍扣，先问用户）。

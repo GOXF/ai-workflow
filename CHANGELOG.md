@@ -1,5 +1,11 @@
 # 修改记录（公开部分）
 
+## 2026-12-29 北京 · bot 云电脑接入 CI：自测回写、草稿 PR 跳过重复检查、会话期间领单（依据：用户 2026-12-29 13:58 北京批 CI 调度方案 Q1–Q11「全按推荐」，含 Q3 公开库外部 PR 只走云端、Q8 bot 自测通过可跳过重复 CI 但合并那次不跳过）
+- 新 .github/workflows/ci-gate.yml（可复用门卫）：重 job 上自建还是云端（外部 fork PR、公开库、变量 CI_LINUX_RUNNER=cloud → ubuntu-latest）；草稿 PR 上有 GOXF 写的 ci-local/* 成功状态、且哈希等于本提交 scripts/ci-local.sh + .github/ci-local.conf 时输出 skip=true。
+- 新 templates/ci-bot/：ci-local.sh（按 .github/ci-local.conf 并行跑与 CI 相同的检查，--post 写提交状态，只在干净提交、全部段时写）、bot-runner.sh（向领单口 POST /claim 领一次性 JIT 配置，起 ephemeral runner 接 1 个 job，跑完注销清理，runner 包按官方 sha256 校验）、shard-split.sh（按行稳定切片）。
+- 新 docs/ci-bot-runner.md；CI.md 加一句指向。拆片 ci-plan / 汇总 ci-merge 与领单口服务端另见调度 PR。
+- 老 AI：不用改做法（不影响老 AI，GLOBAL-RULES 未动）。回滚：revert 本 PR；调用它的仓库 PR 一并 revert。
+
 ## 2026-12-27 北京 · 教训、提醒不管从哪台机器发起都落到规则服务器正本；.gitignore 补服务器上的私密未跟踪项（依据：用户 2026-12-27 18:10 北京「其他 AI 记教训的脚本默认写 A1，要改」、18:11 北京要求把去重时发现的未跟踪私密目录/文件加进 .gitignore）
 - 新 bin/privappend.py：LESSONS.md、ALERTS.md 的统一追加入口。正本机直写并去重（去掉勾选框和日期后相同算同一条）；副本机（/root/ops 有 README-正本在*.md 标记）写本机 outbox/。
 - 新 bin/outbox-pull.py：规则服务器 cron 每 10 分钟经已有 SSH 钥匙到各副本机 take → 去重追加进正本 → ack；副本机不需要新钥匙。机器清单在私密文件 outbox-hosts.json。
