@@ -20,6 +20,21 @@ assert not b.accepts(["self-hosted", "windows", "docker"], C, 999)      # 机器
 assert b.accepts(["self-hosted", "windows", "docker"], C | {"docker"}, 999)
 assert not b.accepts(["self-hosted", "windows"], C, 121, delay=300)     # 机器配置 claim_delay 可改
 
+# winbash（2026-12-29，用户 18:22 北京「要，按建议」）：装了 bash 的 Windows 机器也接没写系统的公共池任务
+CB = C | {"bash"}
+assert b.accepts(["self-hosted", "goxf-any"], CB, 61, delay=60)         # 没写系统 + goxf-any + 本机有 bash：排队过 claim_delay 就接
+assert not b.accepts(["self-hosted", "goxf-any"], CB, 30, delay=60)     # 没过 claim_delay 先留给风险低的
+assert not b.accepts(["self-hosted", "goxf-any"], C, 999)               # 没 bash（生产机）：照旧不接
+assert not b.accepts(["self-hosted", "goxf-any", "linux"], CB, 999)     # 写了 linux：不接
+assert not b.accepts(["self-hosted", "goxf-any", "macos"], CB, 999)
+assert not b.accepts(["self-hosted", "ci-pick"], CB, 999)               # 调度机专用（不带 goxf-any）：不接
+assert not b.accepts(["self-hosted"], CB, 999)                          # 只写 self-hosted：不当公共池任务
+assert b.accepts(["self-hosted", "goxf-any", "x64"], CB, 999)           # 其余需求仍要 ⊆ 能力
+assert not b.accepts(["self-hosted", "goxf-any", "arm64"], CB, 999)
+assert not b.accepts(["self-hosted", "goxf-any", "docker"], CB, 999)
+assert b.accepts(["self-hosted", "goxf-any", "light"], CB, 999)
+assert b.accepts(["self-hosted", "goxf-any", "bash"], CB, 999) and not b.accepts(["self-hosted", "goxf-any", "bash"], C, 999)
+
 assert b.gate_ok({"READY": 1, "CPU": 30, "MEM": 60}, 80)
 assert not b.gate_ok({"READY": 1, "CPU": 80, "MEM": 10}, 80)
 assert not b.gate_ok({"READY": 1, "CPU": 10, "MEM": 85}, 80)
@@ -46,6 +61,20 @@ assert br.step(q, [7, 5]) == []                             # 过门槛不接
 br = b.BridgeRunners(cfg, lambda *a: "CFG", lambda *a: None, fake("CPU=10\nMEM=10\nRUNNERS=2\nREADY=1"))
 assert br.step(q, [7, 5]) == []                             # 到 max 不接
 assert "'--jitconfig','CFG'" in b.start_cmd("D:\\aiw-ci", 5, "CFG") and "BelowNormal" in b.start_cmd("D:\\aiw-ci", 5, "CFG")
+# winbash：同一轮开发机、生产机都能接时按 claim_delay 小的先挑（生产机最后）；没写系统的只给有 bash 的
+mcfg = {"bridge_runners": {"prod": {"bridge_url": "x", "key_file": "y", "max": 1, "claim_delay": 120},
+                           "dev": {"bridge_url": "x", "key_file": "y", "max": 1, "claim_delay": 60}}}
+mach = [{"name": "dev", "kind": "dev", "os": "windows", "tools": ["bash"]}, {"name": "prod", "kind": "prod", "os": "windows"}]
+old = "2026-12-13T00:00:00" + "Z"
+br = b.BridgeRunners(mcfg, lambda *a: "CFG", lambda *a: None, fake("CPU=10\nMEM=10\nRUNNERS=0\nREADY=1"), machines=mach)
+assert br.order == ["dev", "prod"]
+assert br.step([(old, "douyin-console", 31, ["self-hosted", "goxf-any", "windows"])], [31]) == [(31, "dev")]   # 都能接：开发机先
+assert br.step([(old, "douyin-console", 32, ["self-hosted", "goxf-any"])], [32]) == [(32, "dev")]            # 没写系统：开发机接
+br = b.BridgeRunners(mcfg, lambda *a: "CFG", lambda *a: None, fake("CPU=10\nMEM=10\nRUNNERS=1\nREADY=1"), machines=mach)
+assert br.step([(old, "douyin-console", 33, ["self-hosted", "goxf-any"])], [33]) == []                       # 开发机满了：生产机也不接（没 bash）
+assert "bash" in br.last["dev"]["caps"] and "prod" not in br.last                                            # 快照带能力；生产机没活不探测
+calls.clear(); br.step([], []); assert calls == []                                                           # 300 秒内不重复探测
+br.last["dev"]["at"] = 0; br.step([], []); assert len(calls) == 1 and "CPU=" in calls[0]                    # 旧了再探一次（给 /capacity）
 print("test_bridgerun 通过")
 _sc = b.start_cmd("D:\\aiw-ci", 5, "CFG")
 assert "'PATH='" in _sc and "Git\\bin" in _sc and ".path" not in _sc  # PATH 写进 .env（Windows runner 不读 .path）

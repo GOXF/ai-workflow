@@ -6,7 +6,7 @@ name: ci-plan
 on:
   workflow_call:
     inputs:
-      need: { description: "任务需求，逗号分隔（linux / windows / arm64 / x64）", type: string, default: linux }
+      need: { description: "任务需求，逗号分隔（linux / windows / arm64 / x64）；any = 没写系统的任务（Linux 池 + 装了 bash 的 Windows 机器都算名额）", type: string, default: linux }
       light: { description: "是轻活（WZJ 这类只接轻活的机器也算名额）", type: boolean, default: false }
       max_shards: { type: number, default: 8 }
       min_shards: { type: number, default: 1 }

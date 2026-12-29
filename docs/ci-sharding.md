@@ -35,7 +35,10 @@ jobs:
 - runs-on 只写真实需求（linux / windows / arm64 / x64 / light），不要写 `tier-*`：能力档是编译机侧标签。
 
 ## 谁先接（强者优先）
-排队后按「排队多少秒才出手」排先后：A 档 0–60 秒（东京 A1 0 秒；Windows 生产机 30 秒、开发机仅空闲时 60 秒）→ B 档 bot 云电脑 45 秒 → C 档轻活机 20 秒（只接 `light`）→ 私有库排队超 15 分钟走溢出层（临时转公开交 GitHub）。公开库只用 GitHub 云端。
+排队后按「排队多少秒才出手」排先后：A 档 0–60 秒（东京 A1 0 秒；开发机仅空闲时 60 秒；生产机 120 秒、最后出手，2026-12-29 winbash 由 30 秒调整）→ B 档 bot 云电脑 45 秒 → C 档轻活机 20 秒（只接 `light`）→ 私有库排队超 15 分钟走溢出层（临时转公开交 GitHub）。公开库只用 GitHub 云端。
 
 ## 总开关
 仓库变量 `CI_LINUX_RUNNER` / `CI_WINDOWS_RUNNER`：`cloud` = 全走 GitHub 云端，空或 `self` = 自建。（GOXF 是个人账号，没有组织变量，只能按仓库设。）
+
+## 没写系统的任务（2026-12-29 winbash）
+单测等 Linux、Windows 都能跑的段，runs-on 写 `[self-hosted, goxf-any]`（不写 linux），步骤 `shell: bash`；ci-plan 传 `need: any`，片数按 Linux 池 + 装了 bash 的 Windows 机器（开发机）的空闲名额算。依据：用户 2026-12-29 18:22 北京对「我建议：改调度器，让装了 bash 的 Windows 机器也接不限系统的单测，真正谁空谁接；同时把生产机调到开发机之后出手。……按我建议改，要不要顺便放宽"空闲 10 分钟才接"？」答「要，按建议」。
