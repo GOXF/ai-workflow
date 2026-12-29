@@ -178,7 +178,8 @@ def claim_one(k, c, bot, body, snap, lmap, allow, now):
         claims = jload("claims.json")
         q = pick(body, c, snap, claims, lmap, allow, now)
         if not q: return 200, {"ok": False, "reason": "no_job"}
-        claims[str(q["job_id"])] = {"bot": bot, "repo": q["repo"], "at": int(now), "runner": "", "key": gkey(q), "trusted": bool(c.get("trusted"))}; jsave("claims.json", claims)
+        claims[str(q["job_id"])] = {"bot": bot, "repo": q["repo"], "at": int(now), "runner": "", "key": gkey(q), "trusted": bool(c.get("trusted")),
+                                    "light": bool(c.get("light_only") or body.get("light_only"))}; jsave("claims.json", claims)
     repo, jid = q["repo"], q["job_id"]
     try:
         st = api("GET", f"/repos/{OWNER}/{repo}/actions/jobs/{jid}")
@@ -231,7 +232,12 @@ def heartbeat(header, body):
     with lock:
         heart = jload("heart.json"); old = heart.get(c["bot"], {})
         heart[c["bot"]] = dict(body, at=int(time.time()), claim_at=old.get("claim_at", 0), trusted=bool(c.get("trusted"))); jsave("heart.json", heart)
-    return 200, {"ok": True}
+        kill = jload("kill.json", {}); me = str(body.get("runner") or "")
+        hit = kill.pop(me, None) if me and me.startswith(f"{c['bot']}-") or (me and me.startswith(f"bot-{c['bot']}-")) else None
+        if hit: jsave("kill.json", kill); log("硬拦截：通知客户端结束编译机", c["bot"], me, hit.get("job_id"), hit.get("name"))
+        old_ = [k_ for k_, v_ in kill.items() if time.time() - v_.get("at", 0) > 3600]
+        if old_: [kill.pop(k_) for k_ in old_]; jsave("kill.json", kill)
+    return 200, {"ok": True, "kill": bool(hit)}
 
 
 # ---- 空闲名额 ----
@@ -285,6 +291,14 @@ def reconcile_one(jid, v, ran, now, api_get=None):
             log("对账：领 A 跑 B", v["bot"], v["repo"], f"领 {jid} 跑 {got['job_id']}", got.get("name"))
             if not v.get("trusted") and "bot-ok" not in (got.get("name") or "").lower():
                 alert(f"bot {v['bot']} 的编译机 {me} 接了非 bot-ok 的 job {got['repo']} {got['job_id']}（{got.get('name')}），请查")
+        light = v.get("light")
+        if light is None: light = any(x.get("bot") == v["bot"] and x.get("light_only") for x in jload("codes.json").values())
+        if light and "light" not in {str(l).lower() for l in got.get("labels") or []}:
+            # 2026-12-29 18:05 北京 sched3 硬拦截（用户 17:45 北京）：轻活编译机开跑了不带 light 标签的 job → 让客户端立即结束编译机
+            # （runner 收到 shutdown 信号，job 判掉线失败；运行结束为 failure 时 redispatch 自动 rerun-failed-jobs 重排，别的编译机接）
+            with lock:
+                kill = jload("kill.json", {}); kill[me] = {"at": int(now), "repo": got["repo"], "job_id": got["job_id"], "name": got.get("name")}; jsave("kill.json", kill)
+            alert(f"硬拦截：轻活编译机 {me}（{v['bot']}）开跑了非 light 的 job {got['repo']} {got['job_id']}（{got.get('name')}），已让其立即结束、待重排")
         return True
     if now - v["at"] < 15: return False
     st = (api_get or api)("GET", f"/repos/{OWNER}/{v['repo']}/actions/jobs/{jid}")

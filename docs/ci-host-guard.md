@@ -29,3 +29,9 @@
  "quota": {"normal": "300%", "slow": "150%", "block": "50%"}, "mem_high": {"normal": "11G", "slow": "7G"},
  "health": [{"name": "ssh", "tcp": "127.0.0.1:22", "banner": true}], "freeze_after": 60, "kill_after": 120}
 ```
+
+## 2026-12-29 修订（sched3 / sched4）
+
+- **sched3（gate 回归修复）**：Windows `gate.ps1` 只把 `Runner.Worker` 及其子孙收进 Job Object，`RunnerService` / `Runner.Listener` 不再收（之前 Listener 在 Job 里，新 Worker 继承 5–30% CPU 硬上限，30 秒启动交接超时，job 无日志失败）。新 Worker 出现 5 秒内先把 CPU 上限抬到 ≥ `grace_cap_pct`（默认 50%）再收进 Job，`worker_grace_s`（默认 60）秒内不降、不暂停，内存上限多留 1.5G。
+- **sched3（领单口硬拦截）**：`claimsvc.py` 记下领单是否 light-only；对账发现轻活编译机实际开跑的 job 不含 `light` 标签 → 写 kill 并告警；`/v1/heartbeat` 回 kill。`claim_client.py` 开跑后每 10 秒心跳，收到 kill 立即结束编译机（job 判掉线，由掉线重派处理）。
+- **sched4（CI 内存保底）**：`gate.json` 新键 `ci_mem_min_gb`（未配 = 0，即旧行为）。Job 内存上限 = max(`ci_mem_min_gb`, 原公式)。保底只抬上限，不改判档和「降速 → 停接 → 暂停 → 杀」：业务内存压力（可用内存跌破下限、换页且内存紧等进入 BLOCK）照样先降 CPU、停接、暂停，最后杀 CI。

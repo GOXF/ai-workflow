@@ -15,6 +15,7 @@ URL = os.environ.get("CLAIM_URL", "").rstrip("/")
 CODE_FILE = os.environ.get("CLAIM_CODE_FILE", "")
 WORK = os.path.expanduser(os.environ.get("CLAIM_WORK", "~/.goxf-claim"))
 IDLE_SLEEP, ERR_SLEEP, JOB_MAX = 20, 60, 3 * 3600
+LIGHT = False
 log = lambda *a: print(time.strftime("%Y-%m-%d %H:%M:%S"), *a, flush=True)
 
 
@@ -106,7 +107,16 @@ def run_job(r):
         # 起来 60 秒没开跑就停：领的 job 多半被别的编译机接走了，再空等会把之后进队的别的 job（如重活）接过来
         if not started.wait(min(r.get("claim_ttl_s", 600), int(os.environ.get("CLAIM_IDLE_S", "60")))):
             log("没接上 job，结束编译机（领单口会注销它）"); p.terminate()
-        p.wait(timeout=JOB_MAX)
+        # 2026-12-29 sched3：开跑后每 10 秒报一次心跳；领单口对账发现轻活编译机跑了非 light 的 job（领 A 跑 B）会回 kill → 立即结束让 job 重排
+        t_end = time.time() + JOB_MAX
+        while p.poll() is None and time.time() < t_end:
+            try: p.wait(timeout=10); break
+            except subprocess.TimeoutExpired: pass
+            try:
+                if post("/heartbeat", dict(spec(LIGHT), runner=r.get("runner_name", ""))).get("kill"):
+                    log("领单口硬拦截：这台轻活编译机开跑的 job 不带 light 标签，立即结束（job 判掉线失败后自动重排）"); p.terminate(); break
+            except Exception as e: log("心跳失败", repr(e))
+        p.wait(timeout=max(1, t_end - time.time()))
     except subprocess.TimeoutExpired:
         log("超时，结束"); p.kill()
     finally:
@@ -123,7 +133,8 @@ def run_job(r):
 def main(argv):
     if not URL or not CODE_FILE: sys.exit("要设 CLAIM_URL、CLAIM_CODE_FILE")
     os.makedirs(WORK, exist_ok=True)
-    once, light = "--once" in argv, "--light-only" in argv
+    global LIGHT
+    once, light = "--once" in argv, "--light-only" in argv; LIGHT = light
     while True:
         g = gate_state()
         if gate_free(g, light) < 1:
