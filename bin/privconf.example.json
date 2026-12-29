@@ -1,0 +1,32 @@
+{
+  "_说明": "复制到 $AIW_OPS/projects/scripts-private.json（或 GOXF_PRIVCONF 指的位置）后填真值；本文件只放占位符，进仓库。",
+  "devbridge": {
+    "url_base": "https://<开发机桥域名>/mcp/",
+    "key_file": "<存 MCP 钥匙段的文件路径>"
+  },
+  "winbridge": {
+    "hosts": {"dev": "<开发机桥域名>", "prod": "<生产机桥域名>"},
+    "key_file_pattern": "<钥匙段文件路径，%s 处填 dev/prod>"
+  },
+  "sg-mcp": {
+    "vault_entry": "<密码库里存该机 MCP 链接的条目名>"
+  },
+  "selfhost-backup": {
+    "devbridge_dir": "<放 devbridge.py 的目录>",
+    "vaultwarden_dir": "<Vaultwarden 数据目录>",
+    "local_root": "<本机备份目录>",
+    "pass_entry": "<密码库条目名>",
+    "pass_user": "<条目里的用户名>",
+    "dst_dir": "<开发机上的备份目录（Windows 路径）>",
+    "note_dir": "<开发机上记备份记录的笔记目录>",
+    "kuma_push_url": "https://<状态页域名>/api/push/%s?status=up&msg=ok+%sB",
+    "kuma_token_file": "<存推送令牌的文件路径>"
+  },
+  "subgen": {
+    "devices": "<设备登记表 JSON 路径>",
+    "inventory": "<机器清单 JSON 路径（读 retired_ips）>",
+    "config": "<subgen 私密配置 JSON 路径（keep/hold/retired_extra…）>",
+    "subroot": "<订阅根目录>",
+    "self_path": "<服务器上 subgen 的路径（写进生成块的说明行）>"
+  }
+}

@@ -45,3 +45,10 @@ bin/shell-mcp/aiw-shell-mcp.service    # 同上（systemd 单元）
 bin/shell-mcp/aiw-shell-mcp.logrotate  # 同上（日志轮转）
 bin/rulefp.py                          # 规则总指纹的文件清单与算法，audit.py、mcp-rules.py 共用（2026-12-13）
 bin/ci/bridgerun.py
+bin/privconf.py              # 下面五个脚本读私密配置的库（环境变量 > 私密配置文件 > 默认值），2026-12-29 M10
+bin/privconf.example.json    # privconf 私密配置的占位示例，真值在服务器 projects/scripts-private.json
+bin/devbridge.py             # 开发机 MCP 桥客户端库，selfhost-backup 用
+bin/winbridge.py             # 开发机/生产机 MCP 桥一次性调用，服务器运维手用
+bin/sg-mcp.py                # 经密码库 MCP 链接到一台服务器跑命令，服务器运维手用
+bin/selfhost-backup.py       # 服务器定时任务：自建服务每日加密备份推开发机
+bin/subgen                   # 订阅直连表由设备登记表生成，资源页后端与运维调用

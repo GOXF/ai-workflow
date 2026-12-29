@@ -15,7 +15,9 @@ jobs:
       - name: 隐私检查
         run: python3 bin/privacy-check.py .
       - name: 脚本语法检查
-        run: python3 -m py_compile bin/*.py bin/ci/*.py bin/vault/*.py bin/ref
+        run: python3 -m py_compile bin/*.py bin/ci/*.py bin/vault/*.py bin/ref bin/subgen
+      - name: 脚本私密配置读取测试
+        run: python3 tests/test_privconf.py
       - name: merge-check 离线测试
         run: python3 tests/test_merge_check.py && python3 tests/test_merge_reread.py && python3 tests/test_merge_auth.py && python3 tests/test_keyinfo.py
       - name: 调度程序离线测试
