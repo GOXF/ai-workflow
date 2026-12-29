@@ -1,5 +1,11 @@
 # 修改记录（公开部分）
 
+## 2026-12-29 北京 · 五个运维脚本拆出私密配置进仓库（依据：用户 2026-12-29 17:18 北京「全部按照你建议来」批 M10：devbridge、winbridge、subgen、selfhost-backup、sg-mcp 拆私密配置进仓库，只开草稿 PR，不合并）
+- 新 bin/privconf.py：脚本私密值统一读取，环境变量 GOXF_<段>_<键> > 私密配置文件（GOXF_PRIVCONF，默认 $AIW_OPS/projects/scripts-private.json，projects/ 已忽略）> 默认值；缺值报错指明去哪补。占位示例 bin/privconf.example.json。
+- bin/devbridge.py、bin/winbridge.py、bin/sg-mcp.py、bin/selfhost-backup.py、bin/subgen 首次进仓库：桥域名、钥匙文件路径、密码库条目名、备份目录、状态页推送地址、登记表与订阅目录等全部改读 privconf，行为不变（服务器上用真配置跑过：subgen 只检查模式新旧输出逐字相同；winbridge dev tools、devbridge 初始化、sg-mcp 跑 echo 均通过；selfhost-backup 用假桥与临时目录跑通，生成的 PowerShell 目录与记录行与原来一致，只是记录行不再写机器名）。
+- subgen 认任何以「# subgen 生成：」开头的旧说明行，路径改了也不留重复块头。加 tests/test_privconf.py 并接进 check.yml；脚本语法检查补 bin/subgen。
+- 老 AI：不用改做法。部署（合并后另批）：服务器已备好 projects/scripts-private.json；selfhost-backup 引用的 devbridge 部署副本旁须同时放 privconf.py。回滚：revert 本 PR；服务器上原文件本 PR 不替换。
+
 ## 2026-12-29 北京 · 排队卡住检查按编译机实际状态判断，不再一律 15 分钟取消（依据：用户 2026-12-29 15:30 北京「不能直接关，而是他需要有一个判断是否卡死或者出现错误的条件。之前直接卡时间不对。找找有没有其他的方式」、16:16「要按这个改」）
 - bin/ci/stuck.py：常驻编译机不归调度管，它的任务调度永远「看不见」，原来排队 15 分钟就 cancel + rerun，单台编译机排长队时几乎每条被取消、重排到队尾。改为先查运行里排队任务对应的常驻编译机：在线在忙→不动（60 分钟提醒一次）；在线空闲且 5 分钟没接走→cancel + rerun 一次；离线（含掉线还标着忙）→只提醒；查接口出错→这轮不动；没有对应常驻编译机（公共池、调度临时编译机）→照旧 10 分钟提醒、15 分钟重跑一次。
 - tests/test_stuck.py 补忙、离线、空闲 5 分钟、计时清零、接口出错、一次性编译机识别六种情况。CI.md「调度看不见的排队运行」一条同步。
