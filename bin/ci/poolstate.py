@@ -21,7 +21,7 @@ class PoolState:
             self.queued[j["id"]] = {"repo": repo, "job_id": j["id"], "run_id": run["id"], "name": j.get("name") or "",
                                     "labels": labels, "created_at": j.get("created_at") or "", "event": run.get("event")}
         elif st == "in_progress":
-            self.running[j["id"]] = {"repo": repo, "job_id": j["id"], "runner": j.get("runner_name") or "", "labels": labels}
+            self.running[j["id"]] = {"repo": repo, "job_id": j["id"], "runner": j.get("runner_name") or "", "labels": labels, "name": j.get("name") or ""}
 
     def flush(self, bridges=None):
         """本轮看完：算刚结束的运行，写快照，清空本轮记录。"""

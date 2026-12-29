@@ -63,3 +63,13 @@ snap = json.load(open(f"{d}/queue.json")); snap["running"] = [{"runner": r1["run
 h = c.jload("heart.json"); h["gc"]["claim_at"] = 0; c.jsave("heart.json", h)
 _, r3 = c.claim("Bearer " + bc, spec); assert r3.get("ok"), r3
 print("claimsvc group ok")
+# 对账：被别人接走 -> 删编译机；领 A 跑 B 非 bot-ok -> 提醒
+c.ALERTS = f"{d}/alerts.md"; dels = []
+c.unregister = lambda repo, name: dels.append(name)
+v = {"bot": "wzj", "repo": "w", "at": time.time() - 30, "runner": "wzj-w-1", "trusted": True}
+assert c.reconcile_one("1", v, {}, time.time(), lambda m, p: {"status": "in_progress", "runner_name": "a1-w-1"}) and dels == ["wzj-w-1"]
+assert not c.reconcile_one("1", dict(v, at=time.time() - 5), {}, time.time())
+vb = {"bot": "hk", "repo": "w", "at": time.time() - 30, "runner": "bot-hk-w-1", "trusted": False}
+assert c.reconcile_one("1", vb, {"bot-hk-w-1": {"job_id": 2, "repo": "w", "name": "build"}}, time.time())
+assert "非 bot-ok" in open(f"{d}/alerts.md").read()
+print("claimsvc reconcile ok")

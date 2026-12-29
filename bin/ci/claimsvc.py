@@ -180,7 +180,7 @@ def claim_one(k, c, bot, body, snap, lmap, allow, now):
         claims = jload("claims.json")
         q = pick(body, c, snap, claims, lmap, allow, now)
         if not q: return 200, {"ok": False, "reason": "no_job"}
-        claims[str(q["job_id"])] = {"bot": bot, "repo": q["repo"], "at": int(now), "runner": "", "key": gkey(q)}; jsave("claims.json", claims)
+        claims[str(q["job_id"])] = {"bot": bot, "repo": q["repo"], "at": int(now), "runner": "", "key": gkey(q), "trusted": bool(c.get("trusted"))}; jsave("claims.json", claims)
     repo, jid = q["repo"], q["job_id"]
     try:
         st = api("GET", f"/repos/{OWNER}/{repo}/actions/jobs/{jid}")
@@ -264,22 +264,53 @@ def capacity(need, light=False, max_shards=8, min_shards=1, now=None):
             "max_shards": max_shards, "by": by, "queued": len(snap.get("queued", []))}
 
 
-# ---- 收回没接上的单 ----
+# ---- 对账与收回（2026-12-29 14:58 改：sched-bot 实测 WZJ 空等的编译机接走了重活）----
+ALERTS = "/root/ops/ALERTS.md"
+def alert(msg):
+    log("提醒", msg)
+    try:
+        with open(ALERTS, "a") as f: f.write(f"- {time.strftime('%Y-%m-%d %H:%M', time.gmtime(time.time() + 8 * 3600))} 北京 · 领单口：{msg}\n")
+    except OSError: pass
+
+
+def reconcile_one(jid, v, ran, now, api_get=None):
+    """返回 True = 这张单结束（从 claims 里删）。ran：编译机名 -> 它此刻在跑的 job（来自快照）。"""
+    me = v.get("runner")
+    if not me: return now - v["at"] >= CLAIM_TTL
+    got = ran.get(me)
+    if got:   # 编译机已开跑：对账「领 A 跑 B」
+        if str(got["job_id"]) != str(jid):
+            log("对账：领 A 跑 B", v["bot"], v["repo"], f"领 {jid} 跑 {got['job_id']}", got.get("name"))
+            if not v.get("trusted") and "bot-ok" not in (got.get("name") or "").lower():
+                alert(f"bot {v['bot']} 的编译机 {me} 接了非 bot-ok 的 job {got['repo']} {got['job_id']}（{got.get('name')}），请查")
+        return True
+    if now - v["at"] < 15: return False
+    st = (api_get or api)("GET", f"/repos/{OWNER}/{v['repo']}/actions/jobs/{jid}")
+    other = st.get("runner_name")
+    if (other and other != me) or st.get("status") == "completed" or now - v["at"] >= CLAIM_TTL:
+        unregister(v["repo"], me)   # 所领 job 已被别人接走/结束/超时：立即删掉我们的编译机，免得它空等接走之后进队的别的 job
+        log("收回", v["bot"], v["repo"], jid, f"被 {other} 接走" if other and other != me else st.get("status"), "已删编译机", me)
+        return True
+    return False
+
+
 def expire_loop():
     while True:
-        time.sleep(60)
+        time.sleep(15)
         try:
             now = time.time()
-            with lock: old = {j: v for j, v in jload("claims.json").items() if now - v["at"] >= CLAIM_TTL}
-            for jid, v in old.items():
+            ran = {r.get("runner"): r for r in jload(QUEUE).get("running", []) if r.get("runner")}
+            with lock: todo = dict(jload("claims.json"))
+            done = []
+            for jid, v in todo.items():
                 try:
-                    st = api("GET", f"/repos/{OWNER}/{v['repo']}/actions/jobs/{jid}")
-                    if st.get("runner_name") != v.get("runner") and v.get("runner"):
-                        unregister(v["repo"], v["runner"])   # 没接上（或被别人接走），注销我们发的编译机
-                        log("收回", v["bot"], v["repo"], jid, st.get("status"))
-                except Exception as e: log("收回检查失败", jid, repr(e))
+                    if reconcile_one(jid, v, ran, now): done.append(jid)
+                except Exception as e: log("对账失败", jid, repr(e))
+            if done:
                 with lock:
-                    claims = jload("claims.json"); claims.pop(jid, None); jsave("claims.json", claims)
+                    claims = jload("claims.json")
+                    for j in done: claims.pop(j, None)
+                    jsave("claims.json", claims)
         except Exception as e: log("收回出错", repr(e))
 
 
