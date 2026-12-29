@@ -1,0 +1,48 @@
+# 拆片汇总（可复用）：job 名固定 ci-done，分支保护只要求它，片数变了不用改设置。
+# 只按调用方传的 result 判成败（调用方自己汇总各段，含 gate 跳过的情况）；
+# expect_artifacts=true 时下载 shard-* 产物、核对产物数 = total、合并 JUnit XML（上传 junit-merged，留 1 天）。
+# 掉线的片由调度器自动重跑（rerun-failed-jobs，同一运行最多 2 次），这里不用管。
+name: ci-merge
+on:
+  workflow_call:
+    inputs:
+      result: { description: "各段汇总结果（success / failure / cancelled / skipped）", type: string, required: true }
+      total: { description: "片数（来自 ci-plan）", type: string, default: "0" }
+      expect_artifacts: { type: boolean, default: false }
+      artifact_prefix: { type: string, default: "shard-" }
+jobs:
+  ci-done:
+    name: ci-done
+    runs-on: ${{ (github.event.repository.private == false || vars.CI_LINUX_RUNNER == 'cloud') && 'ubuntu-latest' || fromJSON('["self-hosted","goxf-any","linux","light"]') }}
+    timeout-minutes: 10
+    steps:
+      - if: inputs.expect_artifacts
+        uses: actions/download-artifact@v4
+        with: { pattern: "${{ inputs.artifact_prefix }}*", path: shards }
+      - if: inputs.expect_artifacts
+        name: 核对片数并合并 JUnit
+        shell: bash
+        env: { TOTAL: "${{ inputs.total }}", PREFIX: "${{ inputs.artifact_prefix }}" }
+        run: |
+          python3 - <<'PY'
+          import glob, os, sys, xml.etree.ElementTree as ET
+          total, prefix = int(os.environ["TOTAL"] or 0), os.environ["PREFIX"]
+          got = sorted(d for d in os.listdir("shards") if d.startswith(prefix)) if os.path.isdir("shards") else []
+          print(f"产物 {len(got)} / 片数 {total}: {got}")
+          root = ET.Element("testsuites"); n = 0
+          for x in glob.glob("shards/**/*.xml", recursive=True):
+              try: t = ET.parse(x).getroot()
+              except ET.ParseError: continue
+              for s in ([t] if t.tag == "testsuite" else t.findall("testsuite")): root.append(s); n += 1
+          os.makedirs("merged", exist_ok=True); ET.ElementTree(root).write("merged/junit.xml", encoding="utf-8", xml_declaration=True)
+          print(f"合并 JUnit testsuite {n} 个")
+          if total and len(got) != total: print(f"::error::产物数 {len(got)} ≠ 片数 {total}"); sys.exit(1)
+          PY
+      - if: inputs.expect_artifacts
+        uses: actions/upload-artifact@v4
+        with: { name: junit-merged, path: merged/junit.xml, retention-days: 1, if-no-files-found: ignore }
+      - name: 总结果
+        shell: bash
+        run: |
+          echo "各段结果：${{ inputs.result }}（片数 ${{ inputs.total }}）"
+          [ "${{ inputs.result }}" = "success" ] || { echo "::error::有段没通过：${{ inputs.result }}"; exit 1; }
