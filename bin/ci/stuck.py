@@ -1,13 +1,24 @@
-"""排队卡住的运行：调度看不见的 queued 运行，超 10 分钟提醒、超 15 分钟自动 cancel + rerun 一次（2026-12-05 加）。
+"""排队卡住的运行：调度看不见的 queued 运行，按「它该去的编译机」的实际状态判断是不是真卡住（2026-12-05 加，2026-12-29 改）。
 依据：教训 2026-12-04 一个 PR 运行排队 10 分钟不开跑，actions/runs?status=queued 筛选查不到它（单查是 queued），
 调度只用筛选找任务所以没派；手动 cancel + rerun 后 1 分钟内开跑。
 只处理调度看不见的运行（它的任务没出现在等待列表里）：看得见、只是服务器忙在排队的不动，免得重跑把它排到队尾。
+2026-12-29 改（用户原话「不能直接关，而是他需要有一个判断是否卡死或者出现错误的条件。之前直接卡时间不对」「要按这个改」）：
+常驻编译机（仓库里登记的、不是调度临时注册的一次性编译机）不归调度管，它的任务调度永远「看不见」，
+原来一律排队 15 分钟就 cancel + rerun，单台编译机排长队时几乎每条都被取消、重排到队尾（12-29 一个仓库一天 20 次）。
+现在先看运行里排队的任务对应哪台常驻编译机（编译机标签 ⊇ 任务标签）：
+  1. 有对应的编译机在忙（含掉线但还标着忙的）：正常排队，不动；排队超过 60 分钟提醒一次。
+  2. 对应的编译机在线且空闲，任务连续 5 分钟没被接走：真卡住，cancel + rerun 一次。
+  3. 对应的编译机都离线且不忙：只提醒（重跑也没人接）。
+  4. 没有对应的常驻编译机（公共池、调度临时编译机接的任务）：照旧，超 10 分钟提醒、超 15 分钟 cancel + rerun 一次。
+查任务或编译机出错时这一轮不动它（不按旧规则误取消）。
 每个运行只自动重跑一次，做过的记在状态文件里（重启也不重做），重跑后还卡只提醒。"""
-import calendar, json, os, time
+import calendar, json, os, re, time
 
-ALERT_AFTER = 600    # 排队超过 10 分钟提醒
-RERUN_AFTER = 900    # 超过 15 分钟 cancel + rerun 一次
-KEEP = 7 * 86400     # 状态文件里的记录留 7 天
+ALERT_AFTER = 600        # 公共池任务排队超过 10 分钟提醒
+RERUN_AFTER = 900        # 公共池任务超过 15 分钟 cancel + rerun 一次
+IDLE_STUCK_AFTER = 300   # 常驻编译机在线空闲、任务仍没被接走超过 5 分钟：算卡住
+BUSY_ALERT_AFTER = 3600  # 常驻编译机忙、正常排队超过 60 分钟：提醒一次（不动）
+KEEP = 7 * 86400         # 状态文件里的记录留 7 天
 QUEUED = ("queued",)
 
 
@@ -16,10 +27,30 @@ def age(run, now):
     return now - calendar.timegm(time.strptime(t, "%Y-%m-%dT%H:%M:%SZ")) if t else 0
 
 
+def is_jit(repo, runner):
+    """调度临时注册的一次性编译机：名字是 <前缀>-<仓库>-<任务号>（dispatch.py / bridgerun.py 的 jitconfig）。"""
+    return bool(re.search(rf"-{re.escape(repo)}-\d+$", runner.get("name", "")))
+
+
+def runner_state(repo, jobs, runners):
+    """运行里排队任务对应的常驻编译机状态：busy / idle / offline；没有对应的常驻编译机返回 None（按公共池处理）。"""
+    fixed = [r for r in runners if not is_jit(repo, r)]
+    match = []
+    for j in jobs:
+        if j.get("status") not in QUEUED: continue
+        want = set(j.get("labels") or [])
+        match += [r for r in fixed if want and want <= {l["name"] for l in r.get("labels", [])}]
+    if not match: return None
+    if any(r.get("busy") for r in match): return "busy"
+    if any(r.get("status") == "online" for r in match): return "idle"
+    return "offline"
+
+
 class Stuck:
     def __init__(self, api, owner, alert, state_file, now=time.time):
         self.api, self.owner, self.alert, self.file, self.now = api, owner, alert, state_file, now
         self.alerted = set()
+        self.idle_since = {}   # run id -> 第一次看到「对应编译机在线空闲、任务还在排队」的时间（只在内存，重启重新计）
         try:
             with open(state_file) as f: self.state = {int(k): v for k, v in json.load(f).items()}
         except (FileNotFoundError, ValueError): self.state = {}
@@ -29,30 +60,61 @@ class Stuck:
         with open(tmp, "w") as f: json.dump(self.state, f)
         os.replace(tmp, self.file)
 
+    def once(self, key, msg):
+        if key in self.alerted: return
+        self.alerted.add(key); self.alert(msg)
+
+    def cancel(self, repo, rid, what, why):
+        self.api("POST", f"/repos/{self.owner}/{repo}/actions/runs/{rid}/cancel")
+        self.state[rid] = {"repo": repo, "stage": "cancelled", "at": self.now()}
+        self.alert(f"{what} {why}，已自动取消，结束后重跑一次")
+
+    def fixed_state(self, repo, rid, cache):
+        """返回 (状态, 出错)；状态见 runner_state。编译机清单每轮每仓库只查一次。"""
+        try:
+            if repo not in cache:
+                cache[repo] = self.api("GET", f"/repos/{self.owner}/{repo}/actions/runners?per_page=100").get("runners", [])
+            if not cache[repo]: return None, False
+            jobs = self.api("GET", f"/repos/{self.owner}/{repo}/actions/runs/{rid}/jobs?per_page=100").get("jobs", [])
+            return runner_state(repo, jobs, cache[repo]), False
+        except Exception:
+            return None, True
+
     def check(self, queued_runs, known_runs):
         """queued_runs：[(仓库, run)]，本轮看到的排队运行；known_runs：调度看得见（任务在等待列表里）的 run id。"""
-        now, changed = self.now(), False
+        now, before, cache, seen = self.now(), json.dumps(self.state, sort_keys=True), {}, set()
         for repo, run in queued_runs:
             rid, a = run["id"], age(run, now)
             if rid in known_runs or run.get("status") not in QUEUED: continue
+            seen.add(rid)
             pr = (run.get("pull_requests") or [{}])[0].get("number")
             what = f"{repo}{f' PR #{pr}' if pr else ''} 运行 {rid}"
             st = self.state.get(rid)
-            key = (rid, st and st["stage"])
-            if a > ALERT_AFTER and key not in self.alerted:
-                self.alerted.add(key)
-                self.alert(f"{what} 已排队 {int(a // 60)} 分钟，调度看不见它的任务" + ("（已自动重跑过一次，不再重跑）" if st else ""))
-            if a > RERUN_AFTER and st is None:
-                self.api("POST", f"/repos/{self.owner}/{repo}/actions/runs/{rid}/cancel")
-                self.state[rid] = {"repo": repo, "stage": "cancelled", "at": now}; changed = True
-                self.alert(f"{what} 排队超过 {RERUN_AFTER // 60} 分钟，已自动取消，结束后重跑一次")
+            stage = st and st["stage"]
+            if a <= ALERT_AFTER and rid not in self.idle_since: continue   # 10 分钟内不查，省接口
+            fs, err = self.fixed_state(repo, rid, cache)
+            if err: continue
+            if fs != "idle": self.idle_since.pop(rid, None)
+            if fs == "busy":
+                if a > BUSY_ALERT_AFTER: self.once((rid, stage, "busy"), f"{what} 已排队 {int(a // 60)} 分钟，对应编译机一直在忙（正常排队，不取消）")
+            elif fs == "offline":
+                self.once((rid, stage, "offline"), f"{what} 已排队 {int(a // 60)} 分钟，对应编译机离线，重跑也没人接，请看编译机")
+            elif fs == "idle":
+                t0 = self.idle_since.setdefault(rid, now)
+                if now - t0 > IDLE_STUCK_AFTER:
+                    if st is None: self.cancel(repo, rid, what, f"对应编译机在线空闲 {int((now - t0) // 60)} 分钟仍没接走")
+                    else: self.once((rid, stage, "idle"), f"{what} 对应编译机空闲却没接走（已自动重跑过一次，不再重跑）")
+            else:   # 没有对应的常驻编译机：照旧
+                self.once((rid, stage, "pool"), f"{what} 已排队 {int(a // 60)} 分钟，调度看不见它的任务" + ("（已自动重跑过一次，不再重跑）" if st else ""))
+                if a > RERUN_AFTER and st is None: self.cancel(repo, rid, what, f"排队超过 {RERUN_AFTER // 60} 分钟")
+        for rid in [r for r in self.idle_since if r not in seen]: del self.idle_since[rid]
         for rid, st in list(self.state.items()):
             if st["stage"] == "cancelled":
                 run = self.api("GET", f"/repos/{self.owner}/{st['repo']}/actions/runs/{rid}")
                 if run.get("status") == "completed":
                     self.api("POST", f"/repos/{self.owner}/{st['repo']}/actions/runs/{rid}/rerun")
-                    st.update(stage="rerun", at=now); changed = True
+                    st.update(stage="rerun", at=now)
                     self.alert(f"{st['repo']} 运行 {rid} 已自动重跑")
             elif now - st["at"] > KEEP:
-                del self.state[rid]; changed = True
-        if changed: self.save()
+                del self.state[rid]
+        if json.dumps(self.state, sort_keys=True) != before: self.save()
