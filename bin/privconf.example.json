@@ -26,7 +26,8 @@
     "devices": "<设备登记表 JSON 路径>",
     "inventory": "<机器清单 JSON 路径（读 retired_ips）>",
     "config": "<subgen 私密配置 JSON 路径（keep/hold/retired_extra…）>",
-    "subroot": "<订阅根目录>",
+    "subroot": "<订阅根目录（订阅在本机时）>",
+    "relay": ["<订阅在别的机器上时：订阅源中转命令>", "<参数>"],
     "self_path": "<服务器上 subgen 的路径（写进生成块的说明行）>"
   }
 }

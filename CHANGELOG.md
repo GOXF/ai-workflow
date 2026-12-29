@@ -1,5 +1,10 @@
 # 修改记录（公开部分）
 
+## 2026-12-29 北京 · subgen 可经订阅源中转改别的机器上的订阅（依据：用户 2026-12-29 18:44 北京批「BotOrd 的订阅分组功能和 subgen 改为指向真正在用的订阅」，只开草稿 PR）
+- bin/subgen：私密配置 subgen.relay 给中转命令（数组）时，经它 files 读全文、--write 时一次 put 整份替换；备份、复检、订阅服务自检与失败还原在订阅所在机器上做（--backup-dir 不用，subgen.subroot 可不填）。本地目录模式也收夜间版 .yml。
+- tests/test_privconf.py 补假中转：检查模式不写、写模式只 put 一次且内容正确。叠在 #220（m10-privconf）上，须在它之后合并。
+- 老 AI：不用改做法。回滚：revert 本 PR；私密配置删掉 subgen.relay 即回本地目录模式。
+
 ## 2026-12-29 北京 · 五个运维脚本拆出私密配置进仓库（依据：用户 2026-12-29 17:18 北京「全部按照你建议来」批 M10：devbridge、winbridge、subgen、selfhost-backup、sg-mcp 拆私密配置进仓库，只开草稿 PR，不合并）
 - 新 bin/privconf.py：脚本私密值统一读取，环境变量 GOXF_<段>_<键> > 私密配置文件（GOXF_PRIVCONF，默认 $AIW_OPS/projects/scripts-private.json，projects/ 已忽略）> 默认值；缺值报错指明去哪补。占位示例 bin/privconf.example.json。
 - bin/devbridge.py、bin/winbridge.py、bin/sg-mcp.py、bin/selfhost-backup.py、bin/subgen 首次进仓库：桥域名、钥匙文件路径、密码库条目名、备份目录、状态页推送地址、登记表与订阅目录等全部改读 privconf，行为不变（服务器上用真配置跑过：subgen 只检查模式新旧输出逐字相同；winbridge dev tools、devbridge 初始化、sg-mcp 跑 echo 均通过；selfhost-backup 用假桥与临时目录跑通，生成的 PowerShell 目录与记录行与原来一致，只是记录行不再写机器名）。

@@ -56,4 +56,23 @@ r = subprocess.run([sys.executable, os.path.join(ROOT, 'bin', 'subgen'), '--writ
 assert r.returncode == 0, r.stdout + r.stderr
 out = open(y).read()
 assert out.count('# subgen 生成：') == 1 and '192.0.2.10/32' in out and '192.0.2.9/' not in out and '/x/subgen' in out, out
+# subgen.relay：订阅在别的机器上，经中转 files 读、put 整份写（2026-12-29）
+fake = os.path.join(d, 'relay.py'); putlog = os.path.join(d, 'put.json')
+open(fake, 'w').write('''import json, sys
+txt = "proxies: []\\nproxy-groups: []\\nrules:\\n- IP-CIDR,192.0.2.9/32,DIRECT,no-resolve\\n- MATCH,DIRECT\\n"
+if sys.argv[1] == 'files':
+    print(json.dumps({'ok': True, 'rev': 7, 'source': 'S', 'files': [{'file': 'r', 'ext': '.yml', 'text': txt}]}))
+else:
+    open(%r, 'w').write(sys.stdin.read()); print(json.dumps({'ok': True, 'source': 'S', 'detail': 'done', 'backup': 'b1'}))
+''' % putlog)
+json.dump({'subgen': {'devices': os.path.join(d, 'dev.json'), 'inventory': os.path.join(d, 'inv.json'),
+                      'config': os.path.join(d, 'sgc.json'), 'relay': [sys.executable, fake], 'self_path': '/x/subgen'}},
+          open(env['GOXF_PRIVCONF'], 'w'))
+sg = [sys.executable, os.path.join(ROOT, 'bin', 'subgen')]
+r = subprocess.run(sg, env=env, capture_output=True, text=True)
+assert r.returncode == 1 and 'r.yml' in r.stdout and not os.path.exists(putlog), r.stdout + r.stderr
+r = subprocess.run(sg + ['--write', '--stamp', '1'], env=env, capture_output=True, text=True)
+assert r.returncode == 0 and 'b1' in r.stdout, r.stdout + r.stderr
+put = json.load(open(putlog))
+assert put['rev'] == 7 and list(put['files']) == ['r'] and '192.0.2.10/32' in put['files']['r'] and '192.0.2.9/' not in put['files']['r'], put
 print('test_privconf: ok')
