@@ -48,13 +48,9 @@ def jsave(name, data, mode=0o600):
 def h(code): return hashlib.sha256(code.encode()).hexdigest()
 
 
-def api(method, path, body=None):
-    with open(TOKEN_FILE) as f: tok = f.read().strip()
-    req = urllib.request.Request("https://api.github.com" + path, method=method,
-        data=json.dumps(body).encode() if body is not None else None,
-        headers={"Authorization": "Bearer " + tok, "Accept": "application/vnd.github+json",
-                 "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "goxf-ci-claim"})
-    with urllib.request.urlopen(req, timeout=30) as r: return json.loads(r.read() or b"null")
+import ghapi, gatehub   # 2026-12-29 sched2：ETag 条件请求；各机 gate 汇总、A1 快照接口
+_GH = ghapi.Api(TOKEN_FILE, "goxf-ci-claim")
+def api(method, path, body=None): return _GH(method, path, body)
 
 
 def jit(repo, name, labels):
@@ -167,6 +163,8 @@ def claim(header, body):
         if now - jload("dropped.json").get(bot, 0) < DROP_HOLD: return 200, {"ok": False, "reason": "dropped_recently"}
     snap = jload(QUEUE)
     if now - snap.get("at", 0) > STALE: return 200, {"ok": False, "reason": "no_job"}
+    if isinstance(body.get("gate"), dict) and gatehub.free_of(dict(body["gate"], got=now), bool(c.get("light_only") or body.get("light_only")), now) == 0:
+        return 200, {"ok": False, "reason": "gate"}   # 2026-12-29 sched2：本机 gate 说没余量
     cfg = jload(CONFIG); lmap = caps.label_map(cfg); allow = jload("allow.json", [])
     for _ in range(3):
         r = claim_one(k, c, bot, body, snap, lmap, allow, now)
@@ -240,7 +238,7 @@ def heartbeat(header, body):
 def capacity(need, light=False, max_shards=8, min_shards=1, now=None):
     now = now or time.time()
     need = {caps.norm(n) for n in need if n} or {"linux"}
-    snap, heart = jload(QUEUE), jload("heart.json")
+    snap, heart, gates = jload(QUEUE), jload("heart.json"), jload("gates.json")
     pool = dict(POOL_DEFAULT, **jload("pool.json"))
     running = [r.get("runner") or "" for r in snap.get("running", [])]
     by = {}
@@ -248,14 +246,18 @@ def capacity(need, light=False, max_shards=8, min_shards=1, now=None):
         if m.get("light_only") and not light: continue
         if not caps.can_run(need, set(m["caps"])): continue
         if m.get("heartbeat") and now - heart.get(m["heartbeat"], {}).get("at", 0) > HEART: by[name] = 0; continue
-        by[name] = max(0, m["cap"] - sum(1 for r in running if r.startswith(m["prefix"])))
+        g = gates.get(name) if name in gates else (heart.get(m["heartbeat"], {}).get("gate") and dict(heart[m["heartbeat"]]["gate"], got=heart[m["heartbeat"]]["at"]) if m.get("heartbeat") else None)
+        gf = gatehub.free_of(g, light, now)   # 2026-12-29 sched2：有 gate 就按 gate 名额（旧了算 0）
+        by[name] = gf if gf is not None else (0 if name in gates else max(0, m["cap"] - sum(1 for r in running if r.startswith(m["prefix"]))))
     if "windows" in need:
         for name, b in (snap.get("bridges") or {}).items():
             fresh = now - b.get("at", 0) < 900
             used = sum(1 for r in running if r.startswith(name + "-"))
-            by[name] = max(0, int(b.get("max", 1)) - used) if (b.get("ok") if fresh else name == "prod") else 0
+            gf = gatehub.bridge_free(b, now)
+            by[name] = gf if gf is not None else (max(0, int(b.get("max", 1)) - used) if (b.get("ok") if fresh else name == "prod") else 0)
     else:
         bots = [n for n, v in heart.items() if not v.get("trusted") and now - v.get("at", 0) < HEART
+                and gatehub.free_of(dict(v["gate"], got=v["at"]) if isinstance(v.get("gate"), dict) else None, light, now) != 0
                 and caps.can_run(need, {"linux", caps.norm(v.get("arch") or "")})]
         by["bots"] = max(0, len(bots) - sum(1 for r in running if r.startswith("bot-")))
     free = sum(by.values())
@@ -336,6 +338,9 @@ class H(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(min(n, 65536)) or b"{}") if n else {}
             if not isinstance(body, dict): raise ValueError
         except ValueError: return self.reply(400, {"ok": False, "reason": "bad_json"})
+        if path == "/v1/queue":
+            try: return self.reply(*gatehub.queue(self.headers.get("Authorization"), body, jload, jsave, lock, QUEUE, log))
+            except Exception as e: log("出错", path, repr(e)); return self.reply(500, {"ok": False, "reason": "server_error"})
         fn = {"/v1/claim": claim, "/v1/heartbeat": heartbeat, "/v1/status": status}.get(path)
         if not fn: return self.reply(404, {"ok": False})
         try: self.reply(*fn(self.headers.get("Authorization"), body))

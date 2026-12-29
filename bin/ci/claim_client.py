@@ -6,7 +6,9 @@
   CLAIM_CODE_FILE  领单码文件（600，内容不打印）
   CLAIM_WORK       工作目录（默认 ~/.goxf-claim），runner 程序按版本缓存在这里
   CLAIM_SESSION_MIN  bot 会话还剩多少分钟（常驻机器不写，默认 9999）
-JIT 配置只经命令行参数交给 run.sh（和 dispatch.py 一样），不写盘、不打印。"""
+JIT 配置只经命令行参数交给 run.sh（和 dispatch.py 一样），不写盘、不打印。
+2026-12-29 sched2（用户 15:31 北京 G/H）：领单前先看本机 gate（/run/goxf-gate/state.json 新鲜就用；没有就跑同目录 gate.py --once 自检），
+不是 OK 或名额 0 就不领；gate 状态随 /claim 交给领单口；runner 以 nice 10 + ionice 空闲级启动；磁盘低于地板时跑完清缓存。"""
 import json, os, platform, shutil, subprocess, sys, tarfile, threading, time, urllib.error, urllib.request
 
 URL = os.environ.get("CLAIM_URL", "").rstrip("/")
@@ -28,6 +30,35 @@ def spec(light_only):
             "disk_gb": round(st.f_bavail * st.f_frsize / 2**30, 1), "light_only": light_only,
             "session_left_min": float(os.environ.get("CLAIM_SESSION_MIN", "9999")),
             "tools": [t for t in ("node", "python3", "git", "docker", "cargo") if shutil.which(t)]}
+
+
+GATE_STATE = os.environ.get("GATE_STATE", "/run/goxf-gate/state.json")
+def gate_state():
+    try:
+        with open(GATE_STATE) as f: g = json.load(f)
+        if time.time() - g.get("at", 0) < 60: return g
+    except (OSError, ValueError): pass
+    gp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "gate.py")
+    if not os.path.exists(gp): return None
+    try:
+        out = subprocess.run([sys.executable, gp, "--once"], capture_output=True, text=True, timeout=30).stdout
+        return json.loads(out.strip().splitlines()[-1])
+    except Exception as e:
+        log("gate 自检失败", repr(e)); return None
+
+
+def gate_free(g, light):
+    if not g: return 1
+    if g.get("state") != "OK": return 0
+    f = g.get("free") or {}
+    return int(f.get("light", 0) if light else f.get("heavy", f.get("medium", 0)))
+
+
+def nice_prefix():
+    p = []
+    if shutil.which("nice"): p += ["nice", "-n", "10"]
+    if shutil.which("ionice"): p += ["ionice", "-c3"]
+    return p
 
 
 def post(path, body):
@@ -63,7 +94,7 @@ def run_job(r):
     with open(os.path.join(d, ".env"), "w") as f:
         f.write(f"RUNNER_TOOL_CACHE={cache}/toolcache\nnpm_config_cache={cache}/npm\nLANG=C.UTF-8\n")
     started = threading.Event()
-    p = subprocess.Popen([os.path.join(d, "run.sh"), "--jitconfig", r["jit_config"]], cwd=d,
+    p = subprocess.Popen(nice_prefix() + [os.path.join(d, "run.sh"), "--jitconfig", r["jit_config"]], cwd=d,
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
     def pump():
         for line in p.stdout:
@@ -83,6 +114,9 @@ def run_job(r):
         try: p.wait(timeout=30)
         except subprocess.TimeoutExpired: p.kill()
         shutil.rmtree(d, ignore_errors=True)
+        st = os.statvfs(WORK)
+        if st.f_bavail * st.f_frsize < max(0.1 * st.f_blocks * st.f_frsize, float(os.environ.get("CLAIM_DISK_FLOOR_GB", "2")) * 2**30):
+            shutil.rmtree(cache, ignore_errors=True); log("磁盘低于地板，已清缓存")
         log("结束并清理", r["repo"], r["job_id"], "rc", p.returncode)
 
 
@@ -91,8 +125,12 @@ def main(argv):
     os.makedirs(WORK, exist_ok=True)
     once, light = "--once" in argv, "--light-only" in argv
     while True:
+        g = gate_state()
+        if gate_free(g, light) < 1:
+            if once: log("本机 gate 不让接", g and g.get("state"), g and g.get("reason")); return 1
+            time.sleep(IDLE_SLEEP); continue
         try:
-            r = post("/claim", spec(light))
+            r = post("/claim", dict(spec(light), gate=g) if g else spec(light))
         except Exception as e:
             log("连领单口失败", repr(e)); r = {"ok": False, "reason": "net"}
         if r.get("ok"):
