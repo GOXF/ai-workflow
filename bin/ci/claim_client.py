@@ -72,7 +72,8 @@ def run_job(r):
     threading.Thread(target=pump, daemon=True).start()
     log("起编译机", r["repo"], r["job_id"], r.get("job_name"), r.get("tier"))
     try:
-        if not started.wait(r.get("claim_ttl_s", 600)):
+        # 起来 60 秒没开跑就停：领的 job 多半被别的编译机接走了，再空等会把之后进队的别的 job（如重活）接过来
+        if not started.wait(min(r.get("claim_ttl_s", 600), int(os.environ.get("CLAIM_IDLE_S", "60")))):
             log("没接上 job，结束编译机（领单口会注销它）"); p.terminate()
         p.wait(timeout=JOB_MAX)
     except subprocess.TimeoutExpired:

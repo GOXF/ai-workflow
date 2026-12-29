@@ -54,3 +54,12 @@ code, r = c.claim("Bearer " + bot3, spec); assert r.get("reason") == "no_job", r
 code, r = c.status("Bearer " + bot3, {"repo": "GOXF/feigebot", "sha": "a" * 40, "context": "ci-local/hk3", "state": "success"}); assert r["ok"]
 code, r = c.status("Bearer " + bot3, {"repo": "feigebot", "sha": "a" * 40, "context": "ci/x", "state": "success"}); assert code == 400
 print("claimsvc safety ok")
+# 同标签组：发出一单后同组下一个 bot 拿第二个；编译机开跑后名额释放
+json.dump({"at": time.time(), "queued": [q(20, "s1 (bot-ok)", ["self-hosted", "linux"], 100), q(21, "s2 (bot-ok)", ["self-hosted", "linux"], 100)], "running": [], "bridges": {}}, open(f"{d}/queue.json", "w"))
+ba, bb, bc = (open(c.mint(n, uses=2)).read().strip() for n in ("ga", "gb", "gc"))
+_, r1 = c.claim("Bearer " + ba, spec); _, r2 = c.claim("Bearer " + bb, spec); _, r3 = c.claim("Bearer " + bc, spec)
+assert r1["job_id"] == 20 and r2["job_id"] == 21 and r3["reason"] == "no_job", (r1, r2, r3)
+snap = json.load(open(f"{d}/queue.json")); snap["running"] = [{"runner": r1["runner_name"]}]; json.dump(snap, open(f"{d}/queue.json", "w"))
+h = c.jload("heart.json"); h["gc"]["claim_at"] = 0; c.jsave("heart.json", h)
+_, r3 = c.claim("Bearer " + bc, spec); assert r3.get("ok"), r3
+print("claimsvc group ok")

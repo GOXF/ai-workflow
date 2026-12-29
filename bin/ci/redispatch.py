@@ -1,6 +1,8 @@
 """掉线片自动重派（2026-12-29 加，依据：用户 2026-12-29 13:58 北京批 runner 调度方案 Q1–Q11，方案 §5.3）。
 dispatch.py（primary）每轮把「上一轮还在、这一轮不见了」的运行交给 step()：查它的结论，失败/取消的再看各任务的注解，
-是编译机掉线（lost communication / shutdown signal）才算掉线，调 rerun-failed-jobs 只重跑失败的片（成功的不重跑），
+是编译机掉线才算掉线：本令牌没有 Checks 读权限（读注解 403），所以按步骤判断——
+任务失败、没有任何一步是 failure、但有步骤被 cancelled 或没跑完（编译机被关/失联时正在跑的那步就是这样）；能读注解时再用注解
+（lost communication / shutdown signal）确认。只看运行结论为 failure 的（人手取消的运行结论是 cancelled，不重跑），调 rerun-failed-jobs 只重跑失败的片（成功的不重跑），
 同一运行最多自动 2 次；第 2 次之后还掉线写提醒交给人看（可能是真 bug）。掉线的若是 bot 编译机（名字 bot-<名>-<仓库>-<任务号>），
 记进 dropped.json，领单口 30 分钟内不再派给它。真失败（测试红）不重跑。"""
 import json, os, time
@@ -30,6 +32,13 @@ def bot_of(runner, repo, job_id):
     return runner[4:-len(tail)] or None
 
 
+def looks_lost(j):
+    """步骤看起来是编译机中途没了：没有失败的步骤，但有被取消或没跑完的步骤。"""
+    steps = j.get("steps") or []
+    if any(s.get("conclusion") == "failure" for s in steps): return False
+    return not steps or any(s.get("conclusion") == "cancelled" or s.get("status") != "completed" for s in steps)
+
+
 class Redispatch:
     def __init__(self, api, owner, alert, log, state_file, dropped_file, now=time.time):
         self.api, self.owner, self.alert, self.log, self.now = api, owner, alert, log, now
@@ -41,17 +50,21 @@ class Redispatch:
         for j in self.api("GET", f"/repos/{self.owner}/{repo}/actions/runs/{rid}/jobs?filter=latest&per_page=100")["jobs"]:
             if j.get("conclusion") not in ("failure", "cancelled") or not any(l.lower() == "self-hosted" for l in j.get("labels") or []):
                 continue
-            notes = self.api("GET", f"/repos/{self.owner}/{repo}/check-runs/{j['id']}/annotations") or []
-            if any(any(k in (n.get("message") or "") for k in LOST) for n in notes):
-                out.append(j)
+            if looks_lost(j) and self.confirm(repo, j): out.append(j)
         return out
+
+    def confirm(self, repo, j):
+        """能读注解就用注解确认；没权限（403）或出错就信步骤判断。"""
+        try: notes = self.api("GET", f"/repos/{self.owner}/{repo}/check-runs/{j['id']}/annotations") or []
+        except Exception: return True
+        return not notes or any(any(k in (n.get("message") or "") for k in LOST) for n in notes)
 
     def step(self, finished):
         now, changed = self.now(), False
         for repo, rid in finished:
             try:
                 run = self.api("GET", f"/repos/{self.owner}/{repo}/actions/runs/{rid}")
-                if run.get("status") != "completed" or run.get("conclusion") not in ("failure", "cancelled"): continue
+                if run.get("status") != "completed" or run.get("conclusion") != "failure": continue
                 lost = self.lost_jobs(repo, rid)
             except Exception as e:
                 self.log("掉线检查失败，不动", repo, rid, repr(e)); continue
@@ -87,9 +100,11 @@ if __name__ == "__main__":   # 自检：用假接口走一遍「掉线 → 重�
     def api(m, p, *a):
         calls.append((m, p))
         if p.endswith("/runs/7"): return {"status": "completed", "conclusion": "failure"}
-        if "/jobs" in p: return {"jobs": [{"id": 5, "name": "shard 2", "conclusion": "failure", "labels": ["self-hosted"], "runner_name": "bot-hk-a-r-5"},
-                                          {"id": 6, "name": "shard 3", "conclusion": "failure", "labels": ["self-hosted"]}]}
-        if p.endswith("/5/annotations"): return [{"message": "The runner has received a shutdown signal. This can happen..."}]
+        if "/jobs" in p: return {"jobs": [{"id": 5, "name": "shard 2", "conclusion": "failure", "labels": ["self-hosted"], "runner_name": "bot-hk-a-r-5",
+                                           "steps": [{"status": "completed", "conclusion": "success"}, {"status": "completed", "conclusion": "cancelled"}]},
+                                          {"id": 6, "name": "shard 3", "conclusion": "failure", "labels": ["self-hosted"],
+                                           "steps": [{"status": "completed", "conclusion": "failure"}]}]}
+        if p.endswith("/5/annotations"): raise PermissionError("403")   # 没有 Checks 权限时信步骤
         if p.endswith("/6/annotations"): return [{"message": "Process completed with exit code 1."}]
         return None
     r = Redispatch(api, "O", alerts.append, lambda *a: None, f"{d}/s.json", f"{d}/drop.json")

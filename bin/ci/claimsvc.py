@@ -21,7 +21,7 @@ TOKEN_FILE = "/root/keys/github-pat.txt"
 CODE_DIR = "/root/keys/ci-claim"
 PORT = int(os.environ.get("CLAIM_PORT", "8799"))
 DELAY_BOT, DELAY_TRUSTED = 45, 20      # 排队多少秒才发（tier-b / tier-c），A1 是 0 秒
-CLAIM_TTL = 600                         # 发出去这么久没接上就收回、注销编译机
+CLAIM_TTL = 180                         # 发出去这么久没接上就收回、注销编译机（客户端 60 秒没开跑就自己停）
 DROP_HOLD = 1800                        # bot 掉过线 30 分钟内不派
 MIN_SESSION = 20                        # bot 会话剩余少于这么多分钟不派
 RATE = 10                               # 同一个码两次领单至少隔这么多秒
@@ -125,15 +125,27 @@ def eligible(q, have, trusted, light_only, lmap, allow, claimed, now):
     return caps.age(q["created_at"], now) >= (DELAY_TRUSTED if trusted else DELAY_BOT)
 
 
+def gkey(q): return q["repo"] + ":" + ",".join(sorted(l.lower() for l in q["labels"]))
+
+
+GONE = {}   # job_id -> 时间：快照里还在、查 GitHub 已不在排队（快照最多晚 60 秒），2 分钟内跳过
+
+
 def pick(body, c, snap, claims, lmap, allow, now):
     arch = caps.norm(body.get("arch") or "")
     if arch not in ("x64", "arm64") or caps.norm(body.get("os") or "linux") != "linux": return None
     have = {"linux", arch} | {caps.norm(t) for t in body.get("tools") or []}
     light_only = c.get("light_only") or bool(body.get("light_only"))
-    live = {int(j) for j, v in claims.items() if now - v["at"] < CLAIM_TTL}
+    # 同仓库同标签的排队 job 可互换（GitHub 派哪个都行）：按「仓库+标签」组算已发出、编译机还没开跑的单，组里跳过这么多个
+    started = {r.get("runner") for r in snap.get("running", [])}
+    pending = [v for v in claims.values() if now - v["at"] < CLAIM_TTL and v.get("runner") not in started]
+    held = {}
+    for v in pending: held[v.get("key")] = held.get(v.get("key"), 0) + 1
+    live = {j for j, t in GONE.items() if now - t < 120}
     queued = snap.get("queued", [])
     for q in queued:
         if not eligible(q, have, c.get("trusted"), light_only, lmap, allow, live, now): continue
+        if held.get(gkey(q), 0) > 0: held[gkey(q)] -= 1; continue
         mine = {l.lower() for l in q["labels"]} | {"self-hosted", "linux", "x64" if arch == "x64" else "arm64", "tier-b", "tier-c"}
         rivals = [o for o in queued if o["repo"] == q["repo"] and o["job_id"] != q["job_id"] and o["job_id"] not in live
                   and {l.lower() for l in o["labels"]} <= mine and not eligible(o, have, c.get("trusted"), light_only, lmap, allow, live, now + 3600)]
@@ -156,15 +168,27 @@ def claim(header, body):
     snap = jload(QUEUE)
     if now - snap.get("at", 0) > STALE: return 200, {"ok": False, "reason": "no_job"}
     cfg = jload(CONFIG); lmap = caps.label_map(cfg); allow = jload("allow.json", [])
+    for _ in range(3):
+        r = claim_one(k, c, bot, body, snap, lmap, allow, now)
+        if r is not None: return r
+    return 200, {"ok": False, "reason": "no_job"}
+
+
+def claim_one(k, c, bot, body, snap, lmap, allow, now):
+    """挑一个发出去；挑中的已不在排队返回 None（调用方再挑下一个）。"""
     with lock:
         claims = jload("claims.json")
         q = pick(body, c, snap, claims, lmap, allow, now)
         if not q: return 200, {"ok": False, "reason": "no_job"}
-        claims[str(q["job_id"])] = {"bot": bot, "repo": q["repo"], "at": int(now), "runner": ""}; jsave("claims.json", claims)
+        claims[str(q["job_id"])] = {"bot": bot, "repo": q["repo"], "at": int(now), "runner": "", "key": gkey(q)}; jsave("claims.json", claims)
     repo, jid = q["repo"], q["job_id"]
     try:
         st = api("GET", f"/repos/{OWNER}/{repo}/actions/jobs/{jid}")
-        if st.get("status") != "queued": raise LookupError("已不在排队")
+        if st.get("status") != "queued":
+            GONE[jid] = now
+            with lock:
+                claims = jload("claims.json"); claims.pop(str(jid), None); jsave("claims.json", claims)
+            return None
         tier = "tier-c" if c.get("trusted") else "tier-b"
         arch = caps.norm(body["arch"])
         base = ["self-hosted", "linux", "X64" if arch == "x64" else "ARM64", tier]
@@ -176,7 +200,7 @@ def claim(header, body):
             claims = jload("claims.json"); claims.pop(str(jid), None); jsave("claims.json", claims)
         log("发单失败", bot, repo, jid, repr(e)); return 200, {"ok": False, "reason": "no_job"}
     with lock:
-        claims = jload("claims.json"); claims.setdefault(str(jid), {"bot": bot, "repo": repo, "at": int(now)})["runner"] = name
+        claims = jload("claims.json"); claims.setdefault(str(jid), {"bot": bot, "repo": repo, "at": int(now), "key": gkey(q)})["runner"] = name
         jsave("claims.json", claims)
         codes = jload("codes.json")
         if k in codes and codes[k]["uses"] > 0: codes[k]["uses"] -= 1; jsave("codes.json", codes)
