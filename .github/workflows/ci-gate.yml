@@ -43,10 +43,8 @@ on:
         description: "'true' = 这次走 GitHub 云端"
         value: ${{ jobs.gate.outputs.cloud }}
 
-permissions:
-  contents: read
-  statuses: read
-
+# 不在这里声明 permissions（被调用方声明的权限超过调用方给的会直接报错）：调用方给 gate 这个 job
+# permissions: { contents: read, statuses: read }；没给 statuses 时读不到状态，只是不跳过（安全方向）。
 jobs:
   gate:
     # 公开库、fork PR、总开关 cloud → 云端（公开库免费；调度器只给私有库派自建）；私有库 → 调度机上的 ci-pick（几秒）

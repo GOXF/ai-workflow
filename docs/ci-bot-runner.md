@@ -28,6 +28,7 @@ on:
 concurrency: { group: ci-${{ github.ref }}, cancel-in-progress: true }
 jobs:
   gate:
+    permissions: { contents: read, statuses: read }   # 读 ci-local 状态要 statuses: read
     uses: GOXF/ai-workflow/.github/workflows/ci-gate.yml@main
   plan:
     uses: GOXF/ai-workflow/.github/workflows/ci-plan.yml@main

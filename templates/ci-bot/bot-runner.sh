@@ -15,6 +15,7 @@
 #   GOXF_BOT_NAME    本 bot 名字（如 hark-a、grok、dot、codex）
 #   GOXF_SESSION_LEFT_MIN  本会话还能活多少分钟（默认 60；<20 不领单）
 #   GOXF_JOB_TIMEOUT_MIN   单个 job 最长等多久（默认 50）
+#   GOXF_BOT_TOOLS   额外声明的能力，逗号分隔（领单口按「job 需求 ⊆ 本机能力」挑单；手动运行指定 bot_label 实测时填那个标签）
 #   GOXF_HOME        工作目录（默认 ~/.goxf-runner；runner 包缓存在这里，job 目录跑完即删）
 # 退出码：0 有 job 且全部成功 / 10 没活（no_job 等）/ 11 job 失败 / 12 领单口或网络错误 / 13 runner 起不来 / 2 用法错
 set -uo pipefail
@@ -42,6 +43,7 @@ t = time.time(); s = 0
 for i in range(6_000_000): s += i * i
 sc = round(time.time() - t, 2)
 tools = [x for x in ("node", "npm", "pnpm", "python3", "git", "cargo", "go", "docker", "dotnet", "java") if shutil.which(x)]
+tools += [x.strip() for x in os.environ.get("GOXF_BOT_TOOLS", "").split(",") if x.strip()]   # 额外能力/专用标签（如实测用的 hark-e2e）
 try:
     code = subprocess.run(["curl", "-sI", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "8", "https://github.com"],
                           capture_output=True, text=True).stdout.strip()
