@@ -45,6 +45,7 @@ on:
 
 # 不在这里声明 permissions（被调用方声明的权限超过调用方给的会直接报错）：调用方给 gate 这个 job
 # permissions: { contents: read, statuses: read }；没给 statuses 时读不到状态，只是不跳过（安全方向）。
+# 门卫不 checkout，只用 API 读两个小文件和提交状态。
 jobs:
   gate:
     # 公开库、fork PR、总开关 cloud → 云端（公开库免费；调度器只给私有库派自建）；私有库 → 调度机上的 ci-pick（几秒）
@@ -56,14 +57,6 @@ jobs:
       runs_on: ${{ steps.g.outputs.runs_on }}
       cloud: ${{ steps.g.outputs.cloud }}
     steps:
-      - name: 只取参与哈希的文件
-        if: ${{ inputs.allow_bot_skip && github.event_name == 'pull_request' && github.event.pull_request.draft }}
-        uses: actions/checkout@v4
-        with:
-          sparse-checkout: ${{ inputs.local_files }}
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-          ref: ${{ github.event.pull_request.head.sha }}
       - id: g
         name: 判断
         shell: bash
@@ -93,10 +86,14 @@ jobs:
           elif E["ALLOW_SKIP"] != "true": why = "本仓库关了跳过"
           elif E["IS_FORK"] == "true": why = "外部 PR 不跳过"
           else:
+              # 不 checkout：按本提交从 API 取参与哈希的文件（2026-12-29 北京修：checkout 的 sparse-checkout 要换行分隔，
+              # 原先传空格分隔的一整行匹配不到文件，哈希成了空串 e3b0c442…，永远不跳过）
               h = hashlib.sha256()
               for p in E["FILES"].split():
-                  try: h.update(open(p, "rb").read())
-                  except OSError: pass
+                  rq = urllib.request.Request(f"https://api.github.com/repos/{E['REPO']}/contents/{p}?ref={E['SHA']}",
+                      headers={"Authorization": "Bearer " + E["GH_TOKEN"], "Accept": "application/vnd.github.raw"})
+                  try: h.update(urllib.request.urlopen(rq, timeout=10).read())
+                  except Exception as e: print("取文件失败：", p, e)
               want = "sha256:" + h.hexdigest()[:16]
               req = urllib.request.Request(
                   f"https://api.github.com/repos/{E['REPO']}/commits/{E['SHA']}/statuses?per_page=100",
@@ -120,3 +117,4 @@ jobs:
           with open(E["GITHUB_STEP_SUMMARY"], "a") as f:
               f.write(f"### 门卫\n- 机器：{out['runs_on']}\n- 跳过重复检查：{skip}（{why}）\n")
           PY
+
