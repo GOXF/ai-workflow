@@ -52,16 +52,16 @@ L = ['self-hosted', 'spare-x']
 rn = lambda name, st, busy, labels=L: {'name': name, 'status': st, 'busy': busy, 'labels': [{'name': x} for x in labels]}
 JOBS[10] = [{'status': 'completed', 'labels': L}, {'status': 'queued', 'labels': L}]
 runs[10] = run(10, T0, pr=7)
-# 编译机在忙（掉线但标着忙也算）：40 分钟不取消、不提醒；60 分钟后提醒一次
-RUNNERS['d'] = [rn('spare-x', 'offline', True), rn('jit-d-123', 'online', False)]
+# 编译机在线在忙：40 分钟不取消、不提醒；60 分钟后提醒一次（旁边空闲的一次性编译机不算）
+RUNNERS['d'] = [rn('spare-x', 'online', True), rn('jit-d-123', 'online', False)]
 for t in (960, 2400): clock[0] = T0 + t; s3.check([('d', runs[10])], set())
 assert not calls and not alerts, (calls, alerts)
 clock[0] = T0 + 3700; s3.check([('d', runs[10])], set()); s3.check([('d', runs[10])], set())
 assert not calls and len(alerts) == 1 and '一直在忙' in alerts[0]
 # 调度临时编译机（名字 -仓库-任务号）不算常驻：只剩它时按公共池处理
 assert stuck.is_jit('d', {'name': 'goxf-d-99'}) and not stuck.is_jit('d', {'name': 'spare-x'})
-# 编译机离线且不忙：只提醒一次，不取消
-RUNNERS['d'] = [rn('spare-x', 'offline', False)]
+# 编译机离线（掉线但还标着忙＝多半卡死，也算离线）：只提醒一次，不取消
+RUNNERS['d'] = [rn('spare-x', 'offline', True)]
 alerts.clear(); s3.check([('d', runs[10])], set()); s3.check([('d', runs[10])], set())
 assert not calls and len(alerts) == 1 and '离线' in alerts[0]
 # 在线空闲：第一次看到起 5 分钟内不动，超过 5 分钟取消一次，结束后重跑

@@ -6,9 +6,9 @@
 常驻编译机（仓库里登记的、不是调度临时注册的一次性编译机）不归调度管，它的任务调度永远「看不见」，
 原来一律排队 15 分钟就 cancel + rerun，单台编译机排长队时几乎每条都被取消、重排到队尾（12-29 一个仓库一天 20 次）。
 现在先看运行里排队的任务对应哪台常驻编译机（编译机标签 ⊇ 任务标签）：
-  1. 有对应的编译机在忙（含掉线但还标着忙的）：正常排队，不动；排队超过 60 分钟提醒一次。
+  1. 有对应的编译机在线且在忙：正常排队，不动；排队超过 60 分钟提醒一次。
   2. 对应的编译机在线且空闲，任务连续 5 分钟没被接走：真卡住，cancel + rerun 一次。
-  3. 对应的编译机都离线且不忙：只提醒（重跑也没人接）。
+  3. 对应的编译机都离线（含掉线但还标着忙，多半是编译机程序卡死，12-29 实例）：只提醒去看编译机（重跑也没人接）。
   4. 没有对应的常驻编译机（公共池、调度临时编译机接的任务）：照旧，超 10 分钟提醒、超 15 分钟 cancel + rerun 一次。
 查任务或编译机出错时这一轮不动它（不按旧规则误取消）。
 每个运行只自动重跑一次，做过的记在状态文件里（重启也不重做），重跑后还卡只提醒。"""
@@ -41,8 +41,9 @@ def runner_state(repo, jobs, runners):
         want = set(j.get("labels") or [])
         match += [r for r in fixed if want and want <= {l["name"] for l in r.get("labels", [])}]
     if not match: return None
-    if any(r.get("busy") for r in match): return "busy"
-    if any(r.get("status") == "online" for r in match): return "idle"
+    online = [r for r in match if r.get("status") == "online"]
+    if any(r.get("busy") for r in online): return "busy"
+    if online: return "idle"
     return "offline"
 
 
