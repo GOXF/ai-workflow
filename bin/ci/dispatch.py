@@ -14,7 +14,7 @@
 提醒写 /root/ops/ALERTS.md（不弹窗，Hark 教训检查发现非空即处理时带给用户）。"""
 import json, os, shutil, subprocess, sys, threading, time, urllib.request, urllib.error, tarfile, calendar
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import overflow, stuck, settings, bridgerun, reap, caps
+import overflow, stuck, settings, bridgerun, reap, caps, poolstate, redispatch
 S = settings.load()   # 机器设定：标签、并发、私密配置路径、架构（见 settings.py，默认 = 主服务器原值）
 
 BASE = "/data/ci"
@@ -192,6 +192,7 @@ def candidate_runs(repo):
         if run.get("status") in ("queued", "in_progress"): runs.setdefault(run["id"], run)
     for run in runs.values():
         if run.get("status") == "queued": QUEUED_RUNS.append((repo, run))
+        POOLST.seen_run(repo, run)   # 领单口快照 + 掉线重派（2026-12-29，poolstate.py）
     return list(runs.values())
 
 def waiting_jobs(repo):
@@ -199,6 +200,7 @@ def waiting_jobs(repo):
     out = []
     for run in candidate_runs(repo):
         for j in api("GET", f"/repos/{OWNER}/{repo}/actions/runs/{run['id']}/jobs?filter=latest")["jobs"]:
+            POOLST.seen_job(repo, run, j)
             if j["status"] == "queued":
                 if PEERS & set(j["labels"]) or (caps.self_hosted(j["labels"]) and caps.anyone(caps.needs(j["labels"], lmap=LMAP), POOL_CAPS)):
                     PEER_RUNS.add(run["id"])   # 有机器能接（可能只是还在等 claim_delay）：stuck 不当它「看不见」
@@ -332,7 +334,70 @@ ov_busy = set()       # 正在做溢出检查的仓库
 running = {}          # job_id -> 是否轻任务
 lock = threading.Lock()
 
+# 整机内存门槛（2026-12-14 北京 用户定：14:43 北京 CI 把 8G 吃爆整机卡死）：
+# 整机内存用量 >= 85% 不接新任务；>= 92% 暂停最新开的那个编译（SIGSTOP，不杀，进度不丢；
+# 只在还有别的编译在跑时才停，保证最老的那个一直在跑）；回到 80% 以下一个个恢复（SIGCONT）。
+MEM_GATE_PCT, MEM_FREEZE_PCT, MEM_RESUME_PCT = 85, 92, 80
+STARTED = {}          # job_id -> 开跑时间
+FROZEN = []           # 被暂停的 job_id，按暂停先后
+def mem_used_pct():
+    try:
+        m = {}
+        with open("/proc/meminfo") as fh:
+            for line in fh:
+                k, v = line.split(":", 1); m[k] = int(v.split()[0])
+        return 100.0 * (1 - m["MemAvailable"] / m["MemTotal"])
+    except Exception:
+        return 0.0
+def _job_pids(jid):
+    """这个任务的编译进程（不含 Runner.Listener/Worker，免得 GitHub 以为编译机掉线）。"""
+    key = f"{JOBS}/{jid}/"
+    out = []
+    for p in os.listdir("/proc"):
+        if not p.isdigit(): continue
+        try:
+            cmd = open(f"/proc/{p}/cmdline", "rb").read().replace(b"\0", b" ").decode("utf-8", "ignore")
+            try: cwd = os.readlink(f"/proc/{p}/cwd")
+            except OSError: cwd = ""
+        except OSError:
+            continue
+        if (key in cmd or cwd.startswith(key)) and "bin/Runner." not in cmd and "run.sh" not in cmd and "runuser" not in cmd:
+            out.append(int(p))
+    return out
+def _signal_job(jid, sig):
+    n = 0
+    for pid in _job_pids(jid):
+        try: os.kill(pid, sig); n += 1
+        except OSError: pass
+    return n
+def mem_guard():
+    import signal
+    last_resume = 0
+    while True:
+        try:
+            pct = mem_used_pct()
+            with lock:
+                live = sorted((STARTED.get(j, 0), j) for j in running if j not in FROZEN)
+                for j in [j for j in FROZEN if j not in running]: FROZEN.remove(j)
+            if pct >= MEM_FREEZE_PCT and len(live) >= 2:
+                jid = live[-1][1]
+                n = _signal_job(jid, signal.SIGSTOP)
+                with lock: FROZEN.append(jid)
+                log(f"内存 {pct:.0f}% ≥ {MEM_FREEZE_PCT}%，暂停最新任务", jid, f"{n} 个进程")
+            elif pct < MEM_RESUME_PCT and FROZEN and time.time() - last_resume > 30:
+                with lock: jid = FROZEN.pop()
+                n = _signal_job(jid, signal.SIGCONT)
+                last_resume = time.time()
+                log(f"内存 {pct:.0f}% < {MEM_RESUME_PCT}%，恢复任务", jid, f"{n} 个进程")
+            elif FROZEN:
+                for j in list(FROZEN): _signal_job(j, signal.SIGSTOP)   # 暂停期间新生出的子进程也停住
+        except Exception as e:
+            log("内存门槛出错", repr(e))
+        time.sleep(2)
+
 BR = bridgerun.BridgeRunners(CFG if PRIMARY else {}, lambda *a: jitconfig(*a), lambda *a: log(*a), machines=MACHINES)
+POOLST = poolstate.PoolState(f"{BASE}/queue.json")
+RD = redispatch.Redispatch(lambda *a: api(*a), OWNER, alert, lambda *a: log(*a), f"{BASE}/redispatch.json", f"{BASE}/claim/dropped.json")
 POOL_CAPS[:] = caps.pool_caps(S, CFG, BR.machines, MACHINES)
 _br_busy = threading.Lock()
 def bridge_step():
@@ -379,9 +444,10 @@ def main():
     sk = stuck.Stuck(api, OWNER, alert, f"{BASE}/stuck.json")
     log("启动", LABEL, S["role"], ARCH, f"重任务 {MAX_HEAVY} / 共 {MAX_TOTAL}", "能力", ",".join(sorted(MY_CAPS)), "（机器清单）" if caps.find_self(MACHINES, LABEL) else "（本机实测）", f"接别台等 {CLAIM_DELAY:g} 秒")
     # 启动时没有任务在跑：清掉上次被中断（重启、被杀）留下的任务目录
+    threading.Thread(target=mem_guard, daemon=True).start()
     shutil.rmtree(JOBS, ignore_errors=True)
     os.makedirs(JOBS, exist_ok=True)
-    subprocess.run(["chown", "ci:ci", JOBS])
+    if MAX_TOTAL > 0: subprocess.run(["chown", "ci:ci", JOBS])
     while True:
         try:
             with lock:
@@ -389,7 +455,7 @@ def main():
             check_devnull()
             try: RP.step()   # 先收尾 GitHub 已结束的本地编译机，名额这一轮就能用
             except Exception as e: log("收尾出错", repr(e))
-            if idle:          # 有任务在跑时不更新程序、不清缓存
+            if idle and MAX_TOTAL > 0:   # 只调度不编译（LLY，2026-12-23）时不下载编译机程序、不清缓存
                 ensure_dist(); tidy()
             # 2026-12-01 改：所有仓库的等待任务合在一起按排队先后派，避免排前面的仓库一直占着重任务名额把别的仓库饿死
             devs = dev_runner_state()
@@ -405,6 +471,8 @@ def main():
                 with lock:
                     if jid in running or len(running) >= MAX_TOTAL:
                         continue
+                    if FROZEN or mem_used_pct() >= MEM_GATE_PCT:
+                        continue   # 整机内存 ≥ 85% 或有任务被暂停：不接新任务
                     heavy_now = sum(1 for v in running.values() if is_heavy(v))
                     if is_heavy(light) and heavy_now >= MAX_HEAVY:
                         continue
@@ -418,9 +486,13 @@ def main():
                         started_any = True
                     if is_heavy(light): started_heavy = True
                     running[jid] = light
+                    STARTED[jid] = time.time()
                 threading.Thread(target=worker, args=(repo, jid, light), daemon=True).start()
             # 2026-12-05 改：提醒和卡住检查放在 overflow_step 前面，它会清空 JOBINFO（原来 warn_pending 在后面，读到的是空表，从没提醒过）
             bridge_step(); WIN_QUEUED.clear()
+            if PRIMARY:   # 领单口快照、掉线片重派（2026-12-29，用户批 runner 方案 Q1–Q11）
+                try: POOLST.flush(BR.last); RD.step(POOLST.finished())
+                except Exception as e: log("领单快照/重派出错", repr(e))
             warn_pending(alljobs)
             if PRIMARY:   # 卡住检查、溢出只由主服务器做（secondary 不碰别人的运行）
                 try:

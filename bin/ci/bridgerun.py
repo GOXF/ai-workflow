@@ -10,7 +10,9 @@
 （机器清单里同名条目的 os、arch、labels、tools，没有条目按 windows、x64；不另登记，用户 15:17 纠正），且需求里有 windows（Linux 专属、没写系统的不接）；
 写了 goxf-win 的马上接，其余（开发机的、公共池 goxf-any 的 Windows 任务）排队超过 claim_delay 秒（默认 120，
 生产机风险最高，最后出手，docs/machine-pick.md 第 4 条）才接。
-门槛：CPU 使用率或内存使用率任一 ≥ gate%（默认 80）就不接新任务；在跑的编译机 ≥ max 也不接；每轮每台最多发一个（刚起的任务还没吃上资源）。
+门槛：CPU 使用率或内存使用率任一 ≥ gate%（默认 80）就不接新任务；可选 "cpu_gate"（CPU 单独门槛）、"min_free_gb"（可用内存下限）——
+开发机只在空闲时接：cpu_gate 40、min_free_gb 4（2026-12-29，用户 13:58 北京批方案 Q5）；可选 "lock"：生产机编译锁脚本目录，
+起编译机时写进 .env 的任务开始/结束钩子，和常驻编译机共用一把锁，同一时间只跑一个任务（Q4）；"tier" 编译机多带的能力档标签（默认 tier-a）；在跑的编译机 ≥ max 也不接；每轮每台最多发一个（刚起的任务还没吃上资源）。
 编译机以低于正常的优先级启动，线上服务先用 CPU；任务目录 <dir>\\jobs\\<任务号>，没有编译机进程在用的下一轮删掉。"""
 import json, time, urllib.request
 import caps
@@ -64,18 +66,22 @@ def probe_cmd(d):
             "$used=@($p|%{($_.ExecutablePath -split '\\\\')[-3]});"
             "Get-ChildItem \"$d\\jobs\" -Directory -ErrorAction SilentlyContinue|?{$used -notcontains $_.Name -and $_.CreationTime -lt (Get-Date).AddMinutes(-3)}|"
             "%{Remove-Item $_.FullName -Recurse -Force -ErrorAction SilentlyContinue};"
-            "'CPU='+$cpu;'MEM='+$mem;'RUNNERS='+$p.Count;'READY='+[int](Test-Path \"$d\\dist\\run.cmd\")")
+            "$fg=[math]::Round($os.FreePhysicalMemory/1MB,2);"
+            "'CPU='+$cpu;'MEM='+$mem;'FREEGB='+$fg;'RUNNERS='+$p.Count;'READY='+[int](Test-Path \"$d\\dist\\run.cmd\")")
 
 
-def start_cmd(d, job_id, cfg):
+def start_cmd(d, job_id, cfg, lock=None):
     j = f"{d}\\jobs\\{int(job_id)}"
+    hook = (f"Add-Content \"$j\\.env\" 'ACTIONS_RUNNER_HOOK_JOB_STARTED={lock}\\acquire.ps1';"
+            f"Add-Content \"$j\\.env\" 'ACTIONS_RUNNER_HOOK_JOB_COMPLETED={lock}\\release.ps1';"
+            "Add-Content \"$j\\.env\" 'PSExecutionPolicyPreference=Bypass';") if lock else ""
     return (f"$j='{j}';Remove-Item $j -Recurse -Force -ErrorAction SilentlyContinue;"
             f"Copy-Item '{d}\\dist' $j -Recurse;"
             f"Set-Content \"$j\\.env\" \"RUNNER_TOOL_CACHE={d}\\cache\\toolcache`nnpm_config_cache={d}\\cache\\npm`nnpm_config_store_dir={d}\\cache\\pnpm-store\";"
             # shell: bash 要 Git\bin 在 PATH 里（机器 PATH 只有 Git\cmd 时会 bash: command not found）。
             # Windows 版 runner 只读 .env、不读 .path（2026-12-13 #171 写 .path 无效），所以 PATH 写进 .env
             "$gb=Join-Path $env:ProgramFiles 'Git\\bin';"
-            "if(Test-Path \"$gb\\bash.exe\"){Add-Content \"$j\\.env\" ('PATH='+$gb+';'+$env:Path)};"
+            "if(Test-Path \"$gb\\bash.exe\"){Add-Content \"$j\\.env\" ('PATH='+$gb+';'+$env:Path)};" + hook +
             f"$p=Start-Process -FilePath \"$j\\run.cmd\" -ArgumentList '--jitconfig','{cfg}' -WorkingDirectory $j -WindowStyle Hidden -PassThru;"
             "Start-Sleep 3;Get-CimInstance Win32_Process -Filter \"Name='Runner.Listener.exe'\"|?{$_.ExecutablePath -like \"$j\\*\"}|"
             "%{(Get-Process -Id $_.ProcessId).PriorityClass='BelowNormal'};'STARTED=1'")
@@ -89,8 +95,9 @@ def accepts(labels, mcaps, waited=0, delay=CLAIM_DELAY, lmap=None):
     return POOL in {caps.norm(l) for l in labels} or waited > delay
 
 
-def gate_ok(st, gate):
-    return bool(st) and st.get("READY") == 1 and st.get("CPU", 100) < gate and st.get("MEM", 100) < gate
+def gate_ok(st, gate, cpu_gate=None, min_free_gb=0):
+    return (bool(st) and st.get("READY") == 1 and st.get("CPU", 100) < min(gate, cpu_gate or gate)
+            and st.get("MEM", 100) < gate and st.get("FREEGB", 0 if min_free_gb else 1) >= min_free_gb)
 
 
 class BridgeRunners:
@@ -100,6 +107,7 @@ class BridgeRunners:
         self.sent = {}   # job_id -> (机器名, 交出时间)：已交出去的任务，不再重复发
         self.lmap = caps.label_map(cfg)
         self.caps = {n: caps.bridge_caps(n, cfg, machines) for n in self.machines}
+        self.last = {}   # 机器名 -> 最近一次门槛探测（领单口 capacity 用）
 
     def ok(self, name, labels, waited):
         return accepts(labels, self.caps[name], waited, self.machines[name].get("claim_delay", CLAIM_DELAY), self.lmap)
@@ -118,12 +126,14 @@ class BridgeRunners:
             if not todo: continue
             d = m.get("dir", "D:\\aiw-ci")
             st = parse(self.run(m, probe_cmd(d), 30))
-            if not gate_ok(st, m.get("gate", 80)) or st.get("RUNNERS", 0) >= m.get("max", 1):
+            ok = gate_ok(st, m.get("gate", 80), m.get("cpu_gate"), m.get("min_free_gb", 0))
+            self.last[name] = dict(st, ok=ok, max=m.get("max", 1), at=int(now))
+            if not ok or st.get("RUNNERS", 0) >= m.get("max", 1):
                 continue
             _, repo, jid, labels = todo[0]
-            want = ["self-hosted", "Windows", "X64", POOL] + [l for l in labels if l.lower() not in BASE_LABELS | {POOL}]
+            want = ["self-hosted", "Windows", "X64", POOL, m.get("tier", "tier-a")] + [l for l in labels if l.lower() not in BASE_LABELS | {POOL}]
             cfg = self.jitconfig(repo, f"{name}-{repo}-{jid}", want)
-            r = self.run(m, start_cmd(d, jid, cfg), 40)
+            r = self.run(m, start_cmd(d, jid, cfg, m.get("lock")), 40)
             if r and "STARTED=1" in r:
                 self.sent[jid] = (name, time.time()); out.append((jid, name))
                 self.log("交给", name, repo, jid, f"CPU {st.get('CPU')}% 内存 {st.get('MEM')}%")
