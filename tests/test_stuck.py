@@ -85,4 +85,55 @@ def bad(m, path, body=None):
 s4 = stuck.Stuck(bad, 'O', alerts.append, tempfile.mktemp(), now=lambda: clock[0])
 runs[12] = run(12, clock[0] - 3000); n = len(calls); s4.check([('d', runs[12])], set())
 assert len(calls) == n
+# ---- 2026-12-31：已开跑/已被领走的任务不取消（12-29 18:54 北京 一个仓库的测速任务刚被常驻编译机接走即被取消）----
+calls.clear(); alerts.clear()
+s5 = stuck.Stuck(api, 'O', alerts.append, tempfile.mktemp(), now=lambda: clock[0])
+P = ['self-hosted', 'spare-p']
+RUNNERS['p'] = [rn('spare-p', 'online', True, P)]
+# 运行列表仍标 queued（已排 79 分钟），但唯一没跑完的测速任务已开跑：不取消、不提醒（改前落进公共池分支直接取消）
+JOBS[20] = [{'status': 'completed', 'labels': ['self-hosted', 'goxf-any', 'linux']},
+            {'status': 'in_progress', 'labels': P, 'runner_name': 'spare-p', 'runner_id': 9}]
+runs[20] = run(20, clock[0] - 79 * 60, pr=7)
+s5.check([('p', runs[20])], set()); s5.check([('p', runs[20])], set())
+assert not calls and not alerts, (calls, alerts)
+# 排队中但已被编译机领走（带 runner）：同样不动
+JOBS[21] = [{'status': 'queued', 'labels': P, 'runner_name': 'spare-p', 'runner_id': 9}]
+runs[21] = run(21, clock[0] - 79 * 60)
+s5.check([('p', runs[21])], set()); assert not calls and not alerts
+# 公共池任务（没有对应常驻编译机）有一段已在跑：不取消整条运行
+JOBS[22] = [{'status': 'in_progress', 'labels': ['self-hosted', 'goxf-any', 'linux'], 'runner_name': 'a1-x'},
+            {'status': 'queued', 'labels': ['self-hosted', 'goxf-any', 'linux']}]
+runs[22] = run(22, clock[0] - 20 * 60)
+s5.check([('r', runs[22])], set()); assert not calls and not alerts
+# 任务都已结束、运行列表还没更新：不动
+JOBS[23] = [{'status': 'completed', 'labels': P}]; runs[23] = run(23, clock[0] - 30 * 60)
+s5.check([('p', runs[23])], set()); assert not calls and not alerts
+# 竞态：判卡住时任务还在排队，取消前复查已被领走 → 放弃取消，只提醒一次
+seq = {24: [[{'status': 'queued', 'labels': ['self-hosted', 'goxf-any', 'linux']}],
+            [{'status': 'in_progress', 'labels': ['self-hosted', 'goxf-any', 'linux'], 'runner_name': 'a1-y'}]]}
+def racy(m, path, body=None):
+    if m == 'GET' and path.split('?')[0].endswith('/jobs') and int(path.split('/')[-2]) in seq:
+        q = seq[int(path.split('/')[-2])]; return {'jobs': q.pop(0) if len(q) > 1 else q[0]}
+    return api(m, path, body)
+s6 = stuck.Stuck(racy, 'O', alerts.append, tempfile.mktemp(), now=lambda: clock[0])
+runs[24] = run(24, clock[0] - 20 * 60)
+s6.check([('r', runs[24])], set())
+assert ('POST', '/repos/O/r/actions/runs/24/cancel') not in calls and 24 not in s6.state
+assert any('刚被编译机领走' in a and '不取消' in a for a in alerts), alerts
+# 取消前复查出错：这一轮不取消
+seq2 = {'n': 0}
+def flaky(m, path, body=None):
+    if m == 'GET' and path.split('?')[0].endswith('/jobs') and '/runs/25/' in path:
+        seq2['n'] += 1
+        if seq2['n'] > 1: raise OSError('boom')
+        return {'jobs': [{'status': 'queued', 'labels': ['x']}]}
+    return api(m, path, body)
+s7 = stuck.Stuck(flaky, 'O', alerts.append, tempfile.mktemp(), now=lambda: clock[0])
+runs[25] = run(25, clock[0] - 20 * 60)
+s7.check([('r', runs[25])], set())
+assert ('POST', '/repos/O/r/actions/runs/25/cancel') not in calls and 25 not in s7.state
+# 真卡住（任务都在排队、没人领）仍照旧取消
+JOBS[26] = [{'status': 'queued', 'labels': ['self-hosted', 'goxf-any', 'linux']}]; runs[26] = run(26, clock[0] - 20 * 60)
+s5.check([('r', runs[26])], set())
+assert ('POST', '/repos/O/r/actions/runs/26/cancel') in calls
 print('stuck 测试：通过')
