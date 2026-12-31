@@ -11,6 +11,11 @@
   3. 对应的编译机都离线（含掉线但还标着忙，多半是编译机程序卡死，12-29 实例）：只提醒去看编译机（重跑也没人接）。
   4. 没有对应的常驻编译机（公共池、调度临时编译机接的任务）：照旧，超 10 分钟提醒、超 15 分钟 cancel + rerun 一次。
 查任务或编译机出错时这一轮不动它（不按旧规则误取消）。
+2026-12-31 改（用户 2026-12-31 18:24 北京「好」：修误取消，对已开跑或已被编译机领走的任务不取消/重派）：
+运行列表里还标 queued、但它的任务已开跑（in_progress）或已被编译机领走（有 runner）时，原来 runner_state 只看 queued 任务、
+找不到就返回 None，落进第 4 条「公共池」按运行开始时间算超 15 分钟直接取消（12-29 18:54 北京 一个仓库的运行
+测速任务刚被常驻编译机接走即被取消、18:58 整条重跑）。现在：任务里有开跑/已领走的，或已没有在排队的任务，
+本轮不动；真要取消前再查一次任务，已被领走就放弃取消。
 每个运行只自动重跑一次，做过的记在状态文件里（重启也不重做），重跑后还卡只提醒。"""
 import calendar, json, os, re, time
 
@@ -20,6 +25,16 @@ IDLE_STUCK_AFTER = 300   # 常驻编译机在线空闲、任务仍没被接走�
 BUSY_ALERT_AFTER = 3600  # 常驻编译机忙、正常排队超过 60 分钟：提醒一次（不动）
 KEEP = 7 * 86400         # 状态文件里的记录留 7 天
 QUEUED = ("queued",)
+WAITING = ("queued", "waiting", "pending", "requested")   # 还没开跑的任务状态
+
+
+def claimed(jobs):
+    """运行里有任务已开跑或已被编译机领走（排队中但带 runner），或已没有还没开跑的任务：都不该再取消整条运行。
+    任务清单为空（查不到任务）不算，按原规则处理。"""
+    if not jobs: return False
+    if any(j.get("status") == "in_progress" or (j.get("status") in WAITING and (j.get("runner_id") or j.get("runner_name"))) for j in jobs):
+        return True
+    return not any(j.get("status") in WAITING for j in jobs)
 
 
 def age(run, now):
@@ -65,18 +80,28 @@ class Stuck:
         if key in self.alerted: return
         self.alerted.add(key); self.alert(msg)
 
+    def jobs(self, repo, rid):
+        return self.api("GET", f"/repos/{self.owner}/{repo}/actions/runs/{rid}/jobs?per_page=100").get("jobs", [])
+
     def cancel(self, repo, rid, what, why):
+        try: taken = claimed(self.jobs(repo, rid))   # 取消前再查一次：刚被编译机领走的不取消（12-31）
+        except Exception: return   # 查不到就这一轮不动
+        if taken:
+            self.idle_since.pop(rid, None)
+            self.once((rid, "claimed"), f"{what} {why}，但任务刚被编译机领走/已开跑，不取消")
+            return
         self.api("POST", f"/repos/{self.owner}/{repo}/actions/runs/{rid}/cancel")
         self.state[rid] = {"repo": repo, "stage": "cancelled", "at": self.now()}
         self.alert(f"{what} {why}，已自动取消，结束后重跑一次")
 
     def fixed_state(self, repo, rid, cache):
-        """返回 (状态, 出错)；状态见 runner_state。编译机清单每轮每仓库只查一次。"""
+        """返回 (状态, 出错)；状态见 runner_state，另有 claimed（任务已开跑/已被领走，12-31）。编译机清单每轮每仓库只查一次。"""
         try:
+            jobs = self.jobs(repo, rid)
+            if claimed(jobs): return "claimed", False
             if repo not in cache:
                 cache[repo] = self.api("GET", f"/repos/{self.owner}/{repo}/actions/runners?per_page=100").get("runners", [])
             if not cache[repo]: return None, False
-            jobs = self.api("GET", f"/repos/{self.owner}/{repo}/actions/runs/{rid}/jobs?per_page=100").get("jobs", [])
             return runner_state(repo, jobs, cache[repo]), False
         except Exception:
             return None, True
@@ -96,6 +121,7 @@ class Stuck:
             fs, err = self.fixed_state(repo, rid, cache)
             if err: continue
             if fs != "idle": self.idle_since.pop(rid, None)
+            if fs == "claimed": continue   # 已开跑/已被领走：不是卡住（12-31）
             if fs == "busy":
                 if a > BUSY_ALERT_AFTER: self.once((rid, stage, "busy"), f"{what} 已排队 {int(a // 60)} 分钟，对应编译机一直在忙（正常排队，不取消）")
             elif fs == "offline":
