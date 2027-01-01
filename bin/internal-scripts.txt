@@ -45,3 +45,19 @@ bin/shell-mcp/aiw-shell-mcp.service    # 同上（systemd 单元）
 bin/shell-mcp/aiw-shell-mcp.logrotate  # 同上（日志轮转）
 bin/rulefp.py                          # 规则总指纹的文件清单与算法，audit.py、mcp-rules.py 共用（2026-12-13）
 bin/ci/bridgerun.py
+bin/ci/claimsvc.py                     # 调度机服务：领单口（bot / 轻活机领一次性编译机、/capacity 空闲名额），说明 docs/ci-sharding.md（2026-12-29 #218）
+bin/ci/claim_client.py                 # 同上：领单客户端（轻活机常驻 / bot 会话）
+bin/ci/test_claimsvc.py                # 同上：领单口自检
+bin/ci/poolstate.py                    # 同上：调度每轮写排队快照给领单口
+bin/ci/redispatch.py                   # 同上：掉线片自动重派
+bin/ci/gatehub.py                      # 同上：各机 gate 汇总、A1 排队快照接口
+bin/ci/snapgate.py                     # 副调度读主调度排队快照 + 本机 gate，说明 docs/ci-host-guard.md
+bin/ci/ghapi.py                        # 调度的 GitHub 接口封装（ETag 条件请求）
+bin/ci/gate.py                         # 编译机宿主机保护 gate（Linux），说明 docs/ci-host-guard.md
+bin/ci/win/gate.ps1                    # 同上（Windows：生产机、开发机），阈值在本机 D:\ci-gate\gate.json
+bin/ci/win/install-gate.ps1            # 同上：安装计划任务 goxf-ci-gate
+bin/ci/win/idle.ps1                    # 同上：开发机用户会话写空闲秒数（开发机让路）
+bin/ci/win/idle.vbs                    # 同上：无窗口启动 idle.ps1
+bin/ci/win/acquire.ps1                 # 生产机编译锁钩子（桥编译机与常驻编译机共用一把锁）
+bin/ci/win/ci-runner-setup.ps1         # Windows 低权限账户 ci-runner，说明 docs/ci-host-guard.md
+bin/ci/win/switch-spare.ps1            # 同上：常驻编译机空闲时切到 ci-runner 账户

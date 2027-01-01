@@ -1,5 +1,12 @@
 # 修改记录（公开部分）
 
+## 2027-01-01 北京 · CI 调度核心：强者优先 + 领单口 + 动态拆片 + 掉线重派 + 宿主机保护（#218；依据：用户 2026-12-29 13:58 北京批 runner 方案 Q1–Q11「全按推荐」、15:25 北京「都做，可以」、17:45 北京批 sched3；2027-01-01 14:46 北京「要合并」）
+- 调度（bin/ci）：dispatch.py 写排队快照（poolstate.py）、掉线片自动重派（redispatch.py）；领单口 claimsvc.py / claim_client.py（bot 与轻活机凭领单码领一次性编译机，light 硬拦截）；gatehub.py、snapgate.py、ghapi.py（ETag 条件请求治 403）；bridgerun.py 加开发机空闲门槛、生产机编译锁、读 Windows gate。
+- 宿主机保护：bin/ci/gate.py、bin/ci/win/（gate 准入三档、降速→停接→暂停→杀、看门狗、Job Object 只收 Worker、ci-runner 低权限账户、生产机编译锁钩子）。
+- 可复用拆片流程 .github/workflows/ci-plan.yml、ci-merge.yml；说明 docs/ci-sharding.md、docs/ci-host-guard.md；新脚本登记 bin/internal-scripts.txt。
+- 线上 12-29 已按本分支部署（LLY /opt/goxf-sched、各机 gate），本 PR 把代码与说明收进仓库。
+- 老 AI：不用改做法（任务 runs-on 写法、派活顺序照 CI.md、machine-pick.md）。回滚：revert 本 PR；线上按各机 /root/ops/archive/ci-sched*-20261229/README.md。
+
 ## 2026-12-31 北京 · 排队卡住检查不再取消已开跑/已被领走的任务（依据：用户 2026-12-31 18:24 北京「好」，回应「修调度器误取消：对已 in_progress 或已被编译机领走的 job 不应取消/重派」）
 - bin/ci/stuck.py：根因——运行列表里还标 queued、但任务已开跑时，runner_state 只看 queued 任务，找不到就返回 None，落进「没有对应常驻编译机」分支，按运行开始时间算超 15 分钟直接 cancel（12-29 18:54 北京 一个仓库的运行：测速任务 18:54 被常驻编译机接走，同一轮先提醒「调度看不见」再取消，18:58 整条重跑）。改为：任务里有 in_progress、或排队中已带 runner、或已没有还没开跑的任务，本轮不动；cancel 前再查一次任务，已被领走就放弃取消、提醒一次；复查出错这轮不取消。查不到任务（空清单）仍按原规则。
 - tests/test_stuck.py 补 6 种情况（含 12-29 原样重现：改前同样两条提醒 + cancel，改后不动；竞态复查；复查出错；真卡住仍取消）。CI.md「调度看不见的排队运行」一条同步。
