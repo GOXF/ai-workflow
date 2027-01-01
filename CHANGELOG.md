@@ -1,5 +1,9 @@
 # 修改记录（公开部分）
 
+## 2027-01-01 北京 · 密码库 MCP/SSH 条目命名规则收进仓库（依据：用户 2026-12-27 15:15 北京「密码库可以改名。按你推荐。」；2027-01-01 14:53 北京「要」整理服务器未提交改动）
+- docs/vault.md 加「MCP 与 SSH 条目命名」一节：12-27 直接写在规则服务器工作副本，一直没提交，本 PR 收进仓库，内容不变。
+- 老 AI：不用改做法。回滚：revert 本 PR。
+
 ## 2027-01-01 北京 · CI 调度核心：强者优先 + 领单口 + 动态拆片 + 掉线重派 + 宿主机保护（#218；依据：用户 2026-12-29 13:58 北京批 runner 方案 Q1–Q11「全按推荐」、15:25 北京「都做，可以」、17:45 北京批 sched3；2027-01-01 14:46 北京「要合并」）
 - 调度（bin/ci）：dispatch.py 写排队快照（poolstate.py）、掉线片自动重派（redispatch.py）；领单口 claimsvc.py / claim_client.py（bot 与轻活机凭领单码领一次性编译机，light 硬拦截）；gatehub.py、snapgate.py、ghapi.py（ETag 条件请求治 403）；bridgerun.py 加开发机空闲门槛、生产机编译锁、读 Windows gate。
 - 宿主机保护：bin/ci/gate.py、bin/ci/win/（gate 准入三档、降速→停接→暂停→杀、看门狗、Job Object 只收 Worker、ci-runner 低权限账户、生产机编译锁钩子）。

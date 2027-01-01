@@ -95,3 +95,13 @@ systemctl daemon-reload && systemctl enable --now aiw-vault-api aiw-vault-api-wa
 
 ## 看凭据文件的形状（2026-12-13 加，依据：教训 12-13 13:50 北京 sed 遮挡打印，凭据进上下文同类累计多次）
 只想知道文件格式、有几把钥匙、是否变了：python3 bin/keyinfo.py <文件>，只出行数、每行长度、前缀类型、sha256 前 8 位，不出任何原文片段。不要用 sed/grep 遮挡后打印。
+
+## MCP 与 SSH 条目命名（2026-12-27 加，依据：用户 2026-12-27 15:15 北京原话「密码库可以改名。按你推荐。」「C2也是按你推荐」）
+- MCP 类（机器 MCP 完整网址、桥的链接钥匙、后端 Bearer、总钥匙）：`MCP/<机器名>`；一台有多个桥/钥匙用 `MCP/<机器名>/<桥名>`（如 `MCP/东京 Oracle A1/直连`、`MCP/东京 Oracle A1/经LLY中转`、`MCP/开发机 DESKTOP-VL1DS27/haisiku-path-key`）。放文件夹「MCP」。
+- SSH 类（SSH 钥匙、root 密码登录）：`SSH/<机器名>/<用户>`；出站钥匙写 `SSH/<所在机器>/出站-<用途>`；多台共用的写 `SSH/共用/<名字>`，备注列出用它的机器。放文件夹「SSH」。
+- 机器名照抄 `/root/ops/inventory.json` 的 `machines[].name`（含「·」和空格，如 `新加坡 · LLY`、`干杯 5 号线`、`干杯 CN2 GIA Mini`）；开发机/生产机写成「开发机 DESKTOP-VL1DS27」「生产机 DESKTOP-Q2AQGNG」。
+- 每条备注首行：`机器：<机器名>（补充说明）；类型：MCP` 或 `类型：SSH`。资产清单（bin/inventory）按「机器：」行把条目挂到机器上；出站钥匙那行带「出站」两字，不挂到所在机器。
+- Shlii DMIT LAX 280G：用户 2026-12-27 15:21 北京说不会开 MCP，15:35 已录入经 LLY 中转的 `MCP/Shlii DMIT LAX 280G`；SSH 见 `SSH/Shlii DMIT LAX 280G/root`（钥匙）、`.../root-密码`。
+- 已知限制：`secret manifest` 的清单校验（vaultlib.parse_name）要求「三段且中间段无空格」，`MCP/<机器名>` 与中间段带空格的 `SSH/...` 名字过不了，清单里这类条目会让 `manifest check/import` 整体报「清单条目缺 name」退出码 1——待修 secret（见 CHANGELOG-private 2026-12-27）。取值 `secret <条目名>` 按全名精确匹配，不受影响（名字含空格要加引号）。
+- 不确定去留的条目放文件夹「待确认」，不改名、不删，等用户定。
+- 改名对照表（不含值）：/root/ops/archive/vault-pre-rename-20261227/mapping.json。
