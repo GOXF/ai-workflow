@@ -1,0 +1,57 @@
+# 拆片计划（可复用）：按此刻能跑这类任务的空闲名额 F 定片数 N = clamp(ceil(F×1.5), min_shards, max_shards)。
+# 多开 50%：小片多、谁空谁领下一片，快机自然多领。空闲名额来自调度领单口 GET /capacity（只给数字，不要鉴权）。
+# 私有库在自建「选编译机」标签 ci-pick 上跑（几秒）；公开库或 CI_LINUX_RUNNER=cloud 时用 GitHub 云端。
+# 读不到领单口（没配地址、网络错）时退回 fallback_shards。用法见 docs/ci-sharding.md。
+name: ci-plan
+on:
+  workflow_call:
+    inputs:
+      need: { description: "任务需求，逗号分隔（linux / windows / arm64 / x64）", type: string, default: linux }
+      light: { description: "是轻活（WZJ 这类只接轻活的机器也算名额）", type: boolean, default: false }
+      max_shards: { type: number, default: 8 }
+      min_shards: { type: number, default: 1 }
+      fallback_shards: { description: "读不到领单口时的片数", type: number, default: 2 }
+      claim_url: { description: "领单口基址（调用方传 vars.CI_CLAIM_URL）", type: string, default: "" }
+    outputs:
+      shards: { description: "片号 JSON 数组，如 [1,2,3]", value: "${{ jobs.plan.outputs.shards }}" }
+      total: { description: "片数", value: "${{ jobs.plan.outputs.total }}" }
+      free: { description: "此刻空闲名额（-1 = 没读到）", value: "${{ jobs.plan.outputs.free }}" }
+jobs:
+  plan:
+    name: plan
+    runs-on: ${{ (github.event.repository.private == false || vars.CI_LINUX_RUNNER == 'cloud') && 'ubuntu-latest' || fromJSON('["self-hosted","ci-pick"]') }}
+    timeout-minutes: 3
+    outputs:
+      shards: ${{ steps.p.outputs.shards }}
+      total: ${{ steps.p.outputs.total }}
+      free: ${{ steps.p.outputs.free }}
+    steps:
+      - id: p
+        env:
+          URL: ${{ inputs.claim_url || vars.CI_CLAIM_URL }}
+          NEED: ${{ inputs.need }}
+          LIGHT: ${{ inputs.light && '1' || '0' }}
+          MAXS: ${{ inputs.max_shards }}
+          MINS: ${{ inputs.min_shards }}
+          FALLBACK: ${{ inputs.fallback_shards }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          mx, mn, fb = int(os.environ["MAXS"]), int(os.environ["MINS"]), int(os.environ["FALLBACK"])
+          url, free, by = os.environ.get("URL", "").rstrip("/"), -1, {}
+          total = max(mn, min(mx, fb))
+          if url:
+              q = f"{url}/capacity?need={os.environ['NEED']}&light={os.environ['LIGHT']}&max_shards={mx}&min_shards={mn}"
+              try:
+                  d = json.load(urllib.request.urlopen(q, timeout=10))
+                  free, by, total = d["free"], d.get("by", {}), int(d["shards"])
+              except Exception as e:
+                  print(f"::warning::读不到领单口空闲名额（{type(e).__name__}），用 fallback_shards={total}")
+          total = max(mn, min(mx, total))
+          print(f"空闲名额 {free}（{by}）→ 拆 {total} 片")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"shards={json.dumps(list(range(1, total + 1)))}\ntotal={total}\nfree={free}\n")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write(f"### 拆片计划\n空闲名额 **{free}**（{by}）→ **{total}** 片\n")
+          PY

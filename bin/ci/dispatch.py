@@ -14,7 +14,7 @@
 提醒写 /root/ops/ALERTS.md（不弹窗，Hark 教训检查发现非空即处理时带给用户）。"""
 import json, os, shutil, subprocess, sys, threading, time, urllib.request, urllib.error, tarfile, calendar
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import overflow, stuck, settings, bridgerun, reap, caps
+import overflow, stuck, settings, bridgerun, reap, caps, poolstate, redispatch
 S = settings.load()   # 机器设定：标签、并发、私密配置路径、架构（见 settings.py，默认 = 主服务器原值）
 
 BASE = "/data/ci"
@@ -29,6 +29,15 @@ PICK = "ci-pick"   # 只做几秒判断的任务（如「选编译机」）：�
 OWNER = "GOXF"
 TOKEN_FILE = S["token_file"]
 POLL = 60
+# 2026-12-29 sched2（用户 15:25 北京批）：设定文件里有 snapshot_url 时读 LLY 排队快照，不自己轮询 GitHub；
+# 有 job_slice 时每个 job 进该切片下自己的 scope（nice 10、ionice 空闲、OOM 优先被杀）；gate_state 是本机 gate 输出（gate.py）。
+try:
+    with open(os.environ.get("GOXF_CI_SETTINGS", "")) as _f: _SF = json.load(_f)
+except (OSError, ValueError): _SF = {}
+SNAP_URL, SNAP_KEY = _SF.get("snapshot_url"), _SF.get("snapshot_key_file", "/etc/goxf-ci/lly-snapshot.key")
+JOB_SLICE, GATE_STATE = _SF.get("job_slice"), _SF.get("gate_state", "/run/goxf-gate/state.json")
+if SNAP_URL: POLL = 20
+SNAP_SEEN = {}   # job_id -> 本机开跑时间：快照最多晚 1 分钟，避免同一 job 重复起编译机
 STATUS = f"{BASE}/status.json"   # 给 ci 用户读的排队状态（不含令牌），仓库流程里的「选编译机」读它
 CONFIG = S["config"]
 ALERTS = S["alerts"]
@@ -152,13 +161,10 @@ def token():
     with open(TOKEN_FILE) as f:
         return f.read().strip()
 
+import ghapi   # 2026-12-29 sched2：ETag 条件请求（304 不计额度），治每小时 :21–:28 的 403
+_GH = ghapi.Api(TOKEN_FILE, "goxf-ci")
 def api(method, path, body=None):
-    req = urllib.request.Request("https://api.github.com" + path, method=method,
-        data=json.dumps(body).encode() if body is not None else None,
-        headers={"Authorization": "Bearer " + token(), "Accept": "application/vnd.github+json",
-                 "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "goxf-ci"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        return json.loads(r.read() or b"null")
+    return _GH(method, path, body)
 
 _repos, _repos_at = [], 0
 def private_repos():
@@ -192,6 +198,7 @@ def candidate_runs(repo):
         if run.get("status") in ("queued", "in_progress"): runs.setdefault(run["id"], run)
     for run in runs.values():
         if run.get("status") == "queued": QUEUED_RUNS.append((repo, run))
+        POOLST.seen_run(repo, run)   # 领单口快照 + 掉线重派（2026-12-29，poolstate.py）
     return list(runs.values())
 
 def waiting_jobs(repo):
@@ -199,6 +206,7 @@ def waiting_jobs(repo):
     out = []
     for run in candidate_runs(repo):
         for j in api("GET", f"/repos/{OWNER}/{repo}/actions/runs/{run['id']}/jobs?filter=latest")["jobs"]:
+            POOLST.seen_job(repo, run, j)
             if j["status"] == "queued":
                 if PEERS & set(j["labels"]) or (caps.self_hosted(j["labels"]) and caps.anyone(caps.needs(j["labels"], lmap=LMAP), POOL_CAPS)):
                     PEER_RUNS.add(run["id"])   # 有机器能接（可能只是还在等 claim_delay）：stuck 不当它「看不见」
@@ -288,7 +296,11 @@ def run_one(repo, job_id, light):
     shutil.rmtree(d, ignore_errors=True)
     subprocess.run(["cp", "-a", DIST, d], check=True)
     log("开跑", repo, job_id, ("接" + ("轻" if not is_heavy(light) else "重")) if isinstance(light, tuple) else "选" if light == PICK else "轻" if light else "重")
-    p = subprocess.Popen(["runuser", "-u", "ci", "--", f"{d}/run.sh", "--jitconfig", cfg], cwd=d)
+    cmd = ["runuser", "-u", "ci", "--", f"{d}/run.sh", "--jitconfig", cfg]
+    if JOB_SLICE:   # 每个 job 一个子 scope：gate 可单独暂停/杀，业务不受牵连
+        cmd = (["systemd-run", "--scope", "--quiet", f"--slice={JOB_SLICE}", f"--unit=goxf-ci-job-{job_id}", "-p", "TasksMax=4096", "--"]
+               + (["choom", "-n", "500", "--"] if shutil.which("choom") else []) + ["nice", "-n", "10", "ionice", "-c3"] + cmd)
+    p = subprocess.Popen(cmd, cwd=d)
     RP.add(job_id, repo, f"{S['name_prefix']}-{repo}-{job_id}", p, d)   # GitHub 已结束本机还在跑就收尾（reap.py）
     try:
         p.wait(timeout=3 * 3600)
@@ -332,7 +344,70 @@ ov_busy = set()       # 正在做溢出检查的仓库
 running = {}          # job_id -> 是否轻任务
 lock = threading.Lock()
 
+# 整机内存门槛（2026-12-14 北京 用户定：14:43 北京 CI 把 8G 吃爆整机卡死）：
+# 整机内存用量 >= 85% 不接新任务；>= 92% 暂停最新开的那个编译（SIGSTOP，不杀，进度不丢；
+# 只在还有别的编译在跑时才停，保证最老的那个一直在跑）；回到 80% 以下一个个恢复（SIGCONT）。
+MEM_GATE_PCT, MEM_FREEZE_PCT, MEM_RESUME_PCT = 85, 92, 80
+STARTED = {}          # job_id -> 开跑时间
+FROZEN = []           # 被暂停的 job_id，按暂停先后
+def mem_used_pct():
+    try:
+        m = {}
+        with open("/proc/meminfo") as fh:
+            for line in fh:
+                k, v = line.split(":", 1); m[k] = int(v.split()[0])
+        return 100.0 * (1 - m["MemAvailable"] / m["MemTotal"])
+    except Exception:
+        return 0.0
+def _job_pids(jid):
+    """这个任务的编译进程（不含 Runner.Listener/Worker，免得 GitHub 以为编译机掉线）。"""
+    key = f"{JOBS}/{jid}/"
+    out = []
+    for p in os.listdir("/proc"):
+        if not p.isdigit(): continue
+        try:
+            cmd = open(f"/proc/{p}/cmdline", "rb").read().replace(b"\0", b" ").decode("utf-8", "ignore")
+            try: cwd = os.readlink(f"/proc/{p}/cwd")
+            except OSError: cwd = ""
+        except OSError:
+            continue
+        if (key in cmd or cwd.startswith(key)) and "bin/Runner." not in cmd and "run.sh" not in cmd and "runuser" not in cmd:
+            out.append(int(p))
+    return out
+def _signal_job(jid, sig):
+    n = 0
+    for pid in _job_pids(jid):
+        try: os.kill(pid, sig); n += 1
+        except OSError: pass
+    return n
+def mem_guard():
+    import signal
+    last_resume = 0
+    while True:
+        try:
+            pct = mem_used_pct()
+            with lock:
+                live = sorted((STARTED.get(j, 0), j) for j in running if j not in FROZEN)
+                for j in [j for j in FROZEN if j not in running]: FROZEN.remove(j)
+            if pct >= MEM_FREEZE_PCT and len(live) >= 2:
+                jid = live[-1][1]
+                n = _signal_job(jid, signal.SIGSTOP)
+                with lock: FROZEN.append(jid)
+                log(f"内存 {pct:.0f}% ≥ {MEM_FREEZE_PCT}%，暂停最新任务", jid, f"{n} 个进程")
+            elif pct < MEM_RESUME_PCT and FROZEN and time.time() - last_resume > 30:
+                with lock: jid = FROZEN.pop()
+                n = _signal_job(jid, signal.SIGCONT)
+                last_resume = time.time()
+                log(f"内存 {pct:.0f}% < {MEM_RESUME_PCT}%，恢复任务", jid, f"{n} 个进程")
+            elif FROZEN:
+                for j in list(FROZEN): _signal_job(j, signal.SIGSTOP)   # 暂停期间新生出的子进程也停住
+        except Exception as e:
+            log("内存门槛出错", repr(e))
+        time.sleep(2)
+
 BR = bridgerun.BridgeRunners(CFG if PRIMARY else {}, lambda *a: jitconfig(*a), lambda *a: log(*a), machines=MACHINES)
+POOLST = poolstate.PoolState(f"{BASE}/queue.json")
+RD = redispatch.Redispatch(lambda *a: api(*a), OWNER, alert, lambda *a: log(*a), f"{BASE}/redispatch.json", f"{BASE}/claim/dropped.json")
 POOL_CAPS[:] = caps.pool_caps(S, CFG, BR.machines, MACHINES)
 _br_busy = threading.Lock()
 def bridge_step():
@@ -344,6 +419,20 @@ def bridge_step():
         except Exception as e: log("桥编译机出错", repr(e))
         finally: _br_busy.release()
     threading.Thread(target=go, daemon=True).start()
+
+_fb = [0]
+def snap_jobs(snap):
+    """LLY 快照里的排队 job → [(排队时间, 仓库, job_id, kind)]，分类沿用 classify。"""
+    out = []
+    for q in snap.get("queued", []):
+        j = {"id": q["job_id"], "labels": q["labels"], "name": q.get("name") or "", "created_at": q.get("created_at") or "", "status": "queued"}
+        kind = classify(q["repo"], j, watch)
+        if kind is None: continue
+        out.append((j["created_at"], q["repo"], j["id"], kind))
+        c = j["created_at"]
+        JOBINFO[j["id"]] = {"age": time.time() - calendar.timegm(time.strptime(c, "%Y-%m-%dT%H:%M:%SZ")) if c else 0,
+                            "event": q.get("event"), "run": q.get("run_id"), "pr": None}
+    return out
 
 def worker(repo, job_id, light):
     try:
@@ -379,9 +468,11 @@ def main():
     sk = stuck.Stuck(api, OWNER, alert, f"{BASE}/stuck.json")
     log("启动", LABEL, S["role"], ARCH, f"重任务 {MAX_HEAVY} / 共 {MAX_TOTAL}", "能力", ",".join(sorted(MY_CAPS)), "（机器清单）" if caps.find_self(MACHINES, LABEL) else "（本机实测）", f"接别台等 {CLAIM_DELAY:g} 秒")
     # 启动时没有任务在跑：清掉上次被中断（重启、被杀）留下的任务目录
+    threading.Thread(target=mem_guard, daemon=True).start()
+    if JOB_SLICE: subprocess.run(["systemctl", "stop", "goxf-ci-job-*.scope"], capture_output=True)   # 上次留下的 job（与原来重启即结束一致）
     shutil.rmtree(JOBS, ignore_errors=True)
     os.makedirs(JOBS, exist_ok=True)
-    subprocess.run(["chown", "ci:ci", JOBS])
+    if MAX_TOTAL > 0: subprocess.run(["chown", "ci:ci", JOBS])
     while True:
         try:
             with lock:
@@ -389,22 +480,39 @@ def main():
             check_devnull()
             try: RP.step()   # 先收尾 GitHub 已结束的本地编译机，名额这一轮就能用
             except Exception as e: log("收尾出错", repr(e))
-            if idle:          # 有任务在跑时不更新程序、不清缓存
+            if idle and MAX_TOTAL > 0:   # 只调度不编译（LLY，2026-12-23）时不下载编译机程序、不清缓存
                 ensure_dist(); tidy()
             # 2026-12-01 改：所有仓库的等待任务合在一起按排队先后派，避免排前面的仓库一直占着重任务名额把别的仓库饿死
-            devs = dev_runner_state()
-            watch.update(devs)
-            alljobs = []
-            for repo in [r for r in private_repos() if r not in ov.public()]:   # 临时公开的仓库不派自建编译机
-                alljobs += waiting_jobs(repo)
+            g = snapgate.gate(GATE_STATE)
+            snap = snapgate.fetch(SNAP_URL, SNAP_KEY, LABEL, g) if SNAP_URL else None
+            snap_mode = snap is not None
+            if snap_mode:   # LLY 已轮询过：桥、卡住检查、溢出、开发机在线都由 LLY 做，这里只接活
+                devs, alljobs = {}, snap_jobs(snap)
+            else:
+                if SNAP_URL:
+                    _fb[0] += 1
+                    if _fb[0] % 15: time.sleep(POLL); continue   # 快照取不到：每 5 分钟自己轮询一次兜底
+                    log("LLY 快照取不到，本轮自己轮询")
+                devs = dev_runner_state()
+                watch.update(devs)
+                alljobs = []
+                for repo in [r for r in private_repos() if r not in ov.public()]:   # 临时公开的仓库不派自建编译机
+                    alljobs += waiting_jobs(repo)
             alljobs.sort()
             heavy_waiting_repos = {r for _, r, _, l in alljobs if is_heavy(l)}
             started_heavy = False   # 按容量派：一轮最多新开一个重任务，等它吃上内存下一轮再看余量
             started_any = False     # 按能力接别台 / 公共池的任务：一轮最多新开一个（两台同时接时浪费有上限，计划第 3 条）
+            started_round = []
+            for k in [k for k, t in SNAP_SEEN.items() if time.time() - t > 600]: SNAP_SEEN.pop(k, None)
             for _, repo, jid, light in alljobs:
                 with lock:
                     if jid in running or len(running) >= MAX_TOTAL:
                         continue
+                    if FROZEN or mem_used_pct() >= MEM_GATE_PCT:
+                        continue   # 整机内存 ≥ 85% 或有任务被暂停：不接新任务
+                    ga = snapgate.allows(g, is_heavy(light), sum(1 for x in started_round if is_heavy(x) == is_heavy(light)))
+                    if ga is False: continue   # 本机 gate 不让接（sched2）；gate 没在跑时 ga 为 None，按下面老门槛
+                    if SNAP_URL and jid in SNAP_SEEN: continue
                     heavy_now = sum(1 for v in running.values() if is_heavy(v))
                     if is_heavy(light) and heavy_now >= MAX_HEAVY:
                         continue
@@ -418,11 +526,16 @@ def main():
                         started_any = True
                     if is_heavy(light): started_heavy = True
                     running[jid] = light
+                    STARTED[jid] = time.time(); SNAP_SEEN[jid] = time.time(); started_round.append(light)
                 threading.Thread(target=worker, args=(repo, jid, light), daemon=True).start()
             # 2026-12-05 改：提醒和卡住检查放在 overflow_step 前面，它会清空 JOBINFO（原来 warn_pending 在后面，读到的是空表，从没提醒过）
-            bridge_step(); WIN_QUEUED.clear()
+            if not snap_mode: bridge_step()
+            WIN_QUEUED.clear()
+            if PRIMARY and not snap_mode:   # 领单口快照、掉线片重派（2026-12-29，用户批 runner 方案 Q1–Q11）
+                try: POOLST.flush(BR.last); RD.step(POOLST.finished())
+                except Exception as e: log("领单快照/重派出错", repr(e))
             warn_pending(alljobs)
-            if PRIMARY:   # 卡住检查、溢出只由主服务器做（secondary 不碰别人的运行）
+            if PRIMARY and not snap_mode:   # 卡住检查、溢出只由主服务器做（secondary 不碰别人的运行）
                 try:
                     sk.check(QUEUED_RUNS, {i["run"] for i in JOBINFO.values()} | PEER_RUNS)
                 except Exception as e:
@@ -438,7 +551,14 @@ def main():
             log("GitHub 接口错误", e.code, e.reason)
         except Exception as e:
             log("出错", repr(e))
+        _api_log()
         time.sleep(POLL)
+
+_api_at = [time.time()]
+def _api_log():
+    if time.time() - _api_at[0] >= 600:
+        st = _GH.stats(reset=True); _api_at[0] = time.time()
+        log("接口次数（10 分钟）", f"200={st['200']} 304={st['304']} 错={st['err']} 剩余={st['remaining']}")
 
 if __name__ == "__main__":
     main()
